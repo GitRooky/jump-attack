@@ -2,6 +2,40 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(workout): 每节课记开始时间，并可录入原地到三步助跑的摸高
+
+新增需求 1：每次训练课要能记录开始时间，还能选择是否可录入跳跃指标，四种可选（原地摸高、一步助跑摸高、
+两步助跑摸高、三步助跑摸高），单位 cm。另外把 `ref/爆发力训练设计.pages` 的科普课笔记读进设计里：原地起跳
+触地约 500 ms、助跑第一步约 300 ms、第二步约 200 ms（步子越多越吃 SSC）、热身后的弹跳高度本身就是 OTS 的
+监控项，所以这四级摸高按「一节课一组同时测」记，而不是当成新的测试日。
+
+- `db/migrations.ts` v21：`workout.start_time`（本地 `HH:mm`；null 表示用 App 自己按下开始的那一刻）和
+  `workout.reach`（JSON：`stand` / `step1` / `step2` / `step3`，cm）；只追加，不动旧迁移。
+- `domain/dates.ts`：`toClock`、`parseClock`（认 `18:30`、`9:05`、`18.30`、`1830`、全角冒号，认不出来按项目
+  约定返回 `{ ok: false, problem }`）、`atClock`（某天某时刻的本地时间）。
+- `domain/load.ts`：`clockMinutes(date, clock, finishedAt)`，按运动员填的开始时间算到结束的分钟（1–240 分钟
+  才算数），课后卡的「训练时长」优先用它预填，sRPE × 时长不受 App 什么时候打开影响。
+- `domain/reach.ts`（新增）：四种摸高的名称、`reachProblem`（150–420 cm，和助跑摸高同一把尺）、
+  `reachEntries`、`reachGain`（助跑里最好的一次 − 原地）、`reachNote`（「助跑加成 12.0 cm：最好的一次比原地高」）；
+  注释里写明出处。
+- `db/training.ts`：`Workout.startTime` / `Workout.reach`、`setWorkoutStartTime`、`setWorkoutReach`；坏掉的
+  JSON 当没有记录（课照常打开），格子里不是数字的项丢掉。
+- `app/workout/[date].tsx`：标题行显示「{clock} 开始」；课后卡新增「开始时间」（留空或与 App 自己的一致时列里
+  仍是 null）和「摸高」区——点「录摸高」才展开四个输入框，失焦即存，离开页面时把还没失焦的也写进库；关掉会清掉
+  这节课的记录，先弹确认。
+- `i18n/en.ts`：新增的中文词条都配了英文。
+- 测试：新增 `domain/__tests__/reach.test.ts`、`app/__tests__/workoutReach.test.tsx`（内存库驱动课后整条流程：
+  填开始时间 → 时长跟着变 → 展开摸高 → 失焦保存 → 越界拒绝 → 未失焦也落库 → 重开读回 → 确认后清空）；
+  `dates.test.ts`、`load.test.ts`、`db/__tests__/training.test.ts` 各加一组。`migrations.test.ts` 的版本钉从
+  20 改到 21（v21 就是这两列），两个模拟旧库的用例补上 drop 新列的语句。
+
+## 2027-01-01 · docs: README 与产品页补上开始时间和摸高
+
+- `README.md` / `README.en.md`：训练那一行补「每节课记开始时间、测了摸高可录原地到三步助跑（cm）、训练时长按
+  开始时间预填」。
+- `site/index.html` + `site/i18n.js`（中文页面和英文字典一一对应）：训练板块和诊断循环第 5 步「记录」都写上
+  开始时间和摸高。
+
 ## 2027-01-01 · docs: README、系统设计和产品页同步到睡眠监控与伤病、负荷曲线
 
 上面五条功能改完后，把文档和产品页的说法对齐，中英文都改：
