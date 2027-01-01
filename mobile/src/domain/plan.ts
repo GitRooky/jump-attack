@@ -363,6 +363,27 @@ export type PersonalNumbers = { bestBoxCm: number | null; squat1rmKg: number | n
 /** Trap-bar jumps at 20–30% of the back squat 1RM, as the exercise cue says. */
 export const TRAP_BAR_SHARE = [0.2, 0.3] as const;
 
+/** A power event's efforts: one all-out attempt, or repeated ones inside a game. */
+export type PowerGoal = 'single' | 'multi';
+
+/**
+ * Share of the 1RM for power work: 80–90% for single-effort events, 75–85% for multiple-effort ones
+ * (Essentials 5e table 18.11, p.1237 and p.1240; 4th-edition tables in ref/text/07-baofali-plan-design). The band
+ * sits below what the RM table gives for the same reps (87–93% for 3–5 reps, table 18.8) on purpose: a power
+ * exercise never reaches a true xRM, because technique breaks down before momentary fatigue does.
+ */
+export const POWER_SHARE: Record<PowerGoal, readonly [number, number]> = { single: [0.8, 0.9], multi: [0.75, 0.85] };
+
+/** Reps that go with each share: 1–2 for a single effort, 3–5 for repeated ones, never more than 5. */
+export const POWER_REPS: Record<PowerGoal, readonly [number, number]> = { single: [1, 2], multi: [3, 5] };
+
+/** The load range for power work at `goal` off a tested 1RM, to the nearest 2.5 kg plate step; null without one. */
+export function powerLoad(goal: PowerGoal, oneRmKg: number | null): [number, number] | null {
+  if (oneRmKg == null || !Number.isFinite(oneRmKg) || oneRmKg <= 0) return null;
+  const [lo, hi] = POWER_SHARE[goal];
+  return [roundLoad(oneRmKg * lo), roundLoad(oneRmKg * hi)];
+}
+
 /**
  * The athlete's own number for an exercise whose cue points at a test: the best box from the drop-jump test, or
  * the trap-bar load from the squat 1RM, to the nearest 2.5 kg.

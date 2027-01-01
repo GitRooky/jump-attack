@@ -13,6 +13,8 @@ import {
   planFinished,
   planPosition,
   planWeekOf,
+  POWER_REPS,
+  powerLoad,
   scaleSession,
   setProblem,
   summarizeWorkout,
@@ -268,6 +270,34 @@ describe('personalNote', () => {
 
   it('has nothing for other exercises', () => {
     expect(personalNote('pogo', { bestBoxCm: 40, squat1rmKg: 130 })).toBeNull();
+  });
+});
+
+describe('powerLoad', () => {
+  // Essentials 5e table 18.11 (p.1237, p.1240): single-effort events 1–2 reps at 80–90 % of the 1RM,
+  // multiple-effort events 3–5 reps at 75–85 %.
+  it('takes 80–90 % of the 1RM for single efforts and 75–85 % for repeated ones', () => {
+    // 130 × 0.8 = 104 → 105 kg, 130 × 0.9 = 117 → 117.5 kg, to the nearest 2.5 kg plate step.
+    expect(powerLoad('single', 130)).toEqual([105, 117.5]);
+    // 130 × 0.75 = 97.5 kg, 130 × 0.85 = 110.5 → 110 kg.
+    expect(powerLoad('multi', 130)).toEqual([97.5, 110]);
+  });
+
+  it('stays under the load the RM table gives for the same reps', () => {
+    // Table 18.8: 3–5 reps sits at 87–93 % 1RM, so the power band has to top out below it.
+    expect(powerLoad('multi', 100)![1]).toBeLessThan(87);
+    expect(powerLoad('single', 100)![1]).toBeGreaterThan(85);
+  });
+
+  it('has no range without a usable 1RM', () => {
+    expect(powerLoad('single', null)).toBeNull();
+    expect(powerLoad('multi', 0)).toBeNull();
+    expect(powerLoad('multi', Number.NaN)).toBeNull();
+  });
+
+  it('keeps power sets at 5 reps or fewer', () => {
+    expect(POWER_REPS.single).toEqual([1, 2]);
+    expect(POWER_REPS.multi).toEqual([3, 5]);
   });
 });
 
