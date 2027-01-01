@@ -47,7 +47,7 @@ var en = {
   'm.title': 'Eight sections, <em class="blue">one</em> goal.',
   'm.lede': 'Every test rolls up into the dunk diagnosis on the home screen. Take-off and landing frames are found for you, you pick the session’s exercises, and metrics that can’t be measured accurately stay out of the diagnosis.',
   'm.1.title': 'Dunk diagnosis',
-  'm.1.body': 'Centimetres to the dunk line, your current weakness, the projected date you clear it, and a log of every real dunk attempt.',
+  'm.1.body': 'Centimetres to the dunk line, your current weakness, the projected date you clear it, and a log of every real dunk attempt. You can also set a target touch of your own: the home tester and the touch curve are drawn against it.',
   'm.1.metric': '<span class="num">320</span>cm dunk line, adjustable',
   'm.2.title': 'Jump tests',
   'm.2.body': 'CMJ, SJ, drop jump, 10/5 rebound test, running reach. Import slow motion and take-off and landing frames are found for you.',

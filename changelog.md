@@ -2,6 +2,32 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(goal): 目标可以自己设——首页摸高器画一条可设置的目标线
+
+最终目标是运动员自己设的目标摸高高度，不再是只有「篮筐 + 过筐余量」算出来的扣篮线。首页那张摸高器（Vertec）
+上的线、还差多少、进度条、摸高曲线和「预计哪天过线」，都改成按这条线算；没设目标时还是原来的扣篮线。
+
+- `db/migrations.ts` v22：`athlete.target_touch_cm REAL`（cm，null 表示用扣篮线顶替）；只追加。
+- `db/repo.ts`：`Athlete.target_touch_cm`，读写都带上这一列。
+- `domain/goalLine.ts`（新增）：`goalLine(targetTouchCm, dunkLine)` → `{ line, source: 'target' | 'dunk', dunk }`；
+  目标不在摸高的量程（150–420 cm，和助跑摸高同一把尺）就当没设；目标和扣篮线一样高时只画一条。
+- `domain/profile.ts`：档案读数加 `target`（`目标摸高`，同一量程与同一句报错）。
+- `components/ReachHero.tsx`（首页那张图）：线按目标画、标签写「目标 330」，两条线不一样时把扣篮线画成更细的
+  灰色虚线并标「扣篮线 320」；差多少、进度条、读屏文案都跟着走；点这条线的标签就跳去「我的」改。
+- `domain/vanes.ts`：`reachVanes` 多返回一个 `cmY(cm)`，让第二条线也能落在柱子上。
+- `domain/goal.ts`：`goalSummary` 多收 `lineSource`，达到时说「已经摸到目标线」；`state/goal.ts` 用目标线做预测。
+- `components/TouchChart.tsx` / `app/(tabs)/history.tsx` / `app/history/[metric].tsx`：摸高曲线、图例、文字和
+  图表的目标线都按目标线画，没设目标时照旧写扣篮线。
+- `app/(tabs)/me.tsx`：扣篮目标一节新增「目标摸高（cm）· 主页那条线」，留空就用扣篮线，下面一行说明当前按哪条线算。
+- `i18n/en.ts`：新增词条都配了英文。
+- 测试：新增 `domain/__tests__/goalLine.test.ts`；`profile.test.ts` 加目标读数与越界；`ReachHero.test.tsx` 加
+  目标线、超过目标、两条线一样高、点标签进「我的」四组；`me.test.tsx` 加「填目标 → 保存 → 清空后回到扣篮线」；
+  `dunkHome.test.tsx` 加首页、历史曲线、指标页三处按目标线读；`goal.test.ts` 加目标线措辞；
+  `migrations.test.ts` 版本钉从 21 改到 22，`injury.test.ts` 的旧库用例补 drop 新列，`repo.test.ts` 的默认运动员
+  多一个 `target_touch_cm: null`。
+- `README.md` / `README.en.md`、`site/index.html` 与 `site/i18n.js`：扣篮诊断那一行写上可设目标摸高线；
+  `docs/system-design.md` 的数据模型里 `athlete` 一行补目标摸高。
+
 ## 2027-01-01 · feat(advice): 训练建议改成一套本地规则库，每条规则带条件、出处和缺数据处理
 
 `domain/advice.ts` 原来是一串 if：数字和话写在一起，加一条建议就得改那段函数，也没写清每个数字从哪本书来。
