@@ -2,6 +2,31 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(load): 动作负荷——练过的每个动作，负重 / 次数 / 组数三条曲线
+
+新模块【动作负荷】。数据不用另填：训练页记下的每一组（`set_log` 的 `load_kg`、`reps`、`set_no`）就是它的来源。
+屏幕先把**练过的所有动作**总结出来（每个动作练过多少天、多少组、最近一次哪天、最重的一组），点一个动作再选
+区间，三条线分别画它在区间里的**负重（当天最重的一组）**、**次数（当天合计）**和**组数（当天）**，下面给
+区间合计（几天 / 组 / 次、最重的一组、总容量）。
+
+- `db/load.ts`：新增 `listExerciseSets`——每组的日期（用 `workout.date` 的本地日）、模板、动作、次数、负重。
+- `domain/exerciseLoad.ts`（新增）：`ExerciseSetRow` / `ExerciseDay` / `ExerciseUse`，`exerciseName`（先按计划
+  模板里的名字，再退回动作库，最后用 code）、`exerciseUses`（按动作汇总：天数、组数、次数、首次、最近、最重，
+  按最近一次排、同日按 code，保证两边语言下顺序一致）、`exerciseSeries`（某个动作在区间里每天的最重一组 /
+  次数 / 组数，按日期排）、`exerciseTotals`（区间合计，自重组算次数不算容量）、`firstExerciseDate`。
+- `state/load.ts` / `state/dbCache.ts`：`loadExerciseSets` 与 `cachedExerciseSets`。
+- `app/exerciseLoad.tsx`（新增「动作负荷」）：区间 30 / 90 / 180 / 365 天 / 全部；「练过的动作（N 个）」列表，
+  默认选最近练的那个，点一行换动作；三张 `TrendChart`（负重用主线蓝、次数用篮筐橙、组数用绿）；一直是自重的
+  动作不出负重图并说明原因；区间里没练过时提示换大一点的区间；最下面是区间合计。没有记过任何一组时给空状态。
+- `app/_layout.tsx` 注册；首页模块列表新增「动作负荷」入口（和「体测数据记录」共用一个新的 `ExtraRow`）。
+- `i18n/en.ts`：新增词条都配了英文。
+- 测试：`domain/__tests__/exerciseLoad.test.ts`（汇总与排序、按模板取名与退回 code、每天的三个数、区间过滤、
+  合计与容量（自重不算容量）、最早日期）、`db/__tests__/load.test.ts` 加 `listExerciseSets` 一组、
+  `app/__tests__/exerciseLoad.test.tsx`（列表与计数、默认选最近练的动作、三条线的数值和颜色、换成自重动作只
+  剩两条线并说明、30 天区间与「全部」、没记过时的空状态）；`dunkHome.test.tsx` 加首页入口一行。
+- `README.md` / `README.en.md`：功能表加「动作负荷」一行；`site/index.html` 与 `site/i18n.js`：历史板块写上按
+  动作看三条线。
+
 ## 2027-01-01 · feat(bodytest): 体测数据记录——按天手录 1RM / 测力台 / Keiser，选指标画多线曲线
 
 新模块【体测数据记录】。指标照 `ref/period training log.pages` 的测试日和
