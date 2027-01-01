@@ -13,7 +13,7 @@ import { Button, Card, LoadFailed, Loading } from '@/components/ui';
 import { saveRecoveryDay } from '@/db/recovery';
 import { newSessionId } from '@/db/repo';
 import { deleteDaySession, listDaySessionDates, saveSessionTemplate, clearDaySessions, type DaySessionRow } from '@/db/sessions';
-import { setWeekMark } from '@/db/training';
+import { listDaySets, setWeekMark } from '@/db/training';
 import { addDays, daysBetween, mondayOf, shortDate, weekday, weekdayNames, type ISODate } from '@/domain/dates';
 import { sessionAdvice, type AdviceItem } from '@/domain/advice';
 import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
@@ -22,6 +22,7 @@ import { plannedDayFor } from '@/domain/sessionPlan';
 import { manualProblem, parseNumber } from '@/domain/entry';
 import { APPROACH_TOUCH, getMetric } from '@/domain/metrics';
 import { REACH_TESTS, type Reach } from '@/domain/reach';
+import type { LoggedSet } from '@/domain/plan';
 import { loadNote, loadOn } from '@/domain/load';
 import { injuryStatus, type InjuryEntry } from '@/domain/injury';
 import { DELOAD_STREAK } from '@/domain/readiness';
@@ -60,6 +61,10 @@ type Loaded = {
 /** No day of the shown week has sessions of its own (while the day list is still loading). */
 const EMPTY_DAYS: Set<ISODate> = new Set();
 
+/** The day's own sessions, which days of its week have them, and the sets logged on it (for the item loads). */
+type DayExtras = { rows: DaySessionRow[]; customDays: Set<ISODate>; sets: LoggedSet[] };
+const EMPTY_SETS: LoggedSet[] = [];
+
 export default function Train() {
   const db = useSQLiteContext();
   const { current } = useAthlete();
@@ -94,17 +99,18 @@ export default function Train() {
   });
 
   // The sessions the athlete arranged for the selected day, and which days of its week have sessions of their own.
-  const loadDays = useCallback(async (): Promise<{ rows: DaySessionRow[]; customDays: Set<ISODate> }> => {
+  const loadDays = useCallback(async (): Promise<DayExtras> => {
     const athleteId = current!.id;
     const days = weekDays(selected);
-    const [rows, customDays] = await Promise.all([
+    const [rows, customDays, sets] = await Promise.all([
       cachedDaySessions(db, athleteId, selected, syncEpoch),
       listDaySessionDates(db, athleteId, days[0], days[6]),
+      listDaySets(db, athleteId, selected),
     ]);
-    return { rows, customDays };
+    return { rows, customDays, sets };
   }, [db, current, selected, syncEpoch]);
 
-  const { data: dayData, reload: reloadDays } = useAsyncLoad<{ rows: DaySessionRow[]; customDays: Set<ISODate> }>({
+  const { data: dayData, reload: reloadDays } = useAsyncLoad<DayExtras>({
     enabled: current != null,
     scopeKey: current ? `${current.id}:${selected}` : null,
     cacheKey: current ? `trainDays:${current.id}:${selected}` : null,
@@ -151,6 +157,7 @@ export default function Train() {
               starting={starting}
               dayRows={dayData?.rows ?? []}
               customDays={dayData?.customDays ?? EMPTY_DAYS}
+              daySets={dayData?.sets ?? EMPTY_SETS}
               onSleepSaved={reload}
               onSessionsChanged={() => {
                 bumpDbVersion(db);
@@ -229,6 +236,7 @@ function PlanView({
   starting,
   dayRows,
   customDays,
+  daySets,
   onSleepSaved,
   onSessionsChanged,
   onStart,
@@ -250,6 +258,8 @@ function PlanView({
   dayRows: DaySessionRow[];
   /** Days of the shown week that have sessions of their own. */
   customDays: Set<ISODate>;
+  /** The sets logged on the selected day: each item line reads its load off them (自重 when none). */
+  daySets: LoggedSet[];
   /** Last night's sleep was typed in: the readiness, recovery and load lines are read again. */
   onSleepSaved: () => void;
   /** A session was deleted or saved as a template: the list and the plan marks are read again. */
@@ -483,7 +493,7 @@ function PlanView({
                         </Pressable>
                       </View>
                       {s.focus ? <Text style={text.caption}>{s.focus}</Text> : null}
-                      <SessionItems session={{ code: 'S', name: s.name, focus: s.focus, items: s.items }} />
+                      <SessionItems session={{ code: 'S', name: s.name, focus: s.focus, items: s.items }} sets={daySets} />
                     </View>
                   ))}
                   <View style={styles.sessionFoot}>
@@ -515,7 +525,7 @@ function PlanView({
                       {planned.inserted && !planned.goal ? tr('（疲劳后插入）') : ''}
                     </Text>
                   </View>
-                  <SessionItems session={shown.session} />
+                  <SessionItems session={shown.session} sets={daySets} />
                   <Pressable accessibilityRole="button" onPress={addSession}>
                     <Text style={styles.rowLink}>{tr('＋ 加一节课（自排这天的训练）')}</Text>
                   </Pressable>

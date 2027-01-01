@@ -4,7 +4,10 @@ import {
   blockOn,
   blockPosition,
   calendarDate,
+  formatItem,
   formatPrescription,
+  loadText,
+  loggedLoad,
   isJump,
   missedThisWeek,
   nextSession,
@@ -160,6 +163,33 @@ describe('formatPrescription', () => {
   it('shows sets, reps, sides and RPE', () => {
     expect(formatPrescription({ code: 'x', name: 'x', kind: 'strength', sets: 4, reps: 5, rpe: 7.5 })).toBe('4 × 5 · RPE 7.5');
     expect(formatPrescription({ code: 'x', name: 'x', kind: 'plyo', sets: 3, reps: 5, perSide: true })).toBe('3 × 5/侧');
+  });
+
+  it('reads a timed set as seconds, per side when it is', () => {
+    expect(formatPrescription({ code: 'x', name: 'x', kind: 'strength', sets: 2, reps: 30, seconds: true, perSide: true })).toBe('2 × 30 秒/侧');
+    expect(formatPrescription({ code: 'x', name: 'x', kind: 'strength', sets: 3, reps: 5, seconds: true })).toBe('3 × 5 秒');
+  });
+});
+
+describe('an item’s load', () => {
+  const sets = [
+    { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 80, rpe: null },
+    { exercise_code: 'back_squat', set_no: 2, reps: 5, load_kg: 85, rpe: null },
+    { exercise_code: 'pogo', set_no: 1, reps: 10, load_kg: null, rpe: null },
+  ];
+
+  it('takes the heaviest set logged that day, and nothing when the sets were bodyweight', () => {
+    expect(loggedLoad(sets, 'back_squat')).toBe(85);
+    expect(loggedLoad(sets, 'pogo')).toBeNull();
+    expect(loggedLoad(sets, 'never_logged')).toBeNull();
+  });
+
+  it('writes the load beside the dose, 自重 by default', () => {
+    expect(loadText(85)).toBe('85 kg');
+    expect(loadText(null)).toBe('自重');
+    const squat = { code: 'back_squat', name: '杠铃后蹲', kind: 'strength' as const, sets: 4, reps: 5, loaded: true };
+    expect(formatItem(squat, loggedLoad(sets, squat.code))).toBe('4 × 5 · 85 kg');
+    expect(formatItem({ ...squat, code: 'pogo', name: 'Pogo 跳', sets: 3, reps: 10 }, loggedLoad(sets, 'pogo'))).toBe('3 × 10 · 自重');
   });
 });
 

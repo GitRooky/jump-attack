@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildTables, lettersFor, mergeOcr, prescriptionFor } from './build-backup.mjs';
+import { buildTables, lettersFor, mergeOcr, prescriptionFor, reachFor } from './build-backup.mjs';
 import { codeFor } from './exercise-codes.mjs';
 import { parseLoadCell, parseOcrFile, parseSetsCell } from './parse-ocr.mjs';
 import { cleanNote, parseExercise, parseInjury, parseLog, parseTests, sleepHours, toMinutes } from './parse-log.mjs';
@@ -224,4 +224,81 @@ test('OCR rows become exercises, and a day with typed exercises keeps them', () 
   const blank = emptyDay();
   assert.equal(mergeOcr(blank, [shot]).filled, 1);
   assert.equal(blank[0].sessions[0].items.length, 2);
+});
+
+test('a load typed into the exercise name belongs with the sets', () => {
+  const mid = parseExercise('中腿跳 35kg 2x5');
+  assert.equal(mid.name, '中腿跳');
+  assert.equal(mid.loadKg, 35);
+  assert.deepEqual([mid.sets, mid.reps], [2, 5]);
+  // A load after the sets still wins, and pounds in the name are converted like any other.
+  assert.equal(parseExercise('中腿跳 35kg 2x5 40kg').loadKg, 40);
+  assert.equal(parseExercise('药球下砸 20lb 3x5').name, '药球下砸');
+});
+
+test('a timed set is one set per hold, with its load, and reads as seconds', () => {
+  const { days } = parseLog(['Day1 2026.11.05', 'C 保加利亚分腿蹲 2x30s L/R 20kg', 'A1 等长 3x5s']);
+  const [split, hold] = days[0].sessions[0].items;
+  assert.deepEqual([split.name, split.sets, split.reps, split.seconds, split.loadKg], ['保加利亚分腿蹲', 2, 30, 30, 20]);
+  assert.equal(hold.seconds, 5);
+
+  const tables = buildTables(days);
+  const items = JSON.parse(tables.workout[0].items);
+  assert.equal(items[0].seconds, true);
+  assert.equal(items[0].loaded, true);
+  // Timed sets are logged like any other: 2 + 3 sets, each with the load the line gave (the hold has none).
+  assert.equal(tables.set_log.length, 5);
+  assert.deepEqual(tables.set_log.filter((r) => r.exercise_code === items[0].code).map((r) => [r.reps, r.load_kg]), [
+    [30, 20],
+    [30, 20],
+  ]);
+  assert.equal(JSON.parse(tables.workout[0].items)[1].seconds, true);
+});
+
+test('the three step touches land on the day they were jumped, off cues and the tests block', () => {
+  const cueDay = {
+    date: '2026-12-15',
+    dayNo: 50,
+    rest: false,
+    deload: false,
+    sessions: [
+      {
+        part: null,
+        items: [
+          { name: '两步跳', sets: 3, reps: 5, loadKg: null, note: '312cm' },
+          { name: '助跑跳', sets: 1, reps: 3, loadKg: null, note: '315cm' },
+          { name: '卧推', sets: 2, reps: 8, loadKg: 75, note: '' },
+        ],
+        notes: [],
+        rpe: 4,
+        minutes: 32,
+      },
+    ],
+    injuries: [],
+    sleepH: null,
+    sleepQuality: null,
+    bodyKg: null,
+    notes: [],
+    tests: [],
+    block: null,
+  };
+  const testDay = {
+    ...cueDay,
+    date: '2026-12-10',
+    sessions: [{ part: null, items: [{ name: '深蹲', sets: 4, reps: 8, loadKg: 100, note: '' }], notes: [], rpe: 4, minutes: 60 }],
+    tests: [
+      { kind: 'touch', run: 'stand', cm: 307 },
+      { kind: 'touch', run: 'step2', cm: 311 },
+      { kind: 'touch', run: 'approach', cm: 315 },
+    ],
+  };
+  assert.deepEqual(reachFor(cueDay, cueDay.sessions), { step2: 312, step3: 315 });
+  // The approach touch is a test of its own (test_session), not one of the four session heights.
+  assert.deepEqual(reachFor(testDay, testDay.sessions), { stand: 307, step2: 311 });
+
+  const tables = buildTables([cueDay, testDay]);
+  assert.deepEqual(tables.workout.map((w) => w.reach), [JSON.stringify({ step2: 312, step3: 315 }), JSON.stringify({ stand: 307, step2: 311 })]);
+  // A day with no height written down keeps the column empty rather than an empty object.
+  const plain = buildTables(parseLog(['Day1 2026.11.05', 'A1 深蹲 4x8 100kg']).days);
+  assert.equal(plain.workout[0].reach, null);
 });

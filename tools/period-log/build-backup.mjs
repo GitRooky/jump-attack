@@ -39,6 +39,7 @@ export function prescriptionFor(item, letter) {
     kind: kindFor(code, item.loadKg != null),
     sets: item.sets,
     reps: item.reps,
+    ...(item.seconds ? { seconds: true } : {}),
     ...(item.perSide ? { perSide: true } : {}),
     ...(item.loadKg != null ? { loaded: true } : {}),
     ...(item.note ? { cue: String(item.note).slice(0, 120) } : {}),
@@ -118,6 +119,44 @@ function sessionName(session, position, count) {
   if (session.part === 'noon') return '中午';
   if (session.part === 'pm') return '下午';
   return count > 1 ? `第 ${position + 1} 节` : '训练';
+}
+
+
+/** Which of the session's touch heights (domain/reach.ts ReachKey) a jump's name stands for, or null. */
+function reachKeyOf(name) {
+  const n = String(name ?? '');
+  if (/一步|1\s*步/.test(n)) return 'step1';
+  if (/两步|2\s*步/.test(n)) return 'step2';
+  if (/三步|3\s*步/.test(n)) return 'step3';
+  if (/助跑/.test(n)) return 'step3';
+  return null;
+}
+
+/** A touch height written next to a jump ("312cm"): between a child's reach and the top of the backboard. */
+function heightCm(text) {
+  const m = /(\d{3})\s*(?:cm|厘米)/i.exec(String(text ?? ''));
+  const v = m ? Number(m[1]) : null;
+  return v != null && v >= 150 && v <= 420 ? v : null;
+}
+
+/**
+ * The day's touch heights by run-up: what the tests block measured (原地 / 两步摸高) and what was written next to a step
+ * jump ("两步跳 3x5 312cm"). Null when the day recorded none.
+ */
+export function reachFor(day, sessions) {
+  const reach = {};
+  for (const t of day.tests) {
+    if (t.kind !== 'touch' || t.run === 'approach') continue;
+    if (t.cm >= 150 && t.cm <= 420) reach[t.run] = t.cm;
+  }
+  for (const s of sessions) {
+    for (const item of s.items) {
+      const key = reachKeyOf(item.name);
+      const cm = heightCm(item.note);
+      if (key && cm != null) reach[key] = cm;
+    }
+  }
+  return Object.keys(reach).length ? reach : null;
 }
 
 /**
@@ -231,6 +270,8 @@ export function buildTables(days) {
         }));
       });
       const startedAt = midday(day.date);
+      const reach = reachFor(day, sessions);
+      const reachJson = reach ? JSON.stringify(reach) : null;
       const dayMinutes = sessions.map((s) => s.minutes).find((v) => v != null) ?? null;
       tables.workout.push({
         id: workoutId,
@@ -248,14 +289,14 @@ export function buildTables(days) {
         swaps: '{}',
         items: JSON.stringify(items),
         start_time: null,
-        reach: null,
+        reach: reachJson,
       });
       // A day can hold the same exercise twice (two names that map to one code): its sets carry on numbering, or the
       // second set of rows would collide with the first (set_log is unique per workout, exercise and set number).
       const nextSetNo = new Map();
       for (const s of sessions) {
         for (const item of s.items) {
-          if (item.seconds || !(item.sets >= 1) || !(item.reps >= 1)) continue;
+          if (!(item.sets >= 1) || !(item.reps >= 1)) continue;
           const code = codeFor(item.name);
           const from = nextSetNo.get(code) ?? 1;
           nextSetNo.set(code, from + Math.min(item.sets, 12));

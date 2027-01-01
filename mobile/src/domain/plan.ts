@@ -29,6 +29,8 @@ export type Prescription = {
   kind: ItemKind;
   sets: number;
   reps: number;
+  /** The reps are seconds held (3 × 30 s), not reps done. */
+  seconds?: boolean;
   perSide?: boolean;
   /** Target effort (RPE 1–10) for loaded lifts. */
   rpe?: number;
@@ -397,10 +399,33 @@ export function personalNote(code: string, n: PersonalNumbers): string | null {
   return null;
 }
 
-/** e.g. "4 × 5 · RPE 8" or "3 × 5/侧". */
+/** e.g. "4 × 5 · RPE 8" or "3 × 5/侧"; a timed set reads "3 × 30 秒/侧". */
 export function formatPrescription(p: Prescription): string {
-  const base = `${p.sets} × ${p.reps}${p.perSide ? tr('/侧') : ''}`;
+  const base = `${p.sets} × ${p.reps}${p.seconds ? ` ${tr('秒')}` : ''}${p.perSide ? tr('/侧') : ''}`;
   return p.rpe != null ? `${base} · RPE ${formatRpe(p.rpe)}` : base;
+}
+
+/**
+ * The load an exercise was done with in a session: the heaviest weight among its logged sets. Null when every set was
+ * bodyweight (or nothing was logged), which is what an item shows by default.
+ */
+export function loggedLoad(sets: LoggedSet[], code: string): number | null {
+  let best: number | null = null;
+  for (const s of sets) {
+    if (s.exercise_code !== code || s.load_kg == null) continue;
+    if (best == null || s.load_kg > best) best = s.load_kg;
+  }
+  return best;
+}
+
+/** A load the way an item line writes it: "60 kg" or 自重 (bodyweight, the default). */
+export function loadText(kg: number | null): string {
+  return kg != null ? `${kg} kg` : tr('自重');
+}
+
+/** A prescription with its load: "4 × 5 · 60 kg" or "3 × 30 秒 · 自重". Read off the logged sets, like 动作负荷. */
+export function formatItem(p: Prescription, loadKg: number | null): string {
+  return `${formatPrescription(p)} · ${loadText(loadKg)}`;
 }
 
 export type LoggedSet = {

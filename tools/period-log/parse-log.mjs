@@ -50,15 +50,18 @@ export function parseExercise(line) {
   const m = SETS.exec(line);
   if (!m) return null;
   const [, rawName, setsText, repsText, seconds, tail] = m;
-  const name = rawName.replace(/^[-–—•\s]+/, '').trim();
+  // A load typed into the name ("中腿跳 35kg 2x5") belongs with the sets, not in the exercise's name.
+  const named = /^(.*?)[\s\-]*(\d+(?:\.\d+)?)\s*(kg|lb|lbs)\s*$/i.exec(rawName.replace(/^[-–—•\s]+/, '').trim());
+  const name = (named && named[1].trim() ? named[1] : rawName.replace(/^[-–—•\s]+/, '')).trim();
   if (!name) return null;
+  const nameLoad = named && named[1].trim() ? (/^lb/i.test(named[3]) ? Math.round(Number(named[2]) * LB_TO_KG * 2) / 2 : Number(named[2])) : null;
   const sets = Number(setsText);
   const reps = Number(repsText);
   const rest = tail;
   // A rep count over 100 is a mis-typed line ("power clean 3x5360kg" could be 5 × 60 or 53 × …): left as a note.
   if (!(sets >= 1 && sets <= 12) || !(reps >= 1 && reps <= 100)) return null;
   // "3x65kg": the athlete wrote sets × load and left the reps out. Keep the load, take the reps as 1, say so.
-  if (/^\s*(kg|lb|lbs)/i.test(tail) && reps <= 400) {
+  if (!named && /^\s*(kg|lb|lbs)/i.test(tail) && reps <= 400) {
     const unit = /^\s*(kg|lb|lbs)/i.exec(tail)[1];
     const load = /^lb/i.test(unit) ? Math.round(reps * LB_TO_KG * 2) / 2 : reps;
     const note = cleanNote(tail.replace(/^\s*(kg|lb|lbs)/i, ' '));
@@ -79,7 +82,7 @@ export function parseExercise(line) {
     reps,
     seconds: time ? reps : undefined,
     perSide: /\b(l\s*\/\s*r|r\s*\/\s*l)\b|每侧|\/侧|单侧/i.test(`${name} ${tail}`),
-    loadKg: bodyweight ? null : loadKg,
+    loadKg: bodyweight ? null : (loadKg ?? nameLoad),
     note: cleanNote(rest),
   };
 }

@@ -274,6 +274,19 @@ export async function listSets(db: SQLiteDatabase, workoutId: number): Promise<L
   return rows.map(({ trial_id, ...rest }) => (trial_id != null ? { ...rest, trial_id } : rest));
 }
 
+/** The sets logged on a day (on its workout), by exercise; empty when the day has no workout or no sets. */
+export async function listDaySets(db: SQLiteDatabase, athleteId: number, date: ISODate): Promise<LoggedSet[]> {
+  const rows = await db.getAllAsync<LoggedSet & { trial_id: number | null }>(
+    `SELECT s.exercise_code, s.set_no, s.reps, s.load_kg, s.rpe, s.mean_velocity, s.trial_id
+     FROM set_log s JOIN workout w ON w.id = s.workout_id JOIN plan p ON p.id = w.plan_id
+     WHERE p.athlete_id = ? AND w.date = ?
+     ORDER BY s.exercise_code, s.set_no`,
+    athleteId,
+    date,
+  );
+  return rows.map(({ trial_id, ...rest }) => (trial_id != null ? { ...rest, trial_id } : rest));
+}
+
 /** Records a set, replacing what was logged for the same set before. */
 export async function logSet(db: SQLiteDatabase, workoutId: number, s: LoggedSet): Promise<void> {
   await withWriteTx(db, async () => {
