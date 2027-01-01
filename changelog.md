@@ -2,6 +2,45 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(train): 一天可以排好几节课，内容可选模版或自己改，还能存成模版
+
+- `db/migrations.ts` v25：新增两张表（只追加）——
+  - `day_session`（athlete_id、date、position、name、focus、items）：一天自排的课，有记录的那天就按这些课上，
+    没记录就还是计划那一节；`items` 是 JSON，每个动作带环节字母（`group`）。
+  - `session_template`（athlete_id、name、focus、items）：我的模版，同名覆盖；跟着备份文件与云同步走。
+- `domain/plan.ts`：`Prescription.session?: string` —— 一天的多个课时，动作记着它属于哪一节。
+- `domain/sessionPlan.ts`（新增）：`groupLabels`（A1、A2、B1 … 编号，计划的动作没有字母就不编号）、
+  `nextGroupLetter`、`joinGroup`、`sessionProblem`、`asDaySession`（模版 → 一天的一节课，补上字母）、
+  `daySessions`、`mergedDaySession`、`arrangedPlanned`、`plannedDayFor`（计划那一节 / 自排的课 / 休息日自排）。
+- `db/sessions.ts`（新增）：`listDaySessions`、`listDaySessionDates`、`saveDaySession`（插入或按 id 改）、
+  `deleteDaySession`、`clearDaySessions`（恢复按计划）、`listSessionTemplates`、`saveSessionTemplate`、
+  `deleteSessionTemplate`。
+- `state/dbCache.ts`：`cachedDaySessions`、`cachedSessionTemplates`。
+- `state/training.ts`：`beginWorkout` 走 `plannedDayFor` —— 有自排的课就按它开始（休息日排了课也能开始），
+  准备度 / 伤病的减量照样按合并后的整天上。
+- `state/training.ts`、`app/workout/[date].tsx`、`app/workout/items.tsx`、`app/(tabs)/index.tsx`：都按
+  `plannedDayFor` 取当天；训练记录页按课分块显示（每节课一条小标题），动作名前面带 A1、A2 编号。
+- `components/training.tsx`：`SessionItems` 用 `groupLabels` 编号（原来是 A1、B2、C3，现在 A1、A2、B1），
+  多个课时按 `session` 分小标题。
+- `app/(tabs)/train.tsx`：选中那天有自排的课时，列出每节课（名字、练什么、动作、编辑 / 存为模版 / 删除），
+  下面「＋ 再加一节课」和「恢复按计划」；没有自排课时，计划那一节下面多了「＋ 加一节课（自排这天的训练）」，
+  休息日也能「＋ 加一节课」。周条上有自排课的日子算「有训练」。
+- `app/session/templates.tsx`（新增，`/session/templates`）：「加一节课」——按计划的这节课、我的模版（可删）、
+  自己写一节课；点一下就把内容复制到那天（改它不会动到模版）。那天还是照计划练、又还没排过课时，会先把计划那一节
+  复制到那天，再把新的一节加在后面 —— 是「加一节课」，不是替换掉计划的课。
+- `app/session/edit.tsx`（新增，`/session/edit`）：一节课的内容——名字、练什么、动作列表（组数、次数、点字母
+  换环节、去掉）、动作库加动作（同一天同一动作只排一次，因为组记录按动作 code 记）、保存、存为模版、删除这节课。
+  手写的新课（「自己写一节课」）保存时同样先把计划那一节留在前面。
+- `app/workout/items.tsx`：手选训练项编号改用 `groupLabels`，起始内容也按当天自排的课。
+- `app/_layout.tsx`：注册 `session/templates`、`session/edit` 两个路由。
+- `i18n/en.ts`：新增词条配了英文。
+- 测试：`domain/__tests__/sessionPlan.test.ts`（编号、校验、模版复制、多节课合并、休息日自排）、
+  `db/__tests__/sessions.test.ts`（一天多节、改删互不影响、恢复按计划、格式坏了的格子读成空课、模版同名覆盖、
+  各人各自、进备份）、`app/__tests__/daySessions.test.tsx`（训练页列出两节课与 A1/A2/B1、存为模版、删一节课、
+  模版选择页加课、编辑页改组数/换环节/加动作并保存）；`backup.test.ts` 的表清单、`migrations.test.ts` 版本钉
+  24 → 25 同步。
+- `docs/system-design.md` 数据模型补两行。
+
 ## 2027-01-01 · feat(profile): 首页显示身高、体重和站立摸高；身高体重进历史曲线
 
 - `db/migrations.ts` v24：`athlete.height_cm REAL`（身高，cm）；只追加。

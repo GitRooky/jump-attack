@@ -237,6 +237,31 @@ const MIGRATIONS: string[] = [
   -- Height in cm, typed in 我的; its readings go into test_session like a weigh-in, so the history tab can draw it.
   ALTER TABLE athlete ADD COLUMN height_cm REAL;
   `,
+  `
+  -- 一天的自排课: a day with rows trains those sessions (in position order) instead of the plan's one session.
+  -- items is JSON: Prescription[] with the group letter (A1, A2, B1 …) of each item.
+  CREATE TABLE IF NOT EXISTS day_session (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    position INTEGER NOT NULL DEFAULT 0,
+    name TEXT NOT NULL,
+    focus TEXT NOT NULL DEFAULT '',
+    items TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX IF NOT EXISTS day_session_athlete ON day_session(athlete_id, date);
+  -- 我的模版: one session's content saved to use again; it travels with the backup file like everything else.
+  CREATE TABLE IF NOT EXISTS session_template (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    focus TEXT NOT NULL DEFAULT '',
+    items TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE INDEX IF NOT EXISTS session_template_athlete ON session_template(athlete_id);
+  `,
 ];
 
 /**

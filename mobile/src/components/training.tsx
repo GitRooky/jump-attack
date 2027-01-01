@@ -5,6 +5,7 @@ import { PressScale } from '@/components/motion';
 import { weekdayNames, type ISODate } from '@/domain/dates';
 import { FATIGUE_DROP } from '@/domain/assess';
 import { formatPrescription, KIND_NAMES, type Adjustment, type SessionTemplate } from '@/domain/plan';
+import { groupLabels } from '@/domain/sessionPlan';
 import { decimal, tr } from '@/i18n';
 import { colors, fonts, radius } from '@/theme';
 
@@ -59,22 +60,33 @@ export function WeekStrip({
   );
 }
 
+/**
+ * A session's exercises: the block letter numbers them A1, A2, B1 … like the athlete's paper log, and a day made of
+ * several sessions shows each session's name above its own exercises.
+ */
 export function SessionItems({ session }: { session: SessionTemplate }) {
+  const labels = groupLabels(session.items);
   return (
     <View style={{ gap: 2 }}>
-      {session.items.map((p, i) => (
-        <View key={p.code} style={styles.item}>
-          <View style={styles.itemHead}>
-            <Text style={styles.itemTag}>{KIND_NAMES[p.kind]}</Text>
-            <Text style={styles.itemName}>
-              {/* A session picked by hand is numbered A1, A2, B1 … like the athlete's paper log. */}
-              {p.group ? `${p.group}${i + 1} · ` : ''}
-              {p.name}
-            </Text>
+      {session.items.map((p, i) => {
+        const head = p.session && p.session !== session.items[i - 1]?.session ? p.session : null;
+        const label = labels.get(p.code);
+        return (
+          <View key={p.code} style={{ gap: 2 }}>
+            {head && <Text style={styles.sessionName}>{head}</Text>}
+            <View style={styles.item}>
+              <View style={styles.itemHead}>
+                <Text style={styles.itemTag}>{KIND_NAMES[p.kind]}</Text>
+                <Text style={styles.itemName}>
+                  {label ? `${label} · ` : ''}
+                  {p.name}
+                </Text>
+              </View>
+              <Text style={styles.itemDose}>{formatPrescription(p)}</Text>
+            </View>
           </View>
-          <Text style={styles.itemDose}>{formatPrescription(p)}</Text>
-        </View>
-      ))}
+        );
+      })}
     </View>
   );
 }
@@ -141,6 +153,7 @@ const styles = StyleSheet.create({
   dayNum: { color: colors.text, fontFamily: fonts.numeric, fontSize: 18 },
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.accent },
   item: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+  sessionName: { color: colors.textSoft, fontSize: 12, fontWeight: '600', marginTop: 8 },
   itemHead: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   itemTag: { color: colors.textMuted, fontSize: 11, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.textMuted, borderRadius: 4, paddingHorizontal: 4, overflow: 'hidden' },
   itemName: { color: colors.text, fontSize: 14 },

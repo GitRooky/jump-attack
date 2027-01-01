@@ -11,11 +11,13 @@ import { FadeIn, Swap } from '@/components/motion';
 import { useTabTopEdges } from '@/components/DemoBanner';
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
 import { newSessionId } from '@/db/repo';
+import { deleteDaySession, listDaySessionDates, saveSessionTemplate, clearDaySessions, type DaySessionRow } from '@/db/sessions';
 import { setWeekMark } from '@/db/training';
 import { addDays, daysBetween, mondayOf, shortDate, weekday, weekdayNames, type ISODate } from '@/domain/dates';
 import { sessionAdvice, type AdviceItem } from '@/domain/advice';
 import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
 import { blockPosition, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, plannedContacts, weekDays, weekMark } from '@/domain/plan';
+import { plannedDayFor } from '@/domain/sessionPlan';
 import { APPROACH_TOUCH } from '@/domain/metrics';
 import { loadNote } from '@/domain/load';
 import { injuryStatus, type InjuryEntry } from '@/domain/injury';
@@ -27,6 +29,7 @@ import { acceptBlockSuggestion, declineBlockSuggestion, loadBlockAdvice, type Bl
 import {
   athleteProfileKey,
   bumpDbVersion,
+  cachedDaySessions,
   cachedDiagnosis,
   cachedInjuries,
   cachedReadiness,
@@ -50,6 +53,9 @@ type Loaded = {
   /** Back-squat 1RM ÷ body mass from the diagnosis; null without both numbers. */
   squatRatio: number | null;
 };
+
+/** No day of the shown week has sessions of its own (while the day list is still loading). */
+const EMPTY_DAYS: Set<ISODate> = new Set();
 
 export default function Train() {
   const db = useSQLiteContext();
@@ -82,6 +88,26 @@ export default function Train() {
     db,
     syncEpoch,
     load,
+  });
+
+  // The sessions the athlete arranged for the selected day, and which days of its week have sessions of their own.
+  const loadDays = useCallback(async (): Promise<{ rows: DaySessionRow[]; customDays: Set<ISODate> }> => {
+    const athleteId = current!.id;
+    const days = weekDays(selected);
+    const [rows, customDays] = await Promise.all([
+      cachedDaySessions(db, athleteId, selected, syncEpoch),
+      listDaySessionDates(db, athleteId, days[0], days[6]),
+    ]);
+    return { rows, customDays };
+  }, [db, current, selected, syncEpoch]);
+
+  const { data: dayData, reload: reloadDays } = useAsyncLoad<{ rows: DaySessionRow[]; customDays: Set<ISODate> }>({
+    enabled: current != null,
+    scopeKey: current ? `${current.id}:${selected}` : null,
+    cacheKey: current ? `trainDays:${current.id}:${selected}` : null,
+    db,
+    syncEpoch,
+    load: loadDays,
   });
 
   if (error) {
@@ -120,6 +146,12 @@ export default function Train() {
               selected={selected}
               onSelect={setSelected}
               starting={starting}
+              dayRows={dayData?.rows ?? []}
+              customDays={dayData?.customDays ?? EMPTY_DAYS}
+              onSessionsChanged={() => {
+                bumpDbVersion(db);
+                reloadDays();
+              }}
               onDeload={(week, deload) =>
                 void (async () => {
                   setStarting(true);
@@ -190,6 +222,9 @@ function PlanView({
   selected,
   onSelect,
   starting,
+  dayRows,
+  customDays,
+  onSessionsChanged,
   onStart,
   onDeload,
   onSuggestion,
@@ -205,17 +240,25 @@ function PlanView({
   selected: ISODate;
   onSelect: (d: ISODate) => void;
   starting: boolean;
+  /** The sessions the athlete arranged for the selected day; empty means the plan's own session. */
+  dayRows: DaySessionRow[];
+  /** Days of the shown week that have sessions of their own. */
+  customDays: Set<ISODate>;
+  /** A session was deleted or saved as a template: the list and the plan marks are read again. */
+  onSessionsChanged: () => void;
   onStart: (date: ISODate, makeUp?: boolean) => void;
   /** Records the athlete's answer for one week (its Monday): deload or not. */
   onDeload: (week: ISODate, deload: boolean) => void;
   onSuggestion: (accept: boolean) => void;
 }) {
+  const db = useSQLiteContext();
+  const [rowBusy, setRowBusy] = useState(false);
   const { plan, template, workouts } = data;
   const byDate = new Map(workouts.map((w) => [w.date, w]));
   const statusOf = (d: ISODate): DayStatus => {
     const w = byDate.get(d);
     if (w) return w.finishedAt ? 'done' : 'started';
-    return planDay(template, plan, d) ? 'planned' : 'rest';
+    return planDay(template, plan, d) || customDays.has(d) ? 'planned' : 'rest';
   };
 
   const total = planWeeks(template);
@@ -242,7 +285,11 @@ function PlanView({
   const askWeek = weekDeload === undefined && daysBetween(plan.startDate, today) >= 0 && !finished;
   const suggestDeload = readiness.streak >= DELOAD_STREAK && !finished && weekDeload !== true;
 
-  const planned = planDay(template, plan, selected);
+  // The day's training: the athlete's own sessions when they arranged it, else the plan's session (a rest day with
+  // sessions of its own is trained as arranged).
+  const plannedDay = planDay(template, plan, selected);
+  const planned = plannedDayFor(plannedDay, dayRows, selected, Math.max(0, planWeekOf(plan, selected)));
+  const arranged = dayRows.length > 0;
   const workout = byDate.get(selected);
   const isToday = selected === today;
   const injury = injuryStatus(injuries, selected);
@@ -254,6 +301,63 @@ function PlanView({
   const next = planned ? null : nextSession(template, plan, addDays(selected, 1));
   // A rest day today can take a session missed earlier this week.
   const missed = isToday && !planned ? missedThisWeek(template, plan, workouts.map((w) => w.date), today) : [];
+
+  const athleteId = plan.athleteId;
+  const dayName = isToday ? tr('今天') : shortDate(selected);
+  /** Picks a template, a copy of the plan's session, or a blank one, and adds it to this day (app/session/templates.tsx). */
+  const addSession = () => router.push({ pathname: '/session/templates', params: { date: selected } });
+
+  async function saveAsTemplate(row: DaySessionRow) {
+    if (rowBusy) return;
+    setRowBusy(true);
+    try {
+      await saveSessionTemplate(db, athleteId, { name: row.name, focus: row.focus, items: row.items });
+      Alert.alert(tr('存为模版了'), tr('「{name}」进了「我的模版」，哪天都能套用；它跟着备份文件走，另一台设备恢复后也在。', { name: row.name }));
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+    } finally {
+      setRowBusy(false);
+    }
+  }
+
+  function removeSession(row: DaySessionRow) {
+    Alert.alert(tr('删掉这节课？'), tr('「{name}」从{day}去掉，已经记下的组数还在。', { name: row.name, day: dayName }), [
+      { text: tr('取消'), style: 'cancel' },
+      {
+        text: tr('删除'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deleteDaySession(db, athleteId, row.id);
+              onSessionsChanged();
+            } catch (e) {
+              Alert.alert(tr('没能删除'), String(e));
+            }
+          })();
+        },
+      },
+    ]);
+  }
+
+  function restorePlan() {
+    Alert.alert(tr('恢复按计划？'), tr('{day}自排的课都去掉，回到计划的那一节。', { day: dayName }), [
+      { text: tr('取消'), style: 'cancel' },
+      {
+        text: tr('恢复计划'),
+        onPress: () => {
+          void (async () => {
+            try {
+              await clearDaySessions(db, athleteId, selected);
+              onSessionsChanged();
+            } catch (e) {
+              Alert.alert(tr('没能恢复'), String(e));
+            }
+          })();
+        },
+      },
+    ]);
+  }
 
   return (
     <>
@@ -345,29 +449,71 @@ function PlanView({
           </View>
           {planned && shown ? (
             <>
-              <View style={{ gap: 2 }}>
-                <Text style={text.heading}>
-                  {planned.session.code} · {planned.session.name}
-                </Text>
-                <Text style={text.muted}>
-                  {planned.session.focus} ·{' '}
-                  {planned.goal === 'test'
-                    ? tr('目标日')
-                    : planned.goal === 'taper'
-                      ? tr('赛前减量：量减半，强度不变')
-                      : planned.block && !planned.inserted && template.blocks?.[planned.block.type].weeks[planned.block.week].retest
-                        ? tr('减量复测周')
-                        : PHASE_NAMES[planned.phase]}
-                  {planned.inserted && !planned.goal ? tr('（疲劳后插入）') : ''}
-                </Text>
-              </View>
+              {arranged ? (
+                <View style={{ gap: 10 }}>
+                  <Text style={text.muted}>
+                    {dayRows.length > 1 ? tr('自排的 {n} 节课', { n: dayRows.length }) : tr('自排的一节课')}
+                    {plannedDay?.goal === 'taper' ? tr(' · 赛前减量：量减半，强度不变') : ''}
+                  </Text>
+                  {dayRows.map((s) => (
+                    <View key={s.id} style={styles.sessionCard}>
+                      <View style={styles.sessionHead}>
+                        <Text style={[text.section, { flex: 1 }]}>{s.name}</Text>
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr('编辑这节课')} onPress={() => router.push({ pathname: '/session/edit', params: { date: selected, id: String(s.id) } })}>
+                          <Text style={styles.rowLink}>{tr('编辑')}</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr('存为模版')} onPress={() => void saveAsTemplate(s)}>
+                          <Text style={styles.rowLink}>{tr('存为模版')}</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" accessibilityLabel={tr('删除这节课')} onPress={() => removeSession(s)}>
+                          <Text style={[styles.rowLink, { color: colors.warn }]}>{tr('删除')}</Text>
+                        </Pressable>
+                      </View>
+                      {s.focus ? <Text style={text.caption}>{s.focus}</Text> : null}
+                      <SessionItems session={{ code: 'S', name: s.name, focus: s.focus, items: s.items }} />
+                    </View>
+                  ))}
+                  <View style={styles.sessionFoot}>
+                    <Pressable accessibilityRole="button" onPress={addSession}>
+                      <Text style={styles.rowLink}>{tr('＋ 再加一节课')}</Text>
+                    </Pressable>
+                    {plannedDay && (
+                      <Pressable accessibilityRole="button" onPress={restorePlan}>
+                        <Text style={styles.rowLink}>{tr('恢复按计划')}</Text>
+                      </Pressable>
+                    )}
+                  </View>
+                </View>
+              ) : (
+                <>
+                  <View style={{ gap: 2 }}>
+                    <Text style={text.heading}>
+                      {planned.session.code} · {planned.session.name}
+                    </Text>
+                    <Text style={text.muted}>
+                      {planned.session.focus} ·{' '}
+                      {planned.goal === 'test'
+                        ? tr('目标日')
+                        : planned.goal === 'taper'
+                          ? tr('赛前减量：量减半，强度不变')
+                          : planned.block && !planned.inserted && template.blocks?.[planned.block.type].weeks[planned.block.week].retest
+                            ? tr('减量复测周')
+                            : PHASE_NAMES[planned.phase]}
+                      {planned.inserted && !planned.goal ? tr('（疲劳后插入）') : ''}
+                    </Text>
+                  </View>
+                  <SessionItems session={shown.session} />
+                  <Pressable accessibilityRole="button" onPress={addSession}>
+                    <Text style={styles.rowLink}>{tr('＋ 加一节课（自排这天的训练）')}</Text>
+                  </Pressable>
+                </>
+              )}
               <AdjustmentNote
                 adjustments={shown.adjustments}
                 reason={workout ? workout.reason : readiness.signals.join(tr('；')) || null}
                 dropPct={workout ? workout.cmjDrop : readiness.dropPct}
                 injuryReasons={injury?.reasons}
               />
-              <SessionItems session={shown.session} />
               {planned.goal === 'test' ? (
                 <TestDayActions today={isToday} />
               ) : daysBetween(selected, today) >= 0 ? (
@@ -398,6 +544,11 @@ function PlanView({
                   <Button label={tr('今天补练')} variant="secondary" busy={starting} onPress={() => onStart(m.date, true)} />
                 </View>
               ))}
+              {daysBetween(selected, today) >= 0 && (
+                <Pressable accessibilityRole="button" onPress={addSession}>
+                  <Text style={styles.rowLink}>{tr('＋ 加一节课（休息日也能自己排）')}</Text>
+                </Pressable>
+              )}
             </View>
           )}
         </Card>
@@ -530,6 +681,10 @@ const styles = StyleSheet.create({
   weekBtn: { flex: 1 },
   injuryLink: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
   loadLink: { color: colors.accent, fontSize: 13, paddingTop: 2 },
+  sessionCard: { gap: 4, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider },
+  sessionHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  sessionFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 },
+  rowLink: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
   cmj: { color: colors.text, fontFamily: fonts.numericBold, fontSize: 32 },
   cmjUnit: { color: colors.textMuted, fontSize: 14 },
 });

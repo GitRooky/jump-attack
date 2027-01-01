@@ -4,6 +4,7 @@ import { listInjuries } from '@/db/injury';
 import { listDropJumps } from '@/db/jumps';
 import { listCmjMeans, listVideoCmjSessions } from '@/db/load';
 import { listRecoveryDays } from '@/db/recovery';
+import { listDaySessions } from '@/db/sessions';
 import { getActivePlan, listWorkouts, startWorkout, type Plan, type Workout } from '@/db/training';
 import {
   ESTIMATE_MAX_AGE_DAYS,
@@ -24,6 +25,7 @@ import {
   adjustForReadiness,
   blockOn,
   planDay,
+  planWeekOf,
   type Adjustment,
   type PersonalNumbers,
   type PlannedSession,
@@ -32,6 +34,7 @@ import {
   type SessionTemplate,
 } from '@/domain/plan';
 import { adjustForInjury, injuryStatus, type InjuryEntry, type InjuryLight } from '@/domain/injury';
+import { plannedDayFor } from '@/domain/sessionPlan';
 import { dayReadiness, fatigueStreak, type DayReadiness } from '@/domain/readiness';
 import { poorDays, readDay, selfSignal, setTarget, type DayInputs, type DayReading, type SetTarget } from '@/domain/target';
 import { getTemplate } from '@/domain/templates';
@@ -245,10 +248,12 @@ export function sessionFor(
 
 /**
  * Starts a day's workout, applying the readiness rule when it is today, or when a missed day is made up today.
- * Returns the existing one if already started.
+ * Returns the existing one if already started. A day the athlete arranged themselves (one or more sessions of their
+ * own, see domain/sessionPlan.ts) is trained as they arranged it, on a rest day too.
  */
 export async function beginWorkout(db: SQLiteDatabase, data: TrainingData, date: ISODate, makeUp = false): Promise<Workout | null> {
-  const planned = planDay(data.template, data.plan, date);
+  const rows = await listDaySessions(db, data.plan.athleteId, date);
+  const planned = plannedDayFor(planDay(data.template, data.plan, date), rows, date, Math.max(0, planWeekOf(data.plan, date)));
   if (!planned) return null;
   const r = date === todayISO() || makeUp ? await loadReadiness(db, data.plan.athleteId, todayISO()) : null;
   const readiness = r?.readiness ?? 'unknown';

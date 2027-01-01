@@ -1,0 +1,205 @@
+// A day arranged by the athlete: several sessions on one day, each built from a template or by hand, saved as a
+// template, edited and deleted — driven through the training tab, the template picker and the session editor.
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { Alert, Text, TextInput } from 'react-native';
+
+import { migrate } from '@/db/migrations';
+import { listDaySessions, listSessionTemplates, saveDaySession, saveSessionTemplate } from '@/db/sessions';
+import { openMemoryDb } from '@/db/testing/memoryDb';
+import { startPlan } from '@/db/training';
+import { addDays, toISODate } from '@/domain/dates';
+import type { Prescription } from '@/domain/plan';
+
+import Train from '../(tabs)/train';
+import SessionEdit from '../session/edit';
+import SessionTemplates from '../session/templates';
+
+const mockDb = openMemoryDb();
+const mockRouter = { push: jest.fn(), back: jest.fn(), replace: jest.fn() };
+let mockParams: Record<string, string> = {};
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+const mockAthlete = { current: { id: 1, name: '我自己' } };
+jest.mock('@/state/athlete', () => ({ useAthlete: () => mockAthlete }));
+jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(), notificationAsync: jest.fn(), impactAsync: jest.fn(), NotificationFeedbackType: { Success: 'success' }, ImpactFeedbackStyle: { Heavy: 'heavy' } }));
+jest.mock('expo-keep-awake', () => ({ useKeepAwake: jest.fn() }));
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-router', () => {
+  const React = jest.requireActual('react');
+  return {
+    get router() {
+      return mockRouter;
+    },
+    useLocalSearchParams: () => mockParams,
+    useFocusEffect: (cb: () => void) => React.useEffect(cb, [cb]),
+    Stack: { Screen: () => null },
+  };
+});
+
+// Tuesday 2026-10-20, 10:00. Only Date is faked.
+jest.useFakeTimers({
+  now: new Date(2026, 9, 20, 10),
+  doNotFake: ['nextTick', 'setImmediate', 'clearImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'queueMicrotask', 'hrtime', 'performance', 'requestAnimationFrame', 'cancelAnimationFrame', 'requestIdleCallback', 'cancelIdleCallback'],
+});
+const today = toISODate(new Date());
+const monday = addDays(today, -1);
+
+const lift = (code: string, group: string, sets = 4): Prescription => ({ code, name: code, kind: 'strength', sets, reps: 5, loaded: true, group });
+
+const strength = { name: '力量', focus: '下肢', items: [lift('back_squat', 'A'), lift('rdl', 'A'), lift('cmj', 'B', 3)] };
+const track = { name: '田径', focus: '起跳', items: [lift('approach_run', 'A', 6)] };
+
+function texts(root: ReactTestInstance): string {
+  return root
+    .findAllByType(Text)
+    .map((t) => [t.props.children].flat(Infinity).filter((c) => typeof c === 'string' || typeof c === 'number').join(''))
+    .join('\n');
+}
+
+/** The first pressable with this label (a day with two sessions has two of each). */
+function byLabel(root: ReactTestInstance, label: string): ReactTestInstance {
+  return root.findAll((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label)[0];
+}
+
+function pressableWithText(root: ReactTestInstance, label: string): ReactTestInstance {
+  return root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().includes(label)));
+}
+
+async function render(el: React.ReactElement): Promise<ReactTestRenderer> {
+  let r!: ReactTestRenderer;
+  await act(async () => {
+    r = create(el);
+  });
+  await act(async () => {});
+  return r;
+}
+
+/** Answers the confirm dialog the way a tap on its destructive button would. */
+function confirmDestructive() {
+  return jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => {
+    buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+  });
+}
+
+beforeAll(async () => {
+  await migrate(mockDb);
+  await startPlan(mockDb, 1, { templateCode: 'jump-4-1', startDate: monday, weekdays: [2, 4, 6] });
+});
+
+beforeEach(() => {
+  for (const f of Object.values(mockRouter)) f.mockClear();
+  mockParams = { date: today };
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+it('shows the plan’s own session on a day the athlete arranged nothing, with a way to add one', async () => {
+  const r = await render(<Train />);
+  const shown = texts(r.root);
+  expect(shown).toContain('开始训练');
+  expect(shown).toContain('＋ 加一节课（自排这天的训练）');
+  expect(shown).not.toContain('自排的一节课');
+  await pressableWithText(r.root, '＋ 加一节课（自排这天的训练）').props.onPress();
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/session/templates', params: { date: today } });
+  await act(async () => r.unmount());
+});
+
+it('trains both sessions of a day arranged by the athlete, numbered A1, A2, B1', async () => {
+  await saveDaySession(mockDb, 1, today, strength);
+  await saveDaySession(mockDb, 1, today, track);
+  const r = await render(<Train />);
+  const shown = texts(r.root);
+  expect(shown).toContain('自排的 2 节课');
+  expect(shown).toContain('力量');
+  expect(shown).toContain('田径');
+  expect(shown).toContain('A1 · back_squat');
+  expect(shown).toContain('A2 · rdl');
+  expect(shown).toContain('B1 · cmj');
+  expect(shown).toContain('＋ 再加一节课');
+  expect(shown).toContain('恢复按计划');
+  await act(async () => r.unmount());
+});
+
+it('saves a day’s session as a template and deletes another session of the day', async () => {
+  const r = await render(<Train />);
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await act(async () => byLabel(r.root, '存为模版').props.onPress());
+  await act(async () => {});
+  expect((await listSessionTemplates(mockDb, 1)).map((t) => t.name)).toEqual(['力量']);
+  expect(alert).toHaveBeenCalledWith('存为模版了', expect.stringContaining('力量'));
+
+  confirmDestructive();
+  await act(async () => byLabel(r.root, '删除这节课').props.onPress());
+  await act(async () => {});
+  expect((await listDaySessions(mockDb, 1, today)).map((s) => s.name)).toEqual(['田径']);
+  await act(async () => r.unmount());
+});
+
+it('puts my templates and the plan’s session on the day from the picker', async () => {
+  await saveSessionTemplate(mockDb, 1, track);
+  const r = await render(<SessionTemplates />);
+  const shown = texts(r.root);
+  expect(shown).toContain('我的模版');
+  expect(shown).toContain('按计划的这节课');
+  await act(async () => byLabel(r.root, '用模版田径').props.onPress());
+  await act(async () => {});
+  const day = await listDaySessions(mockDb, 1, today);
+  expect(day.filter((s) => s.items.some((p) => p.code === 'approach_run'))).toHaveLength(2);
+  expect(mockRouter.back).toHaveBeenCalled();
+  await act(async () => r.unmount());
+});
+
+it('keeps the plan’s session when the first session is added to a day that followed the plan', async () => {
+  // Thursday, a plan day with nothing arranged on it yet.
+  const thursday = addDays(today, 2);
+  mockParams = { date: thursday };
+  const r = await render(<SessionTemplates />);
+  await act(async () => byLabel(r.root, '用模版田径').props.onPress());
+  await act(async () => {});
+  const day = await listDaySessions(mockDb, 1, thursday);
+  expect(day).toHaveLength(2);
+  expect(day[0].name).not.toBe('田径');
+  expect(day[1].name).toBe('田径');
+  await act(async () => r.unmount());
+});
+
+it('adds a blank session written by hand to a plan day without dropping the plan’s session', async () => {
+  const saturday = addDays(today, 4);
+  mockParams = { date: saturday, fresh: '1' };
+  const r = await render(<SessionEdit />);
+  await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
+  await act(async () => byLabel(r.root, '加入 跳箱').props.onPress());
+  await act(async () => pressableWithText(r.root, '保存').props.onPress());
+  await act(async () => {});
+  const day = await listDaySessions(mockDb, 1, saturday);
+  expect(day).toHaveLength(2);
+  expect(day[1].items.map((p) => [p.code, p.group])).toEqual([['box_jump', 'A']]);
+  await act(async () => r.unmount());
+});
+
+it('edits one session’s content: sets, a block letter and a new exercise from the library', async () => {
+  const rows = await listDaySessions(mockDb, 1, today);
+  const target = rows[rows.length - 1];
+  mockParams = { date: today, id: String(target.id) };
+  const r = await render(<SessionEdit />);
+
+  const sets = r.root.findAllByType(TextInput).filter((i) => String(i.props.accessibilityLabel ?? '').endsWith(' 的组数'));
+  await act(async () => sets[0].props.onChangeText('6'));
+  // The letter chip moves the exercise to the next block, so A1 and A2 can sit together.
+  const chip = r.root.find((n) => typeof n.props.onPress === 'function' && n.props.accessibilityState?.selected === true && n.findAllByType(Text).some((t) => t.props.children === 'A'));
+  await act(async () => chip.props.onPress());
+  await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
+  await act(async () => byLabel(r.root, '加入 保加利亚分腿蹲').props.onPress());
+  await act(async () => pressableWithText(r.root, '保存').props.onPress());
+  await act(async () => {});
+
+  const saved = (await listDaySessions(mockDb, 1, today)).find((s) => s.id === target.id);
+  expect(saved?.items.map((p) => [p.code, p.sets, p.group])).toEqual([
+    ['approach_run', 6, 'B'],
+    ['split_squat', 3, 'A'],
+  ]);
+  expect(mockRouter.back).toHaveBeenCalled();
+  await act(async () => r.unmount());
+});

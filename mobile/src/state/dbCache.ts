@@ -5,6 +5,7 @@ import { listDunkAttempts } from '@/db/dunkAttempts';
 import { listInjuries } from '@/db/injury';
 import { listRecoveryDays } from '@/db/recovery';
 import type { Athlete } from '@/db/repo';
+import { listDaySessions, listSessionTemplates, type DaySessionRow, type SessionTemplateRow } from '@/db/sessions';
 import type { ISODate } from '@/domain/dates';
 import type { DunkDiagnosis } from '@/domain/dunk';
 import type { DunkAttempt } from '@/domain/dunkAttempts';
@@ -159,6 +160,16 @@ export function cachedReadiness(db: SQLiteDatabase, athleteId: number, today: IS
 
 export function cachedTraining(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<TrainingData | null> {
   return getCached(db, `training:${athleteId}`, syncEpoch, () => loadTraining(db, athleteId));
+}
+
+/** The sessions the athlete arranged for one day (domain/sessionPlan.ts); empty means the plan's own session. */
+export function cachedDaySessions(db: SQLiteDatabase, athleteId: number, date: ISODate, syncEpoch = 0): Promise<DaySessionRow[]> {
+  return getCached(db, `daySessions:${athleteId}:${date}`, syncEpoch, () => listDaySessions(db, athleteId, date));
+}
+
+/** The athlete's own session templates. */
+export function cachedSessionTemplates(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<SessionTemplateRow[]> {
+  return getCached(db, `sessionTemplates:${athleteId}`, syncEpoch, () => listSessionTemplates(db, athleteId));
 }
 
 export function cachedInjuries(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<InjuryEntry[]> {

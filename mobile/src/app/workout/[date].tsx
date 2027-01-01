@@ -2,7 +2,7 @@ import * as Haptics from 'expo-haptics';
 import { useKeepAwake } from 'expo-keep-awake';
 import { router, Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { AccessibilityInfo, Alert, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -12,6 +12,7 @@ import { ScoreScale } from '@/components/ScoreScale';
 import { AdjustmentNote } from '@/components/training';
 import { Button, Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
 import { listTestJumps, saveInjury } from '@/db/injury';
+import { listDaySessions, type DaySessionRow } from '@/db/sessions';
 import { applyExerciseSwap, finishWorkout, getWorkout, lastLoads, lastPerformed, listSets, logSet, setSessionLoad, setWorkoutReach, setWorkoutStartTime, unlogSet, type LastPerformance, type Workout } from '@/db/training';
 import { addVbtSet } from '@/db/vbt';
 import { parseClock, shortDate, toClock, toISODate, type ISODate } from '@/domain/dates';
@@ -22,7 +23,8 @@ import { roundTo } from '@/domain/interval';
 import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
 import { REACH_TESTS, reachNote, reachProblem, type Reach, type ReachKey } from '@/domain/reach';
 import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
-import { formatPrescription, formatRpe, isLoaded, personalNote, planDay, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
+import { formatPrescription, formatRpe, isLoaded, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
+import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { allowanceText, checkSet, setTarget, STATE_LABEL, usualWarmupLoad, type DayReading } from '@/domain/target';
 import { LOAD_FROM_VBT } from '@/domain/vbt';
 import { decimal, tr } from '@/i18n';
@@ -48,6 +50,8 @@ type LoadedData = {
   todayInjury: InjuryEntry | null;
   /** Jump-test attempts the same day, which count towards the day's jumps. */
   testJumps: number;
+  /** The sessions the athlete arranged for the day; empty means the plan's own session. */
+  dayRows: DaySessionRow[];
 };
 
 type Loaded = LoadedData | 'none';
@@ -139,7 +143,8 @@ export default function WorkoutScreen() {
     const workout = data && ((await getWorkout(db, data.plan.id, date)) ?? (await beginWorkout(db, data, date)));
     if (seq !== reloadSeq.current) return;
     if (!data || !workout) return setLoaded('none');
-    const planned = planDay(data.template, data.plan, date);
+    const dayRows = await listDaySessions(db, current.id, date);
+    const planned = plannedDayFor(planDay(data.template, data.plan, date), dayRows, date, Math.max(0, planWeekOf(data.plan, date)));
     const shared = createTrainingReadCache(db, current.id);
     const [injuries, day, sets, loads, performed, personal, testJumps] = await Promise.all([
       shared.injuries(),
@@ -161,7 +166,7 @@ export default function WorkoutScreen() {
     ]);
     if (seq !== reloadSeq.current) return;
     const todayInjury = todayRecord(injuries, date);
-    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, injuries, injury, todayInjury, testJumps });
+    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, injuries, injury, todayInjury, testJumps, dayRows });
   }, [db, current, date]);
 
   const open = useCallback(() => {
@@ -178,8 +183,11 @@ export default function WorkoutScreen() {
   const loadedKneeLight = loadedData?.injury?.light ?? null;
   const loadedSets = loadedData?.sets ?? null;
   const planned = useMemo(
-    () => (loadedTraining ? planDay(loadedTraining.template, loadedTraining.plan, date) : null),
-    [loadedTraining, date],
+    () =>
+      loadedTraining && loadedData
+        ? plannedDayFor(planDay(loadedTraining.template, loadedTraining.plan, date), loadedData.dayRows, date, Math.max(0, planWeekOf(loadedTraining.plan, date)))
+        : null,
+    [loadedTraining, loadedData, date],
   );
   const plannedSession = useMemo(
     () => (planned && loadedWorkout ? sessionFor(planned, loadedWorkout, null, loadedKneeLight) : null),
@@ -542,6 +550,7 @@ export default function WorkoutScreen() {
   // When the session started: the clock the athlete typed, else the moment the app started it.
   const startClock = workout.startTime ?? toClock(new Date(workout.startedAt));
   const adjustments = plannedSession.adjustments;
+  const labels = groupLabels(session.items);
   const summary = summarizeWorkout(session, sets);
   const volume = jumpVolumeNote(summary.jumps + testJumps);
   const done = workout.finishedAt != null;
@@ -647,7 +656,9 @@ export default function WorkoutScreen() {
           </View>
         )}
 
-        {session.items.map((p) => {
+        {session.items.map((p, i) => {
+          // A day arranged as several sessions names each one above its own exercises.
+          const sessionHead = p.session && p.session !== session.items[i - 1]?.session ? p.session : null;
           const family = loadFamily(p.code);
           const lift = LOAD_FROM_VBT[family];
           const last = lastPrefill(p.code, performed, loads);
@@ -670,9 +681,14 @@ export default function WorkoutScreen() {
           const nos = [...Array.from({ length: p.sets }, (_, i) => i + 1), ...extraNos];
           const why = !done ? stopWhy(p) : null;
           return (
-          <Card key={p.code} style={{ gap: 8 }}>
+          <Fragment key={p.code}>
+          {sessionHead && <Text style={styles.sessionHead}>{sessionHead}</Text>}
+          <Card style={{ gap: 8 }}>
             <View style={styles.exHead}>
-              <Text style={text.section}>{p.name}</Text>
+              <Text style={text.section}>
+                {labels.has(p.code) ? `${labels.get(p.code)} · ` : ''}
+                {p.name}
+              </Text>
               <Text style={styles.dose}>{formatPrescription(p)}</Text>
               {badge ? (
                 <Text style={styles.badge} numberOfLines={1} accessibilityLabel={badge}>
@@ -765,6 +781,7 @@ export default function WorkoutScreen() {
               </FadeIn>
             )}
           </Card>
+          </Fragment>
           );
         })}
       </ScrollView>
@@ -1377,6 +1394,7 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
   exHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
+  sessionHead: { color: colors.textSoft, fontSize: 13, fontWeight: '700', marginTop: 8 },
   exActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   dose: { color: colors.accent, fontFamily: fonts.numeric, fontSize: 16 },
   badge: { flexGrow: 1, flexShrink: 1, color: colors.warn, fontSize: 12, fontWeight: '700' },

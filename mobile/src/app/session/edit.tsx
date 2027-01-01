@@ -1,0 +1,310 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
+import { deleteDaySession, listDaySessions, saveDaySession, saveSessionTemplate } from '@/db/sessions';
+import { parseNumber } from '@/domain/entry';
+import { EXERCISES, fromLibrary, type ExerciseDef } from '@/domain/exercises';
+import { formatPrescription, planDay, type Prescription } from '@/domain/plan';
+import { SESSION_LETTERS, asDaySession, groupLabels, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
+import { tr } from '@/i18n';
+import { useAthlete } from '@/state/athlete';
+import { bumpDbVersion } from '@/state/dbCache';
+import { loadTraining } from '@/state/training';
+import { useAsyncLoad } from '@/state/useAsyncLoad';
+import { colors, text } from '@/theme';
+
+type Draft = { name: string; focus: string; items: Prescription[] };
+
+/**
+ * 一节课的内容: its name, what it trains, and its exercises — each in a 环节 block (A, B, C …), so an exercise reads
+ * A1, A2, B1 like the athlete's paper log. The day's sessions can be deleted or kept here, and saved as a template
+ * (session_template) to put on any other day.
+ */
+export default function SessionEdit() {
+  const { date, id, fresh } = useLocalSearchParams<{ date: string; id?: string; fresh?: string }>();
+  const db = useSQLiteContext();
+  const { current } = useAthlete();
+  const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [edited, setEdited] = useState<Draft | null>(null);
+
+  /**
+   * What this session starts from: its saved content, or a blank page; plus the codes another session of the day has,
+   * and the plan's session to put on the day first when a new one joins a day that still followed the plan.
+   */
+  const load = useCallback(async (): Promise<{ draft: Draft; taken: string[]; seed: SessionDef | null }> => {
+    const rows = await listDaySessions(db, current!.id, date);
+    const row = id ? rows.find((r) => String(r.id) === id) : undefined;
+    const taken = rows.filter((r) => String(r.id) !== id).flatMap((r) => r.items.map((p) => p.code));
+    let seed: SessionDef | null = null;
+    if (!row && rows.length === 0) {
+      const data = await loadTraining(db, current!.id);
+      const planned = data ? planDay(data.template, data.plan, date) : null;
+      seed = planned && planned.goal !== 'test' ? asDaySession(planned.session) : null;
+    }
+    return {
+      draft: { name: row?.name ?? tr('第 {n} 节课', { n: rows.length + 1 }), focus: row?.focus ?? '', items: row?.items ?? [] },
+      taken,
+      seed,
+    };
+  }, [db, current, date, id]);
+
+  const { data: loaded, error, reload } = useAsyncLoad<{ draft: Draft; taken: string[]; seed: SessionDef | null }>({
+    enabled: current != null,
+    scopeKey: current ? `${current.id}:${date}:${id ?? 'new'}` : null,
+    db,
+    load,
+  });
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <LoadFailed title={tr('这节课没加载出来')} error={error} onRetry={reload} />
+      </SafeAreaView>
+    );
+  }
+  if (!loaded) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <Loading />
+      </SafeAreaView>
+    );
+  }
+
+  const draft = edited ?? loaded.draft;
+  const setDraft = (next: (cur: Draft) => Draft) => setEdited(next(draft));
+  const labels = groupLabels(draft.items);
+  const isNew = !id || fresh === '1';
+  /** The exercises another session of the same day already has; the set log is keyed by code, so one code, one card. */
+  const taken = loaded.taken;
+  /** The plan's session to put on the day first, when a new one joins a day that still followed the plan. */
+  const seed = loaded.seed;
+
+
+  function setField(index: number, field: 'sets' | 'reps', value: string) {
+    const n = parseNumber(value);
+    setDraft((cur) => ({
+      ...cur,
+      items: cur.items.map((p, i) => (i === index ? { ...p, [field]: n == null ? 0 : Math.round(n) } : p)),
+    }));
+  }
+
+  /** A tap moves an exercise to the next block letter, so A1 and A2 can sit together (A → B → … → A). */
+  function nextLetter(index: number) {
+    setDraft((cur) => ({
+      ...cur,
+      items: cur.items.map((p, i) => {
+        if (i !== index) return p;
+        const at = SESSION_LETTERS.indexOf(p.group ?? 'A');
+        return { ...p, group: SESSION_LETTERS[(at + 1) % SESSION_LETTERS.length] };
+      }),
+    }));
+  }
+
+  function addItem(def: ExerciseDef) {
+    const preset = fromLibrary(def.code);
+    if (!preset) return;
+    // One exercise once a day: the set log is keyed by the exercise's code, so two of them would share one log.
+    if (draft.items.some((p) => p.code === def.code)) {
+      Alert.alert(tr('这个动作已经在这节课里'), tr('同一个动作一天只排一次，组数改一下就行。'));
+      return;
+    }
+    if (taken.includes(def.code)) {
+      Alert.alert(tr('今天另一节课已经有这个动作'), tr('同一个动作一天只排一次：把它加到那节课里，或者从那边删掉再来。'));
+      return;
+    }
+    setDraft((cur) => ({ ...cur, items: [...cur.items, { ...preset, group: nextGroupLetter(cur.items) }] }));
+  }
+
+  function removeItem(index: number) {
+    setDraft((cur) => ({ ...cur, items: cur.items.filter((_, i) => i !== index) }));
+  }
+
+  /** Writes the day's session; null when the session can't be saved yet. */
+  async function persist(): Promise<number | null> {
+    const problem = sessionProblem(draft.name, draft.items);
+    if (problem) {
+      Alert.alert(tr('还不能保存'), problem);
+      return null;
+    }
+    // A new session on a day still following the plan joins the plan's session rather than replacing it.
+    if (isNew && seed) await saveDaySession(db, current!.id, date, seed);
+    return saveDaySession(db, current!.id, date, {
+      ...(isNew ? {} : { id: Number(id) }),
+      name: draft.name.trim(),
+      focus: draft.focus.trim(),
+      items: draft.items,
+    });
+  }
+
+  async function save(then?: 'template') {
+    if (saving) return;
+    setSaving(true);
+    try {
+      const saved = await persist();
+      if (saved == null) return;
+      if (then === 'template') {
+        await saveSessionTemplate(db, current!.id, { name: draft.name.trim(), focus: draft.focus.trim(), items: draft.items });
+        bumpDbVersion(db);
+        Alert.alert(tr('存为模版了'), tr('「{name}」进了「我的模版」，哪天都能套用；它跟着备份文件走，另一台设备恢复后也在。', { name: draft.name.trim() }));
+      }
+      bumpDbVersion(db);
+      router.back();
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function remove() {
+    if (isNew) return;
+    Alert.alert(tr('删掉这节课？'), tr('「{name}」从这天去掉，已经记下的组数还在。', { name: draft.name }), [
+      { text: tr('取消'), style: 'cancel' },
+      {
+        text: tr('删除'),
+        style: 'destructive',
+        onPress: () => {
+          void (async () => {
+            try {
+              await deleteDaySession(db, current!.id, Number(id));
+              bumpDbVersion(db);
+              router.back();
+            } catch (e) {
+              Alert.alert(tr('没能删除'), String(e));
+            }
+          })();
+        },
+      },
+    ]);
+  }
+
+  const needle = query.trim().toLowerCase();
+  const matches = EXERCISES.filter((e) => !needle || e.name.toLowerCase().includes(needle) || e.code.includes(needle));
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <Card style={{ gap: 10 }}>
+          <TextInput
+            value={draft.name}
+            onChangeText={(v) => setDraft((cur) => ({ ...cur, name: v }))}
+            placeholder={tr('课的名字，比如「力量」「田径」')}
+            placeholderTextColor={colors.textFaint}
+            accessibilityLabel={tr('这节课的名字')}
+            style={styles.name}
+          />
+          <TextInput
+            value={draft.focus}
+            onChangeText={(v) => setDraft((cur) => ({ ...cur, focus: v }))}
+            placeholder={tr('这节课练什么，比如「下肢力量 + 起跳」')}
+            placeholderTextColor={colors.textFaint}
+            accessibilityLabel={tr('这节课练什么')}
+            style={styles.focus}
+          />
+          <Text style={text.caption}>
+            {tr('点字母换环节：同一个环节里的动作编号 A1、A2，下一个环节 B1、B2。一天可以排好几节课。')}
+          </Text>
+        </Card>
+
+        <Card style={{ gap: 10 }}>
+          <Text style={text.section}>{tr('这节课的动作')}</Text>
+          {draft.items.length === 0 && <Text style={text.muted}>{tr('还没有动作，从下面挑。')}</Text>}
+          {draft.items.map((p, i) => (
+            <View key={p.code} style={styles.row}>
+              <Chip label={p.group ?? 'A'} selected onPress={() => nextLetter(i)} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={text.body}>
+                  {labels.get(p.code) ?? p.group ?? ''} · {p.name}
+                </Text>
+                <Text style={text.caption}>{formatPrescription(p)}</Text>
+              </View>
+              <TextInput
+                value={String(p.sets)}
+                onChangeText={(v) => setField(i, 'sets', v)}
+                keyboardType="number-pad"
+                accessibilityLabel={tr('{name} 的组数', { name: p.name })}
+                style={styles.num}
+              />
+              <Text style={text.muted}>×</Text>
+              <TextInput
+                value={String(p.reps)}
+                onChangeText={(v) => setField(i, 'reps', v)}
+                keyboardType="number-pad"
+                accessibilityLabel={tr('{name} 的次数', { name: p.name })}
+                style={styles.num}
+              />
+              <Pressable accessibilityRole="button" accessibilityLabel={tr('去掉{name}', { name: p.name })} onPress={() => removeItem(i)} hitSlop={8}>
+                <Text style={styles.remove}>{tr('去掉')}</Text>
+              </Pressable>
+            </View>
+          ))}
+          <View style={styles.actions}>
+            <Button label={picking ? tr('收起动作库') : tr('＋ 加动作')} variant="secondary" onPress={() => setPicking((v) => !v)} style={{ flex: 1 }} />
+            <Button label={saving ? tr('保存中') : tr('保存')} onPress={() => void save()} busy={saving} style={{ flex: 1 }} />
+          </View>
+          <Button label={tr('存为模版')} variant="secondary" onPress={() => void save('template')} busy={saving} />
+          {!isNew && <Button label={tr('删除这节课')} variant="ghost" onPress={remove} />}
+        </Card>
+
+        {picking && (
+          <Card style={{ gap: 8 }}>
+            <Text style={text.section}>{tr('动作库')}</Text>
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={tr('搜动作名，按字母序排')}
+              placeholderTextColor={colors.textFaint}
+              accessibilityLabel={tr('搜动作')}
+              style={styles.search}
+            />
+            {matches.map((def) => {
+              const inThis = draft.items.some((p) => p.code === def.code);
+              const elsewhere = taken.includes(def.code);
+              return (
+                <Pressable
+                  key={def.code}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('加入 {name}', { name: def.name })}
+                  accessibilityState={{ selected: inThis }}
+                  onPress={() => addItem(def)}
+                  style={[styles.lib, (inThis || elsewhere) && styles.libOn]}
+                >
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={styles.libName}>{def.name}</Text>
+                    <Text style={text.caption}>
+                      {formatPrescription(def)}
+                      {elsewhere ? tr(' · 今天另一节课已有') : ''}
+                    </Text>
+                  </View>
+                  <Text style={[styles.plus, inThis && { color: colors.good }]}>{inThis ? '✓' : elsewhere ? '·' : '＋'}</Text>
+                </Pressable>
+              );
+            })}
+          </Card>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 20, gap: 16 },
+  name: { color: colors.text, fontSize: 18, fontWeight: '700', paddingVertical: 6 },
+  focus: { color: colors.text, fontSize: 15, paddingVertical: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+  num: { color: colors.text, fontSize: 16, width: 40, textAlign: 'center', paddingVertical: 4 },
+  remove: { color: colors.warn, fontSize: 13 },
+  actions: { flexDirection: 'row', gap: 10 },
+  search: { color: colors.text, fontSize: 15, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+  lib: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  libOn: { opacity: 0.6 },
+  libName: { color: colors.text, fontSize: 15 },
+  plus: { color: colors.accent, fontSize: 18 },
+});
