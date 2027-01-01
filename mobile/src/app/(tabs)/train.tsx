@@ -621,15 +621,16 @@ function ReadinessCard({ readiness, loads }: { readiness: DayReadiness; loads: L
           {readiness.readiness === 'fatigued' ? (
             <>
               <Text style={[styles.readinessLabel, { color: colors.warn }]}>{tr('疲劳信号')}</Text>
+              <RecoveryLine readiness={readiness} />
               <Text style={text.muted}>{tr('{signals}，今天已自动减量。', { signals: readiness.signals.join(tr('；')) })}</Text>
             </>
           ) : (
             <>
               <Text style={text.section}>{tr('今日准备度')}</Text>
+              <RecoveryLine readiness={readiness} />
               <Text style={text.muted}>{tr('练之前测一次 CMJ，状态差的话今天的训练会自动减量。')}</Text>
             </>
           )}
-          <RecoveryLine readiness={readiness} />
           <LoadLines loads={loads} />
         </View>
         <Button label={tr('测 CMJ')} onPress={testCmj} style={{ paddingHorizontal: 18 }} />
@@ -650,8 +651,8 @@ function ReadinessCard({ readiness, loads }: { readiness: DayReadiness; loads: L
     <Card style={styles.readiness}>
       <View style={{ flex: 1, gap: 4 }}>
         <Text style={[styles.readinessLabel, { color }]}>{label}</Text>
-        <Text style={text.muted}>{detail}</Text>
         <RecoveryLine readiness={readiness} />
+        <Text style={text.muted}>{detail}</Text>
         <LoadLines loads={loads} />
       </View>
       <Pressable accessibilityRole="button" accessibilityLabel={tr('再测一次 CMJ')} onPress={testCmj} style={{ alignItems: 'flex-end' }}>
@@ -681,13 +682,23 @@ function LoadLines({ loads }: { loads: LoadLine[] }) {
   );
 }
 
-/** Today's recovery read (sleep hours and score), which also counts towards readiness. */
+/**
+ * Last night's sleep, the first line of the readiness card: sleep is the signal the day is read from, so its own
+ * numbers and status come before the CMJ detail (domain/recovery.ts).
+ */
 function RecoveryLine({ readiness }: { readiness: DayReadiness }) {
   const r = readiness.recovery;
+  const n = r.lastNight;
+  const slept = [n.sleep != null ? tr('{h} 小时', { h: decimal(n.sleep, 1) }) : null, n.sleepScore != null ? tr('分数 {s}', { s: Math.round(n.sleepScore) }) : null]
+    .filter(Boolean)
+    .join(tr(' · '));
+  const color = r.status === 'poor' ? colors.warn : r.status === 'good' ? colors.good : colors.textMuted;
   return (
-    <Pressable accessibilityRole="link" onPress={() => router.push('/recovery')}>
-      <Text style={[text.caption, r.status === 'poor' && { color: colors.warn }]}>
-        {r.status === 'unknown' ? tr('记录昨晚睡眠，判断会更准 ›') : tr('恢复：{label} ›', { label: STATUS_TEXT[r.status].label })}
+    <Pressable accessibilityRole="link" accessibilityLabel={tr('昨晚睡眠')} onPress={() => router.push('/recovery')}>
+      <Text style={[text.caption, { color }]}>
+        {r.status === 'unknown' || !slept
+          ? tr('记录昨晚睡眠，判断会更准 ›')
+          : tr('昨晚睡眠 {slept}（{label}）›', { slept, label: STATUS_TEXT[r.status].label })}
       </Text>
     </Pressable>
   );

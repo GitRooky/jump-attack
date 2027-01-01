@@ -1,6 +1,6 @@
 import { addDays, dateToDayNum } from '../dates';
 import { dayReadiness, fatigueStreak } from '../readiness';
-import { baseline, createRecoveryIndex, LOW_SLEEP_SCORE, readRecovery, SHORT_SLEEP_H, type RecoveryDay } from '../recovery';
+import { baseline, createRecoveryIndex, LOW_SLEEP_SCORE, readRecovery, SHORT_SLEEP_H, SLEEP_DEBT_LOOKBACK, SLEEP_DEBT_NIGHTS, VERY_LOW_SLEEP_SCORE, VERY_SHORT_SLEEP_H, type RecoveryDay } from '../recovery';
 
 const day = (date: string, v: Partial<RecoveryDay>): RecoveryDay => ({ date, sleep: null, sleepScore: null, ...v });
 const TODAY = '2026-10-20';
@@ -62,6 +62,41 @@ describe('readRecovery', () => {
   it('is unknown without last night’s numbers', () => {
     expect(readRecovery(week, TODAY).status).toBe('unknown');
     expect(readRecovery([day(TODAY, {})], TODAY).status).toBe('unknown');
+  });
+
+  it('takes a very short night as poor on its own, whatever the score', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 4.5, sleepScore: 78 })], TODAY);
+    expect(r.status).toBe('poor');
+    expect(r.warnings[0]).toContain(`只睡了 4.5 小时，少于 ${VERY_SHORT_SLEEP_H} 小时`);
+    expect(r.debtNights).toBe(1);
+  });
+
+  it('takes a very low score as poor on its own, whatever the hours', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 7.5, sleepScore: 45 })], TODAY);
+    expect(r.status).toBe('poor');
+    expect(r.warnings[0]).toContain(`睡眠分数 45，低于 ${VERY_LOW_SLEEP_SCORE}`);
+  });
+
+  it('counts short nights up as a sleep debt, even after one long night', () => {
+    // Two short nights, then a good one: the debt is still there (Mah 2011).
+    const days = [
+      ...week.slice(0, 5),
+      day(addDays(TODAY, -2), { sleep: 5.2, sleepScore: 55 }),
+      day(addDays(TODAY, -1), { sleep: 5.4, sleepScore: 58 }),
+      day(TODAY, { sleep: 7.5, sleepScore: 78 }),
+    ];
+    const r = readRecovery(days, TODAY);
+    expect(r.status).toBe('poor');
+    expect(r.debtNights).toBe(SLEEP_DEBT_NIGHTS);
+    expect(r.warnings.join(' ')).toContain(`最近 ${SLEEP_DEBT_LOOKBACK} 晚有 ${SLEEP_DEBT_NIGHTS} 晚没睡够`);
+    // One short night alone is not a debt.
+    expect(readRecovery([...week, day(TODAY, { sleep: 5.5, sleepScore: 78 })], TODAY).debtNights).toBe(1);
+  });
+
+  it('reads last night’s own numbers out for the advice to name', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 6.5, sleepScore: 71 })], TODAY);
+    expect(r.lastNight).toEqual({ sleep: 6.5, sleepScore: 71 });
+    expect(readRecovery(week, TODAY).lastNight).toEqual({ sleep: null, sleepScore: null });
   });
 });
 
