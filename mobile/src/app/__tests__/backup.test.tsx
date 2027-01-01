@@ -11,6 +11,16 @@ import BackupScreen from '../backup';
 
 let mockDb = openMemoryDb();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+// What the screen remembers about the last backup file (sync/lastBackup.ts).
+const mockKv = new Map<string, string>();
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: {
+    getItem: async (k: string) => mockKv.get(k) ?? null,
+    setItem: async (k: string, v: string) => void mockKv.set(k, v),
+    removeItem: async (k: string) => void mockKv.delete(k),
+  },
+}));
 
 // Files live in a map: what the screen writes for sharing, and what the picker hands back.
 const mockFiles = new Map<string, string>();
@@ -89,6 +99,7 @@ beforeEach(async () => {
   alerts = [];
   jest.spyOn(Alert, 'alert').mockImplementation((title, message, buttons) => void alerts.push({ title: title ?? '', message, buttons }));
   mockFiles.clear();
+  mockKv.clear();
   mockPicked = null;
   mockShare.mockClear();
   Object.assign(mockSync, { configured: false, email: null, status: null, conflict: null });
@@ -110,7 +121,7 @@ it('exports a backup file and restores it onto another phone after confirming', 
   await press(r.root, '导出备份文件');
   expect(mockShare).toHaveBeenCalledTimes(1);
   const [uri, options] = mockShare.mock.calls[0];
-  expect(uri).toMatch(/^file:\/\/\/cache\/jump-attack-backup-\d{4}-\d{2}-\d{2}\.json$/);
+  expect(uri).toMatch(/^file:\/\/\/cache\/jump-attack-backup-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
   expect(options).toMatchObject({ mimeType: 'application/json', UTI: 'public.json' });
 
   // The new phone.
@@ -147,10 +158,25 @@ it('does nothing when the picker is cancelled', async () => {
   expect(alerts).toEqual([]);
 });
 
-it('explains that the cloud is not set up yet instead of offering a sign-in that cannot work', async () => {
+it('leads with the iCloud Drive file when no server is set up, and offers no sign-in that cannot work', async () => {
   const r = await render();
-  expect(texts(r.root)).toContain('云端还没接好');
+  expect(texts(r.root)).toContain('备份到 iCloud 云盘');
+  expect(texts(r.root)).toContain('还没有导出或恢复过。');
   expect(r.root.findAll((n) => n.type === TextInput)).toHaveLength(0);
+});
+
+it('remembers when this device last agreed with the file, and reads it back', async () => {
+  await usedPhone();
+  const r = await render();
+  expect(texts(r.root)).toContain('还没有导出或恢复过。');
+
+  await press(r.root, '导出备份文件');
+  expect(texts(r.root)).toContain('上次导出或恢复：刚刚');
+  expect([...mockKv.values()]).toEqual([expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/)]);
+
+  // Coming back to the screen on the same phone: the note is still there.
+  const again = await render();
+  expect(texts(again.root)).toContain('上次导出或恢复：刚刚');
 });
 
 it('signs in with email and password and shows what went wrong', async () => {
