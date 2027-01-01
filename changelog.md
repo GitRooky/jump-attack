@@ -2,6 +2,30 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · refactor(history): 体测指标进「历史」页，点一行就是它的趋势
+
+按「所有测试指标记录都放在 history 页」的意思改：体测（1RM、测力台、Keiser）不再有自己的曲线页，改成和其它
+指标一样列在历史页里，点哪一行就看哪个指标的趋势。历史页的版式没动：最上面还是摸高那张大图（助跑/原地估算
+＋目标线），下面还是 strength / reactive / speed 三格。
+
+- `components/bodyTestHistory.tsx`（新增）：一个体测指标的历史页——最新一次的大数字、区间 chips（30/90/180/365
+  天 / 全部）、它自己的 `TrendChart`、`第一次 → 最新` 与多了/少了、百分比、最好一次，以及逐次记录表（日期 /
+  成绩 / 较上次，新的在上，按越低越好判颜色）。数据来自 `body_test`，不是 `test_result`。
+- `app/history/[metric].tsx`：路由按 code 分流——`isBodyTestCode(code)` 时渲染上面那个组件，其余走原来的逻辑，
+  所以「点一行看趋势」的跳转和别的指标完全一样。
+- `app/(tabs)/history.tsx`：新增「体测」一组（`bodyTestLatest`），每个有记录的体测指标一行，显示最新成绩与记录
+  次数，点了进同一个 `/history/[metric]` 页面；只在有体测记录时才不显示「还没有记录」的空状态。
+- `domain/bodyTests.ts`：新增 `bodyTestLatest`、`isBodyTestCode`；**预设 code 全部加 `bt_` 前缀**
+  （`bt_squat_1rm`、`bt_sj`…）。原先 `squat_1rm`、`sj` 和 `metrics.ts` 里的同名指标撞了，历史页按 code 分流会把
+  VBT 的 1RM 页认成体测页（`modules.test.tsx` 抓到的就是这个）。新加的用例守着这件事：预设 code 不许出现在
+  `METRICS` 里。
+- 删掉 `app/bodytest/curves.tsx` 与它的路由注册；测试页去掉「体测指标曲线」一行；体测数据记录页的按钮改成
+  「去「历史」看曲线」。
+- `i18n/en.ts`：删掉随曲线页下线的词条，补上历史页与体测组的词条。
+- 测试：`dunkHome.test.tsx` 新增「体测 numbers in the history tab」四组（历史页体测组与跳转、指标页的曲线与
+  变化、区间筛选与无记录提示、不认识的 code 仍然说找不到）；`bodyTest.test.tsx` 去掉曲线页那部分；
+  `tests.test.tsx` 改成断言测试页没有单独的曲线入口；`bodyTests.test.ts` 加 code 命名冲突守卫。
+
 ## 2027-01-01 · refactor(tests): 体测曲线改成单指标，测试和训练分成两块（新增「测试」页）
 
 两处调整，都是一句话的要求：
