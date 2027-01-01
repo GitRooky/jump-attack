@@ -23,7 +23,7 @@ export const BODY_TEST_GROUPS: { key: BodyTestGroup; name: string }[] = [
 localized([BODY_TEST_GROUPS], 'name');
 
 export type BodyTestMetric = {
-  /** Stored in `body_test.metric`; custom metrics are `custom:<id>`. */
+  /** Stored in `body_test.metric`; presets are `bt_<code>`, custom metrics `custom:<id>`. */
   code: string;
   group: BodyTestGroup;
   name: string;
@@ -33,26 +33,30 @@ export type BodyTestMetric = {
   lowerIsBetter?: boolean;
 };
 
+/** Body-test codes are `bt_`-prefixed: the METRICS registry has its own `sj` and `squat_1rm`, and the history page
+ *  picks the body-test branch by code (domain/metrics.ts vs this file). */
+const PRESET_PREFIX = 'bt_';
+
 /** The test-sheet presets, in the order the sheet reads. */
 export const PRESET_METRICS: BodyTestMetric[] = localized<BodyTestMetric[]>(
   [
-    { code: 'squat_1rm', group: 'strength', name: '全蹲 1RM', unit: 'kg', decimals: 1 },
-    { code: 'power_clean_1rm', group: 'strength', name: '高翻 1RM', unit: 'kg', decimals: 1 },
-    { code: 'bench_1rm', group: 'strength', name: '卧推 1RM', unit: 'kg', decimals: 1 },
-    { code: 'cmj_free', group: 'force', name: 'CMJ 无摆臂跳高', unit: 'cm', decimals: 1 },
-    { code: 'cmj_arm', group: 'force', name: 'CMJ 有摆臂跳高', unit: 'cm', decimals: 1 },
-    { code: 'sj', group: 'force', name: 'SJ 纯向心跳高', unit: 'cm', decimals: 1 },
-    { code: 'dj30_rsi', group: 'force', name: 'DJ 30 cm RSI', unit: 'm/s', decimals: 2 },
-    { code: 'dj45_rsi', group: 'force', name: 'DJ 45 cm RSI', unit: 'm/s', decimals: 2 },
-    { code: 'dj60_rsi', group: 'force', name: 'DJ 60 cm RSI', unit: 'm/s', decimals: 2 },
-    { code: 'dj_contact_ms', group: 'force', name: 'DJ 触地时间', unit: 'ms', decimals: 0, lowerIsBetter: true },
-    { code: 'ht_rsi', group: 'force', name: '连续直腿跳 RSI', unit: 'm/s', decimals: 2 },
-    { code: 'imtp_peak_force', group: 'force', name: 'IMTP 峰值力', unit: 'N', decimals: 0 },
-    { code: 'imtp_200ms', group: 'force', name: 'IMTP 200 ms 力', unit: 'N', decimals: 0 },
-    { code: 'eur', group: 'force', name: 'EUR（CMJ ÷ SJ）', unit: '×', decimals: 2 },
-    { code: 'dsi', group: 'force', name: 'DSI', unit: '×', decimals: 2 },
-    { code: 'keiser_squat_power', group: 'keiser', name: 'Keiser 深蹲峰值功率', unit: 'W', decimals: 0 },
-    { code: 'keiser_calf_power', group: 'keiser', name: 'Keiser 小腿峰值功率', unit: 'W', decimals: 0 },
+    { code: PRESET_PREFIX + 'squat_1rm', group: 'strength', name: '全蹲 1RM', unit: 'kg', decimals: 1 },
+    { code: PRESET_PREFIX + 'power_clean_1rm', group: 'strength', name: '高翻 1RM', unit: 'kg', decimals: 1 },
+    { code: PRESET_PREFIX + 'bench_1rm', group: 'strength', name: '卧推 1RM', unit: 'kg', decimals: 1 },
+    { code: PRESET_PREFIX + 'cmj_free', group: 'force', name: 'CMJ 无摆臂跳高', unit: 'cm', decimals: 1 },
+    { code: PRESET_PREFIX + 'cmj_arm', group: 'force', name: 'CMJ 有摆臂跳高', unit: 'cm', decimals: 1 },
+    { code: PRESET_PREFIX + 'sj', group: 'force', name: 'SJ 纯向心跳高', unit: 'cm', decimals: 1 },
+    { code: PRESET_PREFIX + 'dj30_rsi', group: 'force', name: 'DJ 30 cm RSI', unit: 'm/s', decimals: 2 },
+    { code: PRESET_PREFIX + 'dj45_rsi', group: 'force', name: 'DJ 45 cm RSI', unit: 'm/s', decimals: 2 },
+    { code: PRESET_PREFIX + 'dj60_rsi', group: 'force', name: 'DJ 60 cm RSI', unit: 'm/s', decimals: 2 },
+    { code: PRESET_PREFIX + 'dj_contact_ms', group: 'force', name: 'DJ 触地时间', unit: 'ms', decimals: 0, lowerIsBetter: true },
+    { code: PRESET_PREFIX + 'ht_rsi', group: 'force', name: '连续直腿跳 RSI', unit: 'm/s', decimals: 2 },
+    { code: PRESET_PREFIX + 'imtp_peak_force', group: 'force', name: 'IMTP 峰值力', unit: 'N', decimals: 0 },
+    { code: PRESET_PREFIX + 'imtp_200ms', group: 'force', name: 'IMTP 200 ms 力', unit: 'N', decimals: 0 },
+    { code: PRESET_PREFIX + 'eur', group: 'force', name: 'EUR（CMJ ÷ SJ）', unit: '×', decimals: 2 },
+    { code: PRESET_PREFIX + 'dsi', group: 'force', name: 'DSI', unit: '×', decimals: 2 },
+    { code: PRESET_PREFIX + 'keiser_squat_power', group: 'keiser', name: 'Keiser 深蹲峰值功率', unit: 'W', decimals: 0 },
+    { code: PRESET_PREFIX + 'keiser_calf_power', group: 'keiser', name: 'Keiser 小腿峰值功率', unit: 'W', decimals: 0 },
   ],
   'name',
 );
@@ -82,6 +86,11 @@ export function bodyTestMetrics(custom: CustomMetric[]): BodyTestMetric[] {
 
 export function metricOf(code: string, custom: CustomMetric[]): BodyTestMetric | null {
   return bodyTestMetrics(custom).find((m) => m.code === code) ?? null;
+}
+
+/** Whether a code in the URL belongs to a body test: a preset, or one of the athlete's own (`custom:<id>`). */
+export function isBodyTestCode(code: string): boolean {
+  return PRESET_METRICS.some((m) => m.code === code) || customId(code) != null;
 }
 
 /** A value no body test reaches: past this the athlete mistyped. */
@@ -181,5 +190,30 @@ export function bodyTestDays(rows: BodyTestRow[], metrics: BodyTestMetric[]): Bo
       return { date, entries: metrics.filter((m) => day.has(m.code)).map((metric) => ({ metric, value: day.get(metric.code)! })) };
     })
     .filter((d) => d.entries.length > 0);
+}
+
+export type BodyTestLatest = { metric: BodyTestMetric; last: number; date: ISODate; count: number };
+
+/**
+ * The body-test metrics that have records, in the metric list's order (力量, 测力台, Keiser, then the athlete's own),
+ * each with its newest reading and how many readings there are. The history tab lists these as rows.
+ */
+export function bodyTestLatest(rows: BodyTestRow[], metrics: BodyTestMetric[]): BodyTestLatest[] {
+  const byMetric = new Map<string, { last: number; date: ISODate; count: number }>();
+  for (const r of rows) {
+    const cur = byMetric.get(r.metric);
+    if (!cur) byMetric.set(r.metric, { last: r.value, date: r.date, count: 1 });
+    else {
+      cur.count += 1;
+      if (r.date >= cur.date) {
+        cur.date = r.date;
+        cur.last = r.value;
+      }
+    }
+  }
+  return metrics.flatMap((metric) => {
+    const hit = byMetric.get(metric.code);
+    return hit ? [{ metric, last: hit.last, date: hit.date, count: hit.count }] : [];
+  });
 }
 

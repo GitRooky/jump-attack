@@ -4,12 +4,14 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { Text } from 'react-native';
 
 import { migrate } from '@/db/migrations';
+import { saveBodyTestDay } from '@/db/bodyTest';
 import { saveRecoveryDay } from '@/db/recovery';
 import { addTrial, ensureSession, getAthlete, updateAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { addVbtSet } from '@/db/vbt';
 import { addDays, toISODate } from '@/domain/dates';
 import { TouchChart } from '@/components/TouchChart';
+import { TrendChart } from '@/components/TrendChart';
 
 import Home from '../(tabs)/index';
 import History from '../(tabs)/history';
@@ -205,5 +207,70 @@ describe('a sprint timed another way', () => {
     expect(t).toContain('1.60 s');
     expect(t).not.toContain('10 m 冲刺 · −0.18 s');
     expect(t).toContain('10 m 冲刺 · 秒表计时');
+  });
+});
+
+describe('体测 numbers in the history tab', () => {
+  /** Presses the node that shows `label` as its text (a chip, which carries no accessibility label). */
+  const pressText = async (root: ReactTestInstance, label: string) =>
+    act(async () =>
+      root
+        .find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === label))
+        .props.onPress(),
+    );
+
+  beforeAll(async () => {
+    await saveBodyTestDay(mockDb, 1, addDays(today, -60), { bt_squat_1rm: 140 });
+    await saveBodyTestDay(mockDb, 1, addDays(today, -25), { bt_squat_1rm: 142.5, bt_cmj_free: 50.5 });
+    await saveBodyTestDay(mockDb, 1, today, { bt_squat_1rm: 145, bt_cmj_free: 55 });
+  });
+
+  it('lists every body-test metric with its latest reading, and opens the same metric page', async () => {
+    const r = await render(<History />);
+    const t = texts(r.root);
+    expect(t).toContain('体测');
+    expect(t).toContain('全蹲 1RM');
+    expect(t).toContain('3 次记录');
+    expect(t).toContain('CMJ 无摆臂跳高');
+    expect(t).toContain('2 次记录');
+    await press(r.root, '全蹲 1RM');
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'bt_squat_1rm' } });
+  });
+
+  it('draws the metric’s own numbers on its page, with the change and every reading listed', async () => {
+    mockParams = { metric: 'bt_squat_1rm' };
+    const r = await render(<MetricHistory />);
+    const chart = r.root.findByType(TrendChart);
+    expect(chart.props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
+    const t = texts(r.root);
+    expect(t).toContain('3 次记录');
+    expect(t).toContain('140.0 kg → 145.0 kg');
+    expect(t).toContain('多了 5.0 kg');
+    expect(t).toContain('相对第一次 3.6%');
+    expect(t).toContain('最好的一次 145.0 kg。');
+    // Newest first: today's 145 (+2.5 on 142.5), then 142.5 (+2.5 on 140), then 140 with nothing before it.
+    expect(t).toContain('145.0 kg');
+    expect(t).toContain('+2.5');
+    await act(async () => r.unmount());
+  });
+
+  it('narrows to the chosen stretch of days, and says so when nothing is inside it', async () => {
+    mockParams = { metric: 'bt_squat_1rm' };
+    const r = await render(<MetricHistory />);
+    // 最近 30 天: the reading 60 days ago drops out.
+    await pressText(r.root, '最近 30 天');
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([142.5, 145]);
+    mockParams = { metric: 'bt_keiser_squat_power' };
+    const empty = await render(<MetricHistory />);
+    expect(texts(empty.root)).toContain('这段区间里没有记录');
+    await act(async () => r.unmount());
+    await act(async () => empty.unmount());
+  });
+
+  it('still says 找不到这个指标 for a code that is neither a metric nor a body test', async () => {
+    mockParams = { metric: 'not_a_metric' };
+    const r = await render(<MetricHistory />);
+    expect(texts(r.root)).toContain('找不到这个指标');
+    await act(async () => r.unmount());
   });
 });

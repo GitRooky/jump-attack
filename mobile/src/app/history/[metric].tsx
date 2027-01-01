@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
+import { BodyTestMetricHistory } from '@/components/bodyTestHistory';
 import { FadeIn, PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
 import { Empty, LoadFailed, Loading } from '@/components/ui';
@@ -13,6 +14,7 @@ import type { ISODate } from '@/domain/dates';
 import { dunkLine } from '@/domain/dunk';
 import { goalLine } from '@/domain/goalLine';
 import { APPROACH_TOUCH, changeTone, formatValue, getMetric, metricColor, resultNote } from '@/domain/metrics';
+import { isBodyTestCode } from '@/domain/bodyTests';
 import { previousSameTiming, TIMING_NOTE, type Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -42,8 +44,15 @@ type LoadedMetric = {
 type TimedResult = SessionResult & { timing: Timing };
 type RowItem = { r: TimedResult; prev: TimedResult | null | undefined };
 
-export default function MetricHistory() {
+export default function MetricHistoryRoute() {
   const { metric } = useLocalSearchParams<{ metric: string }>();
+  const code = metric ?? '';
+  // 体测 numbers live in their own table (body_test), not in test_result: same page, their own numbers.
+  if (isBodyTestCode(code)) return <BodyTestMetricHistory code={code} />;
+  return <MetricHistory metric={code} />;
+}
+
+function MetricHistory({ metric }: { metric: string }) {
   const def = getMetric(metric);
   const color = def ? metricColor(def) : colors.accent;
   const db = useSQLiteContext();

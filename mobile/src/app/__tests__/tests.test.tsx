@@ -29,17 +29,18 @@ async function render(): Promise<ReactTestRenderer> {
   return r;
 }
 
-it('lists every test module with the body-test log and its curve, and no training module', async () => {
+it('lists every test module with the body-test log, and no training module', async () => {
   const r = await render();
   const shown = (name: string) => r.root.findAll((n) => n.props.accessibilityLabel === name).length > 0;
-  for (const name of ['跳跃测试', '速度训练', 'VBT 训练', '恢复', '体测数据记录', '体测指标曲线']) expect(shown(name)).toBe(true);
+  for (const name of ['跳跃测试', '速度训练', 'VBT 训练', '恢复', '体测数据记录']) expect(shown(name)).toBe(true);
   // 灵活度 and 体能耐力 add little to the jump itself: they sit at the bottom, under 辅助.
   expect(texts(r.root)).toContain('辅助');
   expect(shown('灵活度')).toBe(true);
   expect(shown('体能耐力')).toBe(true);
   // The training side stays out of this page.
   expect(shown('动作负荷')).toBe(false);
-  expect(texts(r.root)).toContain('1RM · 测力台 · Keiser，按天手录');
-  expect(texts(r.root)).toContain('选一个指标和一个区间，画它的变化');
+  // Body-test curves are read in the history tab, not from a page of their own.
+  expect(texts(r.root)).toContain('1RM · 测力台 · Keiser，按天手录；曲线在「历史」里');
+  expect(shown('体测指标曲线')).toBe(false);
   await act(async () => r.unmount());
 });

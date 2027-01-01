@@ -199,7 +199,7 @@ export default function BodyTestScreen() {
 
         {problem && <Text style={[text.muted, { color: colors.warn }]}>{problem}</Text>}
         <Button label={saved ? tr('已保存') : tr('保存今天的数字')} onPress={save} busy={saving} disabled={!changed} />
-        <Button label={tr('画曲线')} variant="secondary" onPress={() => router.push('/bodytest/curves')} />
+        <Button label={tr('去「历史」看曲线')} variant="secondary" onPress={() => router.push('/history')} />
 
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('自定义指标')}</Text>

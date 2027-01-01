@@ -26,16 +26,8 @@ export default function TestsScreen() {
           <ExtraRow
             href="/bodytest"
             title={tr('体测数据记录')}
-            subtitle={tr('1RM · 测力台 · Keiser，按天手录')}
+            subtitle={tr('1RM · 测力台 · Keiser，按天手录；曲线在「历史」里')}
             icon="edit"
-            color={colors.accent}
-            tile={colors.accentTile}
-          />
-          <ExtraRow
-            href="/bodytest/curves"
-            title={tr('体测指标曲线')}
-            subtitle={tr('选一个指标和一个区间，画它的变化')}
-            icon="trend"
             color={colors.accent}
             tile={colors.accentTile}
           />

@@ -12,6 +12,7 @@ import { useTabTopEdges } from '@/components/DemoBanner';
 import { Empty, LoadFailed, Loading } from '@/components/ui';
 import { listMetricResults, sessionCounts, sessionTimings, type SessionResult } from '@/db/repo';
 import { touchOffsetFor } from '@/db/touch';
+import { bodyTestLatest, bodyTestMetrics } from '@/domain/bodyTests';
 import { MISSING_TEXT, type DunkDiagnosis } from '@/domain/dunk';
 import { standingTouches } from '@/domain/dunkSummary';
 import { goalLine } from '@/domain/goalLine';
@@ -19,13 +20,14 @@ import { APPROACH_TOUCH, CATEGORIES, METRICS, formatValue, getMetric, metricColo
 import type { Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
-import { athleteProfileKey, cachedDiagnosis } from '@/state/dbCache';
+import type { BodyTestData } from '@/state/bodyTest';
+import { athleteProfileKey, cachedBodyTest, cachedDiagnosis } from '@/state/dbCache';
 import { useSyncEpoch } from '@/state/sync';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts, radius, text } from '@/theme';
 
 type Row = { def: MetricDef; color: string; results: SessionResult[]; timings?: Record<string, Timing> };
-type HistoryData = { rows: Row[]; diagnosis: DunkDiagnosis; offset: number | null };
+type HistoryData = { rows: Row[]; diagnosis: DunkDiagnosis; offset: number | null; body: BodyTestData };
 
 /** The sprint the speed tile shows: the shortest distance tested, closest to a run-up. */
 const SPRINT_ORDER = ['sprint_10', 'sprint_30'];
@@ -46,7 +48,7 @@ export default function History() {
       .map(getMetric)
       .filter((m): m is MetricDef => m != null);
     const defs = [...known, ...extra];
-    const [nextRows, nextDiagnosis, nextOffset] = await Promise.all([
+    const [nextRows, nextDiagnosis, nextOffset, body] = await Promise.all([
       Promise.all(
         defs.map(async (m) => ({
           def: m,
@@ -57,8 +59,9 @@ export default function History() {
       ),
       cachedDiagnosis(db, athlete, syncEpoch),
       touchOffsetFor(db, athlete.id),
+      cachedBodyTest(db, athlete.id, syncEpoch),
     ]);
-    return { rows: nextRows, diagnosis: nextDiagnosis, offset: nextOffset };
+    return { rows: nextRows, diagnosis: nextDiagnosis, offset: nextOffset, body };
   }, [db, current, syncEpoch]);
 
   const { data, error, reload } = useAsyncLoad<HistoryData>({
@@ -84,6 +87,8 @@ export default function History() {
   const gap = goal && diagnosis?.touch.value != null ? Math.round((goal.line - diagnosis.touch.value) * 10) / 10 : null;
   const sprintRow =
     SPRINT_ORDER.map((c) => rows.find((r) => r.def.code === c)).find((r) => r != null) ?? rows.find((r) => r.def.category === 'speed') ?? null;
+  // 体测 numbers (body_test) are not in the METRICS registry: they are listed in their own group below the others.
+  const bodyLatest = data ? bodyTestLatest(data.body.rows, bodyTestMetrics(data.body.custom)) : [];
 
   return (
     <SafeAreaView style={styles.screen} edges={topEdges}>
@@ -143,7 +148,7 @@ export default function History() {
         {error && <LoadFailed title={tr('历史没加载出来')} error={error} onRetry={reload} />}
         {!loaded && !error && <Loading />}
 
-        {loaded && withData.length === 0 && <Empty title={tr('还没有记录')} hint={tr('去首页做一次测试，成绩会出现在这里。')} />}
+        {loaded && withData.length === 0 && bodyLatest.length === 0 && <Empty title={tr('还没有记录')} hint={tr('去首页做一次测试，成绩会出现在这里。')} />}
 
         {CATEGORIES.map((g, gi) => {
           const groupRows = withData.filter((r) => r.def.category === g.key);
@@ -170,6 +175,30 @@ export default function History() {
             </Rise>
           );
         })}
+
+        {bodyLatest.length > 0 && (
+          <Rise index={CATEGORIES.length + 2} style={{ gap: 10 }}>
+            <Text style={text.section}>{tr('体测')}</Text>
+            {bodyLatest.map(({ metric, last, count }) => (
+              <PressScale
+                key={metric.code}
+                scale={0.98}
+                accessibilityLabel={metric.name}
+                onPress={() => router.push({ pathname: '/history/[metric]', params: { metric: metric.code } })}
+                style={styles.row}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.rowName}>{metric.name}</Text>
+                  <Text style={text.caption}>{tr('{length} 次记录', { length: count })}</Text>
+                </View>
+                <Text style={[styles.rowValue, { color: colors.accent }]}>
+                  {decimal(last, metric.decimals)} <Text style={styles.rowUnit}>{metric.unit}</Text>
+                </Text>
+                <Icon name="chevronRight" size={18} color={colors.textMuted} />
+              </PressScale>
+            ))}
+          </Rise>
+        )}
       </ScrollView>
     </SafeAreaView>
   );

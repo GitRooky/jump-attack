@@ -8,6 +8,7 @@ import {
   customMetricProblem,
   firstBodyTestDate,
   formatBodyTest,
+  isBodyTestCode,
   metricOf,
   parseBodyTest,
   PRESET_METRICS,
@@ -15,10 +16,11 @@ import {
   type BodyTestRow,
   type CustomMetric,
 } from '../bodyTests';
+import { getMetric } from '../metrics';
 
-const squat = PRESET_METRICS.find((m) => m.code === 'squat_1rm')!;
-const contact = PRESET_METRICS.find((m) => m.code === 'dj_contact_ms')!;
-const cmj = PRESET_METRICS.find((m) => m.code === 'cmj_free')!;
+const squat = PRESET_METRICS.find((m) => m.code === 'bt_squat_1rm')!;
+const contact = PRESET_METRICS.find((m) => m.code === 'bt_dj_contact_ms')!;
+const cmj = PRESET_METRICS.find((m) => m.code === 'bt_cmj_free')!;
 
 const power: CustomMetric = { id: 7, name: '杠铃深蹲跳峰值功率', unit: 'W', decimals: 1, lowerIsBetter: false };
 
@@ -29,14 +31,25 @@ describe('the body-test metrics', () => {
     expect(new Set(PRESET_METRICS.map((m) => m.name)).size).toBe(PRESET_METRICS.length);
     for (const group of ['strength', 'force', 'keiser']) expect(PRESET_METRICS.some((m) => m.group === group)).toBe(true);
     // Only the contact time is better lower.
-    expect(PRESET_METRICS.filter((m) => m.lowerIsBetter).map((m) => m.code)).toEqual(['dj_contact_ms']);
+    expect(PRESET_METRICS.filter((m) => m.lowerIsBetter).map((m) => m.code)).toEqual(['bt_dj_contact_ms']);
+  });
+
+  it('keeps its codes out of the app’s metric registry, which has its own sj and squat_1rm', () => {
+    for (const m of PRESET_METRICS) expect(m.code.startsWith('bt_')).toBe(true);
+    expect(PRESET_METRICS.filter((m) => getMetric(m.code) != null)).toEqual([]);
+    // The history page routes by code, so the two sets must not overlap.
+    expect(isBodyTestCode('bt_squat_1rm')).toBe(true);
+    expect(isBodyTestCode('custom:3')).toBe(true);
+    expect(isBodyTestCode('squat_1rm')).toBe(false);
+    expect(isBodyTestCode('sj')).toBe(false);
+    expect(isBodyTestCode('cmj')).toBe(false);
   });
 
   it('lists the athlete’s own metrics after the presets, and finds them by code', () => {
     expect(bodyTestMetrics([power]).at(-1)).toEqual(customAsMetric(power));
     expect(customCode(7)).toBe('custom:7');
     expect(customId('custom:7')).toBe(7);
-    expect(customId('squat_1rm')).toBeNull();
+    expect(customId('bt_squat_1rm')).toBeNull();
     expect(customId('custom:abc')).toBeNull();
     expect(metricOf('custom:7', [power])?.name).toBe(power.name);
     expect(metricOf('nope', [power])).toBeNull();
@@ -47,7 +60,7 @@ describe('the body-test metrics', () => {
     expect(parseBodyTest('  ', squat)).toEqual({ ok: true, value: null });
     expect(parseBodyTest('294', contact)).toEqual({ ok: true, value: 294 });
     // Rounded to the metric's own decimals.
-    expect(parseBodyTest('1.2345', PRESET_METRICS.find((m) => m.code === 'dsi')!)).toEqual({ ok: true, value: 1.23 });
+    expect(parseBodyTest('1.2345', PRESET_METRICS.find((m) => m.code === 'bt_dsi')!)).toEqual({ ok: true, value: 1.23 });
   });
 
   it('turns away what no body test could be', () => {
@@ -75,16 +88,16 @@ describe('the body-test metrics', () => {
 
 describe('the body-test series', () => {
   const rows: BodyTestRow[] = [
-    { date: '2026-10-28', metric: 'squat_1rm', value: 140 },
-    { date: '2026-12-20', metric: 'squat_1rm', value: 145 },
-    { date: '2026-12-20', metric: 'cmj_free', value: 50.5 },
-    { date: '2026-11-22', metric: 'squat_1rm', value: 142.5 },
-    { date: '2027-01-20', metric: 'squat_1rm', value: 150 },
+    { date: '2026-10-28', metric: 'bt_squat_1rm', value: 140 },
+    { date: '2026-12-20', metric: 'bt_squat_1rm', value: 145 },
+    { date: '2026-12-20', metric: 'bt_cmj_free', value: 50.5 },
+    { date: '2026-11-22', metric: 'bt_squat_1rm', value: 142.5 },
+    { date: '2027-01-20', metric: 'bt_squat_1rm', value: 150 },
   ];
 
   it('takes only the days in range, oldest first, and drops a metric with nothing in range', () => {
     const s = bodyTestSeries(rows, [squat, cmj], '2026-10-01', '2026-12-31');
-    expect(s.map((x) => x.metric.code)).toEqual(['squat_1rm', 'cmj_free']);
+    expect(s.map((x) => x.metric.code)).toEqual(['bt_squat_1rm', 'bt_cmj_free']);
     expect(s[0].points).toEqual([
       { date: '2026-10-28', value: 140 },
       { date: '2026-11-22', value: 142.5 },
@@ -99,8 +112,8 @@ describe('the body-test series', () => {
     expect(seriesChange(up)).toEqual({ first: 140, last: 145, delta: 5, pct: (5 / 140) * 100, best: 145 });
 
     const faster: BodyTestRow[] = [
-      { date: '2026-12-01', metric: 'dj_contact_ms', value: 294 },
-      { date: '2026-12-20', metric: 'dj_contact_ms', value: 236 },
+      { date: '2026-12-01', metric: 'bt_dj_contact_ms', value: 294 },
+      { date: '2026-12-20', metric: 'bt_dj_contact_ms', value: 236 },
     ];
     const down = bodyTestSeries(faster, [contact], '2026-11-01', '2026-12-31')[0];
     expect(seriesChange(down)).toEqual({ first: 294, last: 236, delta: -58, pct: (-58 / 294) * 100, best: 236 });
@@ -111,8 +124,8 @@ describe('the body-test series', () => {
     const days = bodyTestDays(rows, bodyTestMetrics([]));
     expect(days.map((d) => d.date)).toEqual(['2027-01-20', '2026-12-20', '2026-11-22', '2026-10-28']);
     expect(days[1].entries.map((e) => [e.metric.code, e.value])).toEqual([
-      ['squat_1rm', 145],
-      ['cmj_free', 50.5],
+      ['bt_squat_1rm', 145],
+      ['bt_cmj_free', 50.5],
     ]);
     // A record whose metric is gone (a deleted custom one) is not shown without a name.
     expect(bodyTestDays([{ date: '2026-12-20', metric: 'custom:99', value: 3 }], bodyTestMetrics([]))).toEqual([]);

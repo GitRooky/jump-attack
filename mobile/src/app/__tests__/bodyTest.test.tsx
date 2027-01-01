@@ -1,18 +1,15 @@
-// Drives the 体测数据记录 screen and its 指标曲线 screen against an in-memory database: type numbers, save, add a
-// metric, pick one metric and a stretch of days and draw its curve.
+// Drives the 体测数据记录 screen against an in-memory database: type numbers, save, clear, add a metric of one's own.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Text, TextInput, type AlertButton } from 'react-native';
 
-import { TrendChart } from '@/components/TrendChart';
-import { listBodyTestRows, listCustomMetrics, saveBodyTestDay } from '@/db/bodyTest';
+import { listBodyTestRows, listCustomMetrics } from '@/db/bodyTest';
 import { migrate } from '@/db/migrations';
 import { getAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
-import { addDays, type ISODate } from '@/domain/dates';
+import type { ISODate } from '@/domain/dates';
 import { todayISO } from '@/state/training';
 
 import BodyTest from '../bodytest/index';
-import BodyTestCurves from '../bodytest/curves';
 
 const mockDb = openMemoryDb();
 const mockRouter = { push: jest.fn() };
@@ -78,15 +75,15 @@ it('saves a day’s numbers, replaces them, and clears one by emptying it', asyn
   await press(r.root, '保存今天的数字');
 
   expect(await listBodyTestRows(mockDb, 1)).toEqual([
-    { date: today, metric: 'cmj_free', value: 50.5 },
-    { date: today, metric: 'squat_1rm', value: 145 },
+    { date: today, metric: 'bt_cmj_free', value: 50.5 },
+    { date: today, metric: 'bt_squat_1rm', value: 145 },
   ]);
   // The card under the form lists what was just saved.
   expect(texts(r.root)).toContain('全蹲 1RM 145.0 kg · CMJ 无摆臂跳高 50.5 cm');
 
   await type(r.root, 'CMJ 无摆臂跳高', '');
   await press(r.root, '保存今天的数字');
-  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'squat_1rm', value: 145 }]);
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
 });
 
 it('keeps what was typed with the day it was typed for', async () => {
@@ -105,7 +102,7 @@ it('refuses a number no body test could be, and keeps the value on file until it
   await type(r.root, 'DJ 触地时间', '0');
   await press(r.root, '保存今天的数字');
   expect(texts(r.root)).toContain('DJ 触地时间要在 0–10000 ms 之间，检查一下输入');
-  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'squat_1rm', value: 145 }]);
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
 });
 
 it('adds a metric of the athlete’s own, refuses a duplicate, and deletes it with its numbers', async () => {
@@ -130,63 +127,12 @@ it('adds a metric of the athlete’s own, refuses a duplicate, and deletes it wi
   await act(async () => {});
   alert.mockRestore();
   expect(await listCustomMetrics(mockDb, 1)).toEqual([]);
-  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'squat_1rm', value: 145 }]);
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
 });
 
-it('opens the curve screen from the log', async () => {
+it('sends the athlete to the history tab for the curve', async () => {
   const r = await render(<BodyTest />);
-  await press(r.root, '画曲线');
-  expect(mockRouter.push).toHaveBeenCalledWith('/bodytest/curves');
-});
-
-describe('the curve screen', () => {
-  beforeAll(async () => {
-    await saveBodyTestDay(mockDb, 1, addDays(today, -60), { squat_1rm: 140, cmj_free: 50.5 });
-    await saveBodyTestDay(mockDb, 1, addDays(today, -30), { squat_1rm: 142.5, cmj_free: 52 });
-    await saveBodyTestDay(mockDb, 1, today, { squat_1rm: 145, cmj_free: 55 });
-  });
-
-  it('draws the one metric picked, with where it started, where it ended and its best reading', async () => {
-    const r = await render(<BodyTestCurves />);
-    await press(r.root, '全蹲 1RM');
-    await press(r.root, '绘制曲线');
-    const chart = r.root.findByType(TrendChart);
-    expect(chart.props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
-    const t = texts(r.root);
-    expect(t).toContain('全蹲 1RM 的变化');
-    expect(t).toContain('140.0 kg → 145.0 kg');
-    // 145 against 140: up 5 kg, 3.6 %.
-    expect(t).toContain('多了 5.0 kg');
-    expect(t).toContain('相对第一次 3.6%');
-    expect(t).toContain('最好的一次 145.0 kg。');
-    await act(async () => r.unmount());
-  });
-
-  it('draws only one metric, and waits for the button before changing what is drawn', async () => {
-    const r = await render(<BodyTestCurves />);
-    await press(r.root, '全蹲 1RM');
-    await press(r.root, '绘制曲线');
-    // Picking another metric afterwards leaves the drawn curve alone until 绘制曲线 is pressed again.
-    await press(r.root, 'CMJ 无摆臂跳高');
-    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
-    await press(r.root, '绘制曲线');
-    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([50.5, 52, 55]);
-    expect(texts(r.root)).toContain('CMJ 无摆臂跳高 的变化');
-    await act(async () => r.unmount());
-  });
-
-  it('narrows the curve to the days inside the range, and says so when there are none', async () => {
-    const r = await render(<BodyTestCurves />);
-    await press(r.root, '最近 30 天');
-    await press(r.root, '全蹲 1RM');
-    await press(r.root, '绘制曲线');
-    // The readings 60 and 30 days ago both fall outside the last 30 days: only today's is left.
-    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([145]);
-    await press(r.root, 'Keiser 深蹲峰值功率');
-    await press(r.root, '绘制曲线');
-    expect(texts(r.root)).toContain('这段区间里，这个指标没有记录。');
-    expect(r.root.findAllByType(TrendChart)).toHaveLength(0);
-    await act(async () => r.unmount());
-  });
+  await press(r.root, '去「历史」看曲线');
+  expect(mockRouter.push).toHaveBeenCalledWith('/history');
 });
 
