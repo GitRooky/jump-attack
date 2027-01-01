@@ -61,7 +61,7 @@ var en = {
   'm.5.title': 'Recovery',
   'm.5.body': 'Sleep hours and sleep score: type them in, import them from Apple Health with a Shortcut, or read them from a screenshot.',
   'm.bt.title': 'Body tests',
-  'm.bt.body': 'Type in the 1RM, force-plate and Keiser numbers day by day; pick a stretch of days and the metrics to draw together, each line with its own colour, dash pattern and marker shape. Metrics of your own too.',
+  'm.bt.body': 'Type in the 1RM, force-plate and Keiser numbers day by day; pick one metric and a stretch of days to draw how it moved. Metrics of your own too. Every test sits on the Tests page, apart from training.',
   'm.bt.metric': '<span class="num">17</span>preset metrics',
   'm.5.metric': '<span class="num">2</span>inputs: sleep hours, sleep score',
   'm.6.title': 'Training',

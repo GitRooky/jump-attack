@@ -2,6 +2,33 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · refactor(tests): 体测曲线改成单指标，测试和训练分成两块（新增「测试」页）
+
+两处调整，都是一句话的要求：
+
+1. **体测曲线只看一个指标**：选中一个指标 + 一个区间，点「绘制曲线」就画它自己的数值曲线（`TrendChart`），
+   下面给第一次 → 最新、变化与百分比、最好一次。多指标同图、不同单位按 % 折算的那套（`MultiLineChart`、
+   `plotSeries`）整个删掉，不留死代码。
+2. **测试和训练分开**：新增「测试」页 `/tests`，收录全部测试类模块——跳跃测试、速度训练、VBT 训练、恢复、
+   体测数据记录、体测指标曲线，以及首页原来收在「辅助」里的灵活度、体能耐力；首页只剩「训练」（今日状态 +
+   动作负荷）和一行「测试与体测」入口。模块行组件抽到 `components/moduleRows.tsx`（`CategoryRow` / `ExtraRow`），
+   首页和测试页共用。
+
+- `app/bodytest/curves.tsx`：改成单选指标（点一个 chip 换指标），点「绘制曲线」才画；图下写区间与记录次数（带
+  单位），「变化」卡片给 `第一次 → 最新`、多了/少了多少（按越低越好判颜色）、相对第一次的百分比、最好一次。
+- 删掉 `components/MultiLineChart.tsx` 与其测试；`domain/bodyTests.ts` 删掉 `plotSeries` / `PlottedSeries`
+  （`bodyTests.test.ts` 对应的用例一并删）。
+- `app/tests/index.tsx`（新增）与 `app/_layout.tsx`（标题「测试」）；`app/(tabs)/index.tsx` 的「训练和测试」
+  一节拆成「训练」（`DayStateRow` + 动作负荷）和「测试」（一行「测试与体测」→ `/tests`），首页不再直接列
+  测试类模块，「辅助」的折叠也搬到测试页。
+- `components/moduleRows.tsx`（新增）：`CategoryRow`（按 `CATEGORIES` 出的一行）与 `ExtraRow`（体测记录 /
+  体测指标曲线 / 动作负荷这种非分类模块），首页与测试页共用，样式只有一份。
+- `i18n/en.ts`：删掉随多指标图一起下线的词条，补上测试页与单指标曲线的词条。
+- 测试：`app/__tests__/bodyTest.test.tsx` 的曲线部分按单指标重写（画出的点、第一→最新与百分比、最好一次；
+  改选指标不重画、要再点按钮；30 天区间只剩区间内的点；没有记录时的提示）；新增
+  `app/__tests__/tests.test.tsx`（测试页列出全部测试类模块和两个体测入口，不含动作负荷）；`dunkHome.test.tsx`
+  改成「训练与测试分开」的断言；`dunk.test.tsx` 里首页标题的文本跟着改。
+
 ## 2027-01-01 · feat(load): 动作负荷——练过的每个动作，负重 / 次数 / 组数三条曲线
 
 新模块【动作负荷】。数据不用另填：训练页记下的每一组（`set_log` 的 `load_kg`、`reps`、`set_no`）就是它的来源。
