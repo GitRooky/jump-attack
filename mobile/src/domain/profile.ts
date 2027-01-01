@@ -1,6 +1,6 @@
 import { RIM_RANGE_CM } from './dunkAttempts';
 import { parseNumber } from './entry';
-import { APPROACH_TOUCH, BODY_MASS } from './metrics';
+import { APPROACH_TOUCH, BODY_MASS, HEIGHT } from './metrics';
 
 import { tr } from '@/i18n';
 
@@ -9,9 +9,11 @@ export const STANDING_REACH_RANGE_CM: [number, number] = [150, 300];
 /** How far above the rim the hand reaches to dunk, cm: 0 (a hand at rim height) to two hands well over it. */
 export const CLEARANCE_RANGE_CM: [number, number] = [0, 50];
 
-export type ProfileText = { mass: string; reach: string; leg: string; squat: string; rim: string; clearance: string; target: string };
+export type ProfileText = { mass: string; height: string; reach: string; leg: string; squat: string; rim: string; clearance: string; target: string };
 export type ProfileNumbers = {
   body_mass_kg: number | null;
+  /** Height in cm; its readings are kept as history (db/bodyMass.ts `recordBodyHeight`). */
+  height_cm: number | null;
   standing_reach_cm: number | null;
   leg_length_cm: number | null;
   squat_height_cm: number | null;
@@ -23,6 +25,7 @@ export type ProfileNumbers = {
 
 const RANGES: { key: keyof ProfileText; name: string; unit: string; range?: [number, number] }[] = [
   { key: 'mass', name: '体重', unit: 'kg', range: BODY_MASS.range },
+  { key: 'height', name: '身高', unit: 'cm', range: HEIGHT.range },
   { key: 'reach', name: '站立摸高', unit: 'cm', range: STANDING_REACH_RANGE_CM },
   { key: 'leg', name: '腿长', unit: 'cm' },
   { key: 'squat', name: '下蹲高度', unit: 'cm' },
@@ -56,6 +59,7 @@ export function readProfile(t: ProfileText): { ok: true; values: ProfileNumbers 
     ok: true,
     values: {
       body_mass_kg: out.mass ?? null,
+      height_cm: out.height ?? null,
       standing_reach_cm: out.reach ?? null,
       leg_length_cm: out.leg ?? null,
       squat_height_cm: out.squat ?? null,

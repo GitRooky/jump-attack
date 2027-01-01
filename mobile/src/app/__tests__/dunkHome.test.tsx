@@ -4,6 +4,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { Text } from 'react-native';
 
 import { migrate } from '@/db/migrations';
+import { recordBodyHeight, recordBodyMass } from '@/db/bodyMass';
 import { saveBodyTestDay } from '@/db/bodyTest';
 import { saveRecoveryDay } from '@/db/recovery';
 import { addTrial, ensureSession, getAthlete, updateAthlete, type Athlete } from '@/db/repo';
@@ -49,6 +50,15 @@ function texts(root: ReactTestInstance): string {
 
 async function press(root: ReactTestInstance, label: string) {
   await act(async () => root.find((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label).props.onPress());
+}
+
+/** Presses the node showing `label` as its text: chips and the history rows carry no accessibility label. */
+async function pressText(root: ReactTestInstance, label: string) {
+  await act(async () =>
+    root
+      .find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === label))
+      .props.onPress(),
+  );
 }
 
 async function render(el: React.ReactElement): Promise<ReactTestRenderer> {
@@ -210,15 +220,64 @@ describe('a sprint timed another way', () => {
   });
 });
 
-describe('体测 numbers in the history tab', () => {
-  /** Presses the node that shows `label` as its text (a chip, which carries no accessibility label). */
-  const pressText = async (root: ReactTestInstance, label: string) =>
-    act(async () =>
-      root
-        .find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === label))
-        .props.onPress(),
-    );
+describe('without a profile yet', () => {
+  it('shows the body row empty and points at 我的', async () => {
+    const r = await render(<Home />);
+    const t = texts(r.root);
+    expect(r.root.findAll((n) => n.props.accessibilityLabel === '身高、体重和站立摸高').length).toBeGreaterThan(0);
+    expect(t).toContain('还没有填的，在「我的」里补上。');
+  });
+});
 
+describe('the body row on the home screen', () => {
+  beforeAll(async () => {
+    await setAthlete({ height_cm: 178, body_mass_kg: 80, standing_reach_cm: 240 });
+  });
+
+  it('shows the height, weight and standing reach the app is reading from', async () => {
+    const r = await render(<Home />);
+    const t = texts(r.root);
+    // 身高, 体重, 站立摸高 in one row: 178 cm, 80 kg, 240 cm.
+    expect(t).toContain('身高\n178\ncm');
+    expect(t).toContain('体重\n80\nkg');
+    expect(t).toContain('站立摸高\n240\ncm');
+    expect(t).not.toContain('还没有填的，在「我的」里补上。');
+  });
+});
+
+describe('身高 and 体重 in the history tab', () => {
+  beforeAll(async () => {
+    await recordBodyMass(mockDb, 1, 79.5, addDays(today, -30));
+    await recordBodyMass(mockDb, 1, 78, today);
+    await recordBodyHeight(mockDb, 1, 178, addDays(today, -30));
+    await recordBodyHeight(mockDb, 1, 179, today);
+  });
+
+  it('lists both with their latest reading, and opens the same metric page', async () => {
+    const r = await render(<History />);
+    const t = texts(r.root);
+    expect(t).toContain('身高');
+    expect(t).toContain('179.0');
+    expect(t).toContain('体重');
+    expect(t).toContain('78.0');
+    await pressText(r.root, '身高');
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'height' } });
+  });
+
+  it('draws each trend on its own metric page', async () => {
+    mockParams = { metric: 'height' };
+    const r = await render(<MetricHistory />);
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([178, 179]);
+    await act(async () => r.unmount());
+
+    mockParams = { metric: 'body_mass' };
+    const w = await render(<MetricHistory />);
+    expect(w.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([79.5, 78]);
+    await act(async () => w.unmount());
+  });
+});
+
+describe('体测 numbers in the history tab', () => {
   beforeAll(async () => {
     await saveBodyTestDay(mockDb, 1, addDays(today, -60), { bt_squat_1rm: 140 });
     await saveBodyTestDay(mockDb, 1, addDays(today, -25), { bt_squat_1rm: 142.5, bt_cmj_free: 50.5 });

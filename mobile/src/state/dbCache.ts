@@ -138,6 +138,7 @@ export function athleteProfileKey(a: Athlete): string {
     a.name,
     a.is_demo ?? 0,
     a.body_mass_kg ?? '',
+    a.height_cm ?? '',
     a.standing_reach_cm ?? '',
     a.leg_length_cm ?? '',
     a.squat_height_cm ?? '',

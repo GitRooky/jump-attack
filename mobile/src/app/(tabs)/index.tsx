@@ -21,7 +21,7 @@ import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { attemptSummary, BALL_NAME, type AttemptSummary } from '@/domain/dunkAttempts';
 import { injuryStatus, PAIN_HINT, PAIN_LIMIT, recentInjuries, siteName, type InjuryEntry } from '@/domain/injury';
 import { nextSession, planDay, planFinished } from '@/domain/plan';
-import { tr } from '@/i18n';
+import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import {
   athleteProfileKey,
@@ -117,6 +117,12 @@ export default function Home() {
               targetTouchCm={current?.target_touch_cm ?? null}
               onSwitchAthlete={openMe}
               onEditLine={openMe}
+            />
+            <BodyStats
+              heightCm={current?.height_cm ?? null}
+              bodyMassKg={current?.body_mass_kg ?? null}
+              standingReachCm={current?.standing_reach_cm ?? null}
+              onEdit={openMe}
             />
             {goal.diagnosis.touch.value == null && current?.is_demo !== 1 && (
               <Card style={{ gap: 12 }}>
@@ -336,6 +342,48 @@ function AttemptsRow({ summary: s }: { summary: AttemptSummary | null }) {
   );
 }
 
+/**
+ * The body the numbers are read against — height, weight and standing reach as 我的 has them — so the athlete sees
+ * what the diagnosis, the dunk line and the load numbers are working from. Tap to fill in or change them.
+ */
+function BodyStats({
+  heightCm,
+  bodyMassKg,
+  standingReachCm,
+  onEdit,
+}: {
+  heightCm: number | null;
+  bodyMassKg: number | null;
+  standingReachCm: number | null;
+  onEdit: () => void;
+}) {
+  const items = [
+    { label: tr('身高'), value: heightCm, unit: 'cm' },
+    { label: tr('体重'), value: bodyMassKg, unit: 'kg' },
+    { label: tr('站立摸高'), value: standingReachCm, unit: 'cm' },
+  ];
+  const missing = items.some((i) => i.value == null);
+  return (
+    <PressScale accessibilityLabel={tr('身高、体重和站立摸高')} scale={0.98} onPress={onEdit}>
+      <View style={styles.body}>
+        {items.map((i) => (
+          <View key={i.label} style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.bodyLabel}>{i.label}</Text>
+            <View style={styles.bodyValueRow}>
+              <Text style={[styles.bodyValue, i.value == null && { color: colors.textFaint }]}>
+                {i.value == null ? '—' : decimal(i.value, Number.isInteger(i.value) ? 0 : 1)}
+              </Text>
+              {i.value != null && <Text style={styles.bodyUnit}>{i.unit}</Text>}
+            </View>
+          </View>
+        ))}
+        <Icon name="chevronRight" size={18} color={colors.textMuted} />
+      </View>
+      {missing && <Text style={[text.caption, styles.bodyHint]}>{tr('还没有填的，在「我的」里补上。')}</Text>}
+    </PressScale>
+  );
+}
+
 /** 动作负荷: one exercise's weight, reps and sets across days, from the sets logged in the workouts. */
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
@@ -350,4 +398,10 @@ const styles = StyleSheet.create({
   tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   moduleTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   moduleSub: { color: colors.textMuted, fontSize: 12 },
+  body: { backgroundColor: colors.surface, borderRadius: radius.row, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bodyLabel: { color: colors.textMuted, fontSize: 12 },
+  bodyValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
+  bodyValue: { color: colors.text, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  bodyUnit: { color: colors.textMuted, fontSize: 12, fontWeight: '400' },
+  bodyHint: { marginTop: 4 },
 });

@@ -2,6 +2,7 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Text, TextInput, type AlertButton } from 'react-native';
 
+import { listBodyHeight } from '@/db/bodyMass';
 import { migrate } from '@/db/migrations';
 import { addTrial, createAthlete, ensureSession, getAthlete, listAthletes, listTrials } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
@@ -75,6 +76,20 @@ it('saves the target touch the home screen draws as its line, and hands the line
   expect(texts(again.root)).toContain('留空就用下面的扣篮线 315 cm 顶替');
   await act(async () => pressable(again.root, '保存').props.onPress());
   expect((await getAthlete(mockDb, 1))?.target_touch_cm).toBeNull();
+});
+
+it('saves the height and keeps a reading of it for the history tab', async () => {
+  const r = await render();
+  await type(r.root, '身高（cm）', '178');
+  await act(async () => pressable(r.root, '保存').props.onPress());
+  expect(await getAthlete(mockDb, 1)).toMatchObject({ height_cm: 178 });
+  expect((await listBodyHeight(mockDb, 1)).map((h) => h.cm)).toEqual([178]);
+
+  // Saving the same height again adds no second reading for the day.
+  const again = await render();
+  await type(again.root, '体重（kg）', '78');
+  await act(async () => pressable(again.root, '保存').props.onPress());
+  expect((await listBodyHeight(mockDb, 1)).map((h) => h.cm)).toEqual([178]);
 });
 
 it('switches to another athlete with their own profile', async () => {

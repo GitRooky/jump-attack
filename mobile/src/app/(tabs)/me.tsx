@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { PressScale } from '@/components/motion';
 import { Button } from '@/components/ui';
 import { exportAthlete, findSameAthlete, importAthlete } from '@/db/athleteData';
-import { listBodyMass, recordBodyMass } from '@/db/bodyMass';
+import { listBodyHeight, listBodyMass, recordBodyHeight, recordBodyMass } from '@/db/bodyMass';
 import { LATEST_VERSION } from '@/db/migrations';
 import { clearSavedVideoUris, createAthlete, listVbtVideoUris, updateAthlete, type Athlete } from '@/db/repo';
 import { athleteName } from '@/domain/athletes';
@@ -296,6 +296,7 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
   const db = useSQLiteContext();
   const [name, setName] = useState(athleteName(athlete.name));
   const [mass, setMass] = useState(athlete.body_mass_kg?.toString() ?? '');
+  const [height, setHeight] = useState(athlete.height_cm?.toString() ?? '');
   const [reach, setReach] = useState(athlete.standing_reach_cm?.toString() ?? '');
   const [leg, setLeg] = useState(athlete.leg_length_cm?.toString() ?? '');
   const [squat, setSquat] = useState(athlete.squat_height_cm?.toString() ?? '');
@@ -312,7 +313,7 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
     onEdit();
   };
   const goalDate = parseGoalDate(goal);
-  const profile = readProfile({ mass, reach, leg, squat, rim, clearance, target });
+  const profile = readProfile({ mass, height, reach, leg, squat, rim, clearance, target });
   const numbers = profile.ok ? profile.values : null;
   const legCm = numbers?.leg_length_cm ?? null;
   const squatCm = numbers?.squat_height_cm ?? null;
@@ -329,6 +330,11 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
       const kg = numbers.body_mass_kg;
       if (kg != null && (kg !== athlete.body_mass_kg || (await listBodyMass(db, athlete.id)).length === 0)) {
         await recordBodyMass(db, athlete.id, kg, toISODate(new Date()));
+      }
+      // Height is kept the same way: its readings are what the history tab draws.
+      const cm = numbers.height_cm;
+      if (cm != null && (cm !== athlete.height_cm || (await listBodyHeight(db, athlete.id)).length === 0)) {
+        await recordBodyHeight(db, athlete.id, cm, toISODate(new Date()));
       }
       const next = {
         ...athlete,
@@ -353,6 +359,7 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
       <Text style={text.section}>{tr('档案')}</Text>
       <Field label={tr('名字')} value={name} onChangeText={edit(setName)} />
       <Field label={tr('体重（kg）')} value={mass} onChangeText={edit(setMass)} keyboardType="decimal-pad" />
+      <Field label={tr('身高（cm）')} value={height} onChangeText={edit(setHeight)} keyboardType="decimal-pad" />
       <Field label={tr('站立摸高（cm）')} value={reach} onChangeText={edit(setReach)} keyboardType="decimal-pad" />
       <Field label={tr('腿长（cm）· 踮脚站立，大转子到脚尖')} value={leg} onChangeText={edit(setLeg)} keyboardType="decimal-pad" />
       <Field label={tr('90° 下蹲时大转子离地（cm）')} value={squat} onChangeText={edit(setSquat)} keyboardType="decimal-pad" />

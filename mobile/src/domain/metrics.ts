@@ -344,6 +344,9 @@ export const RETIRED_RECOVERY_METRICS: MetricDef[] = [
 /** Weigh-ins, kept as history so a squat or a jump test is read against the mass of its own week. */
 export const BODY_MASS: MetricDef = { code: 'body_mass', name: '体重', category: 'recovery', unit: 'kg', decimals: 1, neutral: true, capture: ['manual'], range: [30, 200] };
 
+/** Height, recorded the same way as a weigh-in (db/bodyMass.ts): it is typed in 我的 and its readings are the trend. */
+export const HEIGHT: MetricDef = { code: 'height', name: '身高', category: 'recovery', unit: 'cm', decimals: 1, neutral: true, capture: ['manual'], range: [120, 230] };
+
 export const METRICS: MetricDef[] = [
   APPROACH_TOUCH,
   ...JUMP_TESTS,
@@ -360,6 +363,7 @@ export const METRICS: MetricDef[] = [
   ...RECOVERY_METRICS,
   ...RETIRED_RECOVERY_METRICS,
   BODY_MASS,
+  HEIGHT,
 ];
 
 // Names, hints and units are shown in the current language (i18n).

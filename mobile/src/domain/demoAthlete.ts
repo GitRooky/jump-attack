@@ -2,7 +2,7 @@ import type { AthleteFile, BackupRow } from './backup';
 import { firstBlock } from './blocks';
 import { addDays, mondayOf, type ISODate } from './dates';
 import { diagnose, type DunkInput } from './dunk';
-import { APPROACH_TOUCH, BODY_MASS, DROP_JUMP, SQUAT_1RM } from './metrics';
+import { APPROACH_TOUCH, BODY_MASS, DROP_JUMP, HEIGHT, SQUAT_1RM } from './metrics';
 import type { PlanBlock } from './plan';
 import { BLOCK_PLAN_CODE } from './templates';
 import { touchError, WALL_READ_ERROR_CM } from './touch';
@@ -19,6 +19,7 @@ export const DEMO_NAME = '示例运动员';
 export const DEMO_CREATED_AT = '2026-01-15T08:00:00.000Z';
 
 const MASS_KG = 80;
+const HEIGHT_CM = 185;
 const STANDING_REACH_CM = 250;
 
 export type DemoAthlete = {
@@ -141,6 +142,7 @@ function rows(p: {
     id: 1,
     name: DEMO_NAME,
     body_mass_kg: MASS_KG,
+    height_cm: HEIGHT_CM,
     standing_reach_cm: STANDING_REACH_CM,
     leg_length_cm: null,
     squat_height_cm: null,
@@ -161,6 +163,11 @@ function rows(p: {
     tables.test_session.push({ id, athlete_id: 1, metric_code: BODY_MASS.code, started_at: noon(r.date) });
     trial(id, MASS_KG, { detail: '{"source":"manual"}' });
   }
+  // One height reading, so the sample athlete's history tab has a height row to open too.
+  const heightDate = p.squats.at(-1)?.date ?? p.planStart;
+  const heightId = `day-1-${HEIGHT.code}-${heightDate}`;
+  tables.test_session.push({ id: heightId, athlete_id: 1, metric_code: HEIGHT.code, started_at: noon(heightDate) });
+  trial(heightId, HEIGHT_CM, { detail: '{"source":"manual"}' });
   for (const ladder of p.ladders) {
     const id = session(DROP_JUMP.code, ladder.date);
     for (const j of ladder.jumps) {

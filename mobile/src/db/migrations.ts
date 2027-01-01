@@ -233,6 +233,10 @@ const MIGRATIONS: string[] = [
     UNIQUE (athlete_id, name)
   );
   `,
+  `
+  -- Height in cm, typed in 我的; its readings go into test_session like a weigh-in, so the history tab can draw it.
+  ALTER TABLE athlete ADD COLUMN height_cm REAL;
+  `,
 ];
 
 /**

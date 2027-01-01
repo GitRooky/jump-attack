@@ -1403,6 +1403,8 @@ export const en: Record<string, string> = {
   '今天状态一般 · 力量达标线放宽 {pct}%': 'Average day · strength targets eased by {pct}%',
   '今天状态差 · 力量达标线放宽 {pct}%': 'Rough day · strength targets eased by {pct}%',
   '测一次 CMJ 或记录恢复数据，判断今天的状态': 'Test a CMJ or log recovery data to judge today’s readiness',
+  '身高、体重和站立摸高': 'Height, weight and standing reach',
+  '还没有填的，在「我的」里补上。': 'What is missing can be filled in under Me.',
   '只有 1 跳{err}，测满 {TOUCH_TEST_JUMPS} 跳更准': 'Only 1 jump{err}. Testing all {TOUCH_TEST_JUMPS} jumps is more accurate',
   '最好 {jumps} 跳均值{p}': 'Average of the best {jumps} jumps{p}',
   '，录像估算的误差要校准 2 次后才知道': '; the error of video estimates is known after 2 calibrations',
