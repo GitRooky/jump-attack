@@ -560,6 +560,7 @@ export const en: Record<string, string> = {
   // app/measure/entry.tsx
   '找不到这个项目': 'Test not found',
   '输入这一次的成绩': 'Enter this attempt’s result',
+  '往前翻可以补记前几天的成绩': 'Step back to fill in a day you measured earlier',
   '怎么计时的？不同计时方式差 0.1–0.3 秒，成绩只和同一种方式比较。': 'How was it timed? Timing methods differ by 0.1–0.3 s, so results are compared only with the same method.',
   '{name}（{unit}）': '{name} ({unit})',
   '保存这一次': 'Save this attempt',
