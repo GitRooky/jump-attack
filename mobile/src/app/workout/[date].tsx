@@ -23,7 +23,7 @@ import { roundTo } from '@/domain/interval';
 import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
 import { REACH_TESTS, reachNote, reachProblem, type Reach, type ReachKey } from '@/domain/reach';
 import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
-import { formatPrescription, formatRpe, isLoaded, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
+import { formatItem, formatRpe, isLoaded, loggedLoad, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
 import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { allowanceText, checkSet, setTarget, STATE_LABEL, usualWarmupLoad, type DayReading } from '@/domain/target';
 import { LOAD_FROM_VBT } from '@/domain/vbt';
@@ -702,7 +702,7 @@ export default function WorkoutScreen() {
                 {labels.has(p.code) ? `${labels.get(p.code)} · ` : ''}
                 {p.name}
               </Text>
-              <Text style={styles.dose}>{formatPrescription(p)}</Text>
+              <Text style={styles.dose}>{formatItem(p, loggedLoad(sets, p.code))}</Text>
               {badge ? (
                 <Text style={styles.badge} numberOfLines={1} accessibilityLabel={badge}>
                   {badge}

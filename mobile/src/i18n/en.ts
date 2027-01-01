@@ -1686,6 +1686,7 @@ export const en: Record<string, string> = {
   '疼痛按 0–10 分打，0 是不疼，10 是最疼': 'Rate pain from 0 to 10: 0 is no pain, 10 is the worst',
 
   // domain/plan.ts
+  '秒': 's',
   '跳跃': 'Jumps',
   '转化': 'Transfer',
   '技术': 'Technique',
