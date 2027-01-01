@@ -6,17 +6,22 @@ import { listInjuries } from '@/db/injury';
 import { listRecoveryDays } from '@/db/recovery';
 import type { Athlete } from '@/db/repo';
 import { listDaySessions, listSessionTemplates, type DaySessionRow, type SessionTemplateRow } from '@/db/sessions';
+import { listReachDays } from '@/db/training';
 import type { ISODate } from '@/domain/dates';
 import type { DunkDiagnosis } from '@/domain/dunk';
 import type { DunkAttempt } from '@/domain/dunkAttempts';
 import type { InjuryEntry } from '@/domain/injury';
 import type { ExerciseSetRow } from '@/domain/exerciseLoad';
+import type { Reach } from '@/domain/reach';
 import type { RecoveryDay } from '@/domain/recovery';
 import { getLang } from '@/i18n';
 
 import { loadBodyTest, type BodyTestData } from './bodyTest';
 import { loadExerciseSets, loadTrainingLoads, type NamedLoad } from './load';
 import { loadReadiness, loadTraining, type DayReadiness, type TrainingData } from './training';
+
+/** One session's touch heights by run-up, by day (domain/reach.ts). */
+export type ReachDay = { date: ISODate; reach: Reach };
 
 type CacheEntry = { version: number; syncEpoch: number; lang: string; value: unknown };
 
@@ -194,4 +199,9 @@ export function cachedBodyTest(db: SQLiteDatabase, athleteId: number, syncEpoch 
 
 export function cachedExerciseSets(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<ExerciseSetRow[]> {
   return getCached(db, `exercisesets:${athleteId}`, syncEpoch, () => loadExerciseSets(db, athleteId));
+}
+
+/** The sessions' touch heights by run-up, oldest day first (domain/reach.ts). */
+export function cachedReachDays(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<ReachDay[]> {
+  return getCached(db, `reach:${athleteId}`, syncEpoch, () => listReachDays(db, athleteId));
 }

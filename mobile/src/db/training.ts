@@ -248,6 +248,24 @@ export async function setWorkoutReach(db: SQLiteDatabase, workoutId: number, rea
   });
 }
 
+/**
+ * Every session that recorded touch heights by run-up, oldest day first: the series 历史 draws (domain/reach.ts).
+ * The heights live on the session (不是 test_session), so they are read from the workouts.
+ */
+export async function listReachDays(db: SQLiteDatabase, athleteId: number): Promise<{ date: ISODate; reach: Reach }[]> {
+  const rows = await db.getAllAsync<{ id: number; date: string; reach: string | null }>(
+    `SELECT w.id AS id, w.date AS date, w.reach AS reach
+     FROM workout w JOIN plan p ON p.id = w.plan_id
+     WHERE p.athlete_id = ? AND w.reach IS NOT NULL
+     ORDER BY w.date, w.id`,
+    athleteId,
+  );
+  return rows.flatMap((r) => {
+    const reach = parseReach(r.reach, r.id);
+    return reach ? [{ date: r.date as ISODate, reach }] : [];
+  });
+}
+
 export async function listSets(db: SQLiteDatabase, workoutId: number): Promise<LoggedSet[]> {
   const rows = await db.getAllAsync<LoggedSet & { trial_id: number | null }>(
     'SELECT exercise_code, set_no, reps, load_kg, rpe, mean_velocity, trial_id FROM set_log WHERE workout_id = ? ORDER BY exercise_code, set_no',

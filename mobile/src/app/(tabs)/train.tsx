@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BlockReason, blockLabel, RetestCard, SuggestionCard } from '@/components/blocks';
@@ -10,6 +10,7 @@ import { AdjustmentNote, SessionItems, WeekStrip, type DayStatus } from '@/compo
 import { FadeIn, Swap } from '@/components/motion';
 import { useTabTopEdges } from '@/components/DemoBanner';
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
+import { saveRecoveryDay } from '@/db/recovery';
 import { newSessionId } from '@/db/repo';
 import { deleteDaySession, listDaySessionDates, saveSessionTemplate, clearDaySessions, type DaySessionRow } from '@/db/sessions';
 import { setWeekMark } from '@/db/training';
@@ -18,7 +19,9 @@ import { sessionAdvice, type AdviceItem } from '@/domain/advice';
 import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
 import { blockPosition, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, plannedContacts, weekDays, weekMark } from '@/domain/plan';
 import { plannedDayFor } from '@/domain/sessionPlan';
-import { APPROACH_TOUCH } from '@/domain/metrics';
+import { manualProblem, parseNumber } from '@/domain/entry';
+import { APPROACH_TOUCH, getMetric } from '@/domain/metrics';
+import { REACH_TESTS, type Reach } from '@/domain/reach';
 import { loadNote, loadOn } from '@/domain/load';
 import { injuryStatus, type InjuryEntry } from '@/domain/injury';
 import { DELOAD_STREAK } from '@/domain/readiness';
@@ -132,7 +135,7 @@ export default function Train() {
     <SafeAreaView style={styles.screen} edges={topEdges}>
       {/* Loading gives way to the page by fading, not by a hard cut. */}
       <FadeIn style={{ flex: 1 }}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           {data ? (
             <PlanView
               data={data}
@@ -148,6 +151,7 @@ export default function Train() {
               starting={starting}
               dayRows={dayData?.rows ?? []}
               customDays={dayData?.customDays ?? EMPTY_DAYS}
+              onSleepSaved={reload}
               onSessionsChanged={() => {
                 bumpDbVersion(db);
                 reloadDays();
@@ -197,6 +201,7 @@ export default function Train() {
             <>
               <Text style={text.title}>{tr('训练')}</Text>
               <ReadinessCard readiness={readiness} loads={loadLines} />
+              <SleepCard readiness={readiness} onSaved={reload} />
               <Card style={{ gap: 12 }}>
                 <Text style={text.section}>{tr('还没有训练计划')}</Text>
                 <Text style={text.muted}>{tr('选一个模板，按你的训练日生成每周的训练。每次练之前测一次 CMJ，状态差时自动减量。')}</Text>
@@ -224,6 +229,7 @@ function PlanView({
   starting,
   dayRows,
   customDays,
+  onSleepSaved,
   onSessionsChanged,
   onStart,
   onDeload,
@@ -244,6 +250,8 @@ function PlanView({
   dayRows: DaySessionRow[];
   /** Days of the shown week that have sessions of their own. */
   customDays: Set<ISODate>;
+  /** Last night's sleep was typed in: the readiness, recovery and load lines are read again. */
+  onSleepSaved: () => void;
   /** A session was deleted or saved as a template: the list and the plan marks are read again. */
   onSessionsChanged: () => void;
   onStart: (date: ISODate, makeUp?: boolean) => void;
@@ -392,6 +400,8 @@ function PlanView({
       />
 
       {isToday && <ReadinessCard readiness={readiness} loads={loadLines} />}
+
+      {isToday && <SleepCard readiness={readiness} onSaved={onSleepSaved} />}
 
       {isToday && (
         <Card style={{ gap: 6 }}>
@@ -545,6 +555,7 @@ function PlanView({
                     : tr('登记这天的负荷 ›')}
                 </Text>
               </Pressable>
+              <ReachLink date={selected} reach={workout?.reach ?? null} onStart={onStart} />
             </>
           ) : (
             <View style={{ gap: 4 }}>
@@ -574,6 +585,7 @@ function PlanView({
                         : tr('登记这天的负荷 ›')}
                     </Text>
                   </Pressable>
+                  <ReachLink date={selected} reach={workout?.reach ?? null} onStart={onStart} />
                 </>
               )}
             </View>
@@ -704,6 +716,98 @@ function RecoveryLine({ readiness }: { readiness: DayReadiness }) {
   );
 }
 
+/**
+ * The session's touch heights by run-up (domain/reach.ts) are typed in on the workout screen — between sets or after
+ * the session — so the day's card says what was recorded and leads there. A day without a workout starts one on the
+ * way (beginWorkout hands back the one that is already there).
+ */
+function ReachLink({ date, reach, onStart }: { date: ISODate; reach: Reach | null; onStart: (date: ISODate) => void }) {
+  const line = REACH_TESTS.filter((t) => reach?.[t.key] != null)
+    .map((t) => `${t.short} ${decimal(reach![t.key]!, 1)}`)
+    .join(' · ');
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={line ? tr('改这天的摸高') : tr('记这天的摸高')} onPress={() => onStart(date)}>
+      <Text style={styles.rowLink}>
+        {line ? tr('这天的摸高 {line} cm · 改 ›', { line }) : tr('记这天的摸高（原地 / 一步 / 两步 / 三步）›')}
+      </Text>
+    </Pressable>
+  );
+}
+
+/**
+ * 昨晚睡眠 typed in on the training tab: the two numbers the day is read from (domain/recovery.ts). Sleep decides
+ * whether today is cut back, so it can be filled in right here; 恢复 keeps the imports and the other days.
+ */
+function SleepCard({ readiness, onSaved }: { readiness: DayReadiness; onSaved: () => void }) {
+  const db = useSQLiteContext();
+  const { current } = useAthlete();
+  const today = todayISO();
+  const last = readiness.recovery.lastNight;
+  // What was typed is kept beside the values on file, so a save that lands shows the new numbers.
+  const savedKey = `${last.sleep}|${last.sleepScore}`;
+  const [draft, setDraft] = useState<{ key: string; sleep: string; score: string }>({
+    key: savedKey,
+    sleep: last.sleep != null ? String(last.sleep) : '',
+    score: last.sleepScore != null ? String(last.sleepScore) : '',
+  });
+  const [saving, setSaving] = useState(false);
+  const sleepText = draft.key === savedKey ? draft.sleep : last.sleep != null ? String(last.sleep) : '';
+  const scoreText = draft.key === savedKey ? draft.score : last.sleepScore != null ? String(last.sleepScore) : '';
+  const edit = (next: { sleep?: string; score?: string }) =>
+    setDraft({ key: savedKey, sleep: next.sleep ?? sleepText, score: next.score ?? scoreText });
+
+  const sleep = parseNumber(sleepText);
+  const score = parseNumber(scoreText);
+  const problem =
+    (sleep != null ? manualProblem(getMetric('rec_sleep')!, sleep) : null) ?? (score != null ? manualProblem(getMetric('rec_sleep_score')!, score) : null);
+  const dirty = sleep !== last.sleep || score !== last.sleepScore;
+
+  async function save() {
+    if (!current || !dirty || problem) return;
+    setSaving(true);
+    try {
+      await saveRecoveryDay(db, current.id, { date: today, sleep, sleepScore: score });
+      bumpDbVersion(db);
+      onSaved();
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card style={{ gap: 8 }}>
+      <Text style={text.section}>{tr('昨晚睡眠')}</Text>
+      <View style={styles.sleepRow}>
+        <TextInput
+          value={sleepText}
+          onChangeText={(t) => edit({ sleep: t })}
+          keyboardType="decimal-pad"
+          placeholder="—"
+          placeholderTextColor={colors.textFaint}
+          accessibilityLabel={tr('睡眠（小时）')}
+          style={styles.sleepInput}
+        />
+        <Text style={text.caption}>{tr('小时')}</Text>
+        <TextInput
+          value={scoreText}
+          onChangeText={(t) => edit({ score: t })}
+          keyboardType="number-pad"
+          placeholder="—"
+          placeholderTextColor={colors.textFaint}
+          accessibilityLabel={tr('睡眠分数')}
+          style={styles.sleepInput}
+        />
+        <Text style={text.caption}>{tr('分数')}</Text>
+        <Button label={tr('保存')} onPress={save} busy={saving} disabled={!dirty || problem != null} style={styles.sleepSave} />
+      </View>
+      {problem ? <Text style={styles.problem}>{problem}</Text> : null}
+      <Text style={text.caption}>{tr('睡了几小时、手表的睡眠分数，都算进今天的准备度。')}</Text>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   center: { alignItems: 'center', justifyContent: 'center' },
@@ -723,6 +827,10 @@ const styles = StyleSheet.create({
   sessionHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   sessionFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 4 },
   rowLink: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
+  sleepRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  sleepInput: { width: 72, height: 44, borderRadius: 12, backgroundColor: colors.surfaceRaised, color: colors.text, fontFamily: fonts.numeric, fontSize: 22, textAlign: 'center' },
+  sleepSave: { marginLeft: 'auto', paddingHorizontal: 16 },
+  problem: { color: colors.warn, fontSize: 13 },
   cmj: { color: colors.text, fontFamily: fonts.numericBold, fontSize: 32 },
   cmjUnit: { color: colors.textMuted, fontSize: 14 },
 });

@@ -1,7 +1,7 @@
 import { migrate } from '../migrations';
 import { createAthlete } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
-import { applyExerciseSwap, endPlan, finishWorkout, getActivePlan, getWorkout, lastLoads, lastPerformed, listSets, listWorkouts, logSet, setBlocks, setWorkoutReach, setWorkoutStartTime, startPlan, startWorkout, unlogSet } from '../training';
+import { applyExerciseSwap, endPlan, finishWorkout, getActivePlan, getWorkout, lastLoads, lastPerformed, listReachDays, listSets, listWorkouts, logSet, setBlocks, setWorkoutReach, setWorkoutStartTime, startPlan, startWorkout, unlogSet } from '../training';
 import { addVbtSet, getVbtTrial } from '../vbt';
 
 async function setup() {
@@ -139,6 +139,27 @@ describe('workouts and sets', () => {
     expect((await getWorkout(db, planId, '2026-10-26'))?.reach).toBeNull();
     await db.runAsync(`UPDATE workout SET reach = '{"stand":"318","step2":326}' WHERE id = ?`, w.id);
     expect((await getWorkout(db, planId, '2026-10-26'))?.reach).toEqual({ step2: 326 });
+  });
+
+  it('lists the sessions that recorded touch heights, oldest day first, for 历史', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, settings);
+    const later = await startWorkout(db, { planId, date: '2026-10-28', sessionCode: 'B', readiness: 'ready', cmjDrop: null, adjustments: [] });
+    const first = await startWorkout(db, { planId, date: '2026-10-26', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
+    // A session nobody measured heights in has nothing to show.
+    await startWorkout(db, { planId, date: '2026-10-30', sessionCode: 'C', readiness: 'ready', cmjDrop: null, adjustments: [] });
+    await setWorkoutReach(db, later.id, { step2: 326 });
+    await setWorkoutReach(db, first.id, { stand: 318, step1: 322, step3: 330 });
+    // Another athlete's sessions never appear in these.
+    const other = await createAthlete(db, '队员');
+    const otherPlan = await startPlan(db, other, settings);
+    const theirs = await startWorkout(db, { planId: otherPlan, date: '2026-10-27', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
+    await setWorkoutReach(db, theirs.id, { stand: 300 });
+
+    expect(await listReachDays(db, 1)).toEqual([
+      { date: '2026-10-26', reach: { stand: 318, step1: 322, step3: 330 } },
+      { date: '2026-10-28', reach: { step2: 326 } },
+    ]);
   });
 
   it('keeps a floor swap, and the sets already logged, across a reload', async () => {
