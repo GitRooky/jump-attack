@@ -160,6 +160,27 @@ describe('with results', () => {
     expect(texts(r.root)).toContain('最好 2 跳均值');
     expect(texts(r.root)).toContain('扣篮线 325');
   });
+
+  it('reads the home tester and the touch curve against the target the athlete set', async () => {
+    await setAthlete({ dunk_clearance_cm: null, target_touch_cm: 330 });
+    // The average touch is 290 cm: 330 − 320 below the target, with the dunk line kept as the smaller mark.
+    const home = texts((await render(<Home />)).root);
+    expect(home).toContain('目标 330');
+    expect(home).toContain('离目标还差');
+    expect(home).toContain('扣篮线 320');
+
+    const history = await render(<History />);
+    expect(texts(history.root)).toContain('离目标还差 40.0 cm');
+    expect(history.root.findByProps({ accessibilityRole: 'image' }).props.accessibilityLabel).toBe('摸高趋势，助跑实测 1 次，原地估算 2 次，目标 330 cm');
+
+    mockParams = { metric: 'approach_touch' };
+    const metric = texts((await render(<MetricHistory />)).root);
+    expect(metric).toContain('离目标 330 cm 还差 40.0 cm');
+    expect(metric).toContain('目标 330');
+
+    await setAthlete({ target_touch_cm: null });
+    expect(texts((await render(<History />)).root)).toContain('离扣篮线还差 30.0 cm');
+  });
 });
 
 describe('after a wall-reading calibration', () => {

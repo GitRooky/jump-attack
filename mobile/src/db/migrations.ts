@@ -204,6 +204,11 @@ const MIGRATIONS: string[] = [
   -- The session's touch heights by run-up in cm (JSON object: stand, step1, step2, step3); null until any is given.
   ALTER TABLE workout ADD COLUMN reach TEXT;
   `,
+  `
+  -- The touch height the athlete is training towards (cm): the goal line on the home tester and the charts.
+  -- Null stands for the dunk line (rim + clearance), so a device that never set one reads as before.
+  ALTER TABLE athlete ADD COLUMN target_touch_cm REAL;
+  `,
 ];
 
 /**

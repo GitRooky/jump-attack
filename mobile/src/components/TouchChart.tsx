@@ -15,7 +15,7 @@ const PAD_Y = 22;
  * Touch height over time against the dunk line: approach touches as filled dots, standing estimates (standing
  * reach + CMJ) as hollow ones, the line dashed. Dates set the x position so both series line up.
  */
-export function TouchChart({ approach, standing, line, height = 170 }: { approach: TouchPoint[]; standing: TouchPoint[]; line: number; height?: number }) {
+export function TouchChart({ approach, standing, line, target = false, height = 170 }: { approach: TouchPoint[]; standing: TouchPoint[]; line: number; target?: boolean; height?: number }) {
   const [width, setWidth] = useState(0);
   const onLayout = (e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width);
 
@@ -32,7 +32,16 @@ export function TouchChart({ approach, standing, line, height = 170 }: { approac
   const path = (ps: TouchPoint[]) => ps.map((p) => `${x(p.at)},${y(p.value)}`).join(' ');
 
   return (
-    <View style={[styles.box, { height }]} onLayout={onLayout} accessibilityRole="image" accessibilityLabel={tr('摸高趋势，助跑实测 {length} 次，原地估算 {length2} 次，扣篮线 {line} cm', { length: approach.length, length2: standing.length, line })}>
+    <View
+      style={[styles.box, { height }]}
+      onLayout={onLayout}
+      accessibilityRole="image"
+      accessibilityLabel={
+        target
+          ? tr('摸高趋势，助跑实测 {length} 次，原地估算 {length2} 次，目标 {line} cm', { length: approach.length, length2: standing.length, line })
+          : tr('摸高趋势，助跑实测 {length} 次，原地估算 {length2} 次，扣篮线 {line} cm', { length: approach.length, length2: standing.length, line })
+      }
+    >
       {width > 0 && all.length > 0 && (
         <>
           <Svg width={width} height={height} style={StyleSheet.absoluteFill}>
@@ -47,7 +56,7 @@ export function TouchChart({ approach, standing, line, height = 170 }: { approac
             ))}
           </Svg>
           <ChartMask color={colors.bg} active={width > 0 && all.length > 0} />
-          <Text style={[styles.lineLabel, { top: y(line) - 18 }]}>{tr('扣篮线 {line}', { line })}</Text>
+          <Text style={[styles.lineLabel, { top: y(line) - 18 }]}>{target ? tr('目标 {line}', { line }) : tr('扣篮线 {line}', { line })}</Text>
         </>
       )}
     </View>

@@ -42,7 +42,7 @@ it('is part of the backup', async () => {
 it('carries the old knee pain records over as knee injuries, impact read off the pain', async () => {
   // A device that stopped at the version before the injury table (v18), with knee scores already in it.
   const db = await setup();
-  await db.execAsync('DROP TABLE injury; ALTER TABLE plan DROP COLUMN week_marks; ALTER TABLE workout DROP COLUMN items; ALTER TABLE workout DROP COLUMN start_time; ALTER TABLE workout DROP COLUMN reach; PRAGMA user_version = 17;');
+  await db.execAsync('DROP TABLE injury; ALTER TABLE plan DROP COLUMN week_marks; ALTER TABLE workout DROP COLUMN items; ALTER TABLE workout DROP COLUMN start_time; ALTER TABLE workout DROP COLUMN reach; ALTER TABLE athlete DROP COLUMN target_touch_cm; PRAGMA user_version = 17;');
   await db.runAsync("INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (1, '2026-10-01', 'session', 6)");
   await db.runAsync("INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (1, '2026-10-02', 'morning', 2)");
   await migrate(db);

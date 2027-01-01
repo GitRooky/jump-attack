@@ -21,6 +21,8 @@ export type Athlete = {
   dunk_clearance_cm: number | null;
   /** The dunk goal's date (YYYY-MM-DD), null until set. */
   goal_date?: string | null;
+  /** The touch height trained towards, cm; null stands for the dunk line (domain/goalLine.ts). */
+  target_touch_cm?: number | null;
   /** 1 for the sample athlete, which stays on this device and never enters a backup. */
   is_demo?: number;
 };
@@ -55,11 +57,11 @@ export function newSessionId(): string {
 }
 
 export async function listAthletes(db: SQLiteDatabase): Promise<Athlete[]> {
-  return db.getAllAsync<Athlete>('SELECT id, name, body_mass_kg, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, is_demo FROM athlete ORDER BY id');
+  return db.getAllAsync<Athlete>('SELECT id, name, body_mass_kg, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo FROM athlete ORDER BY id');
 }
 
 export async function getAthlete(db: SQLiteDatabase, id: number): Promise<Athlete | null> {
-  return db.getFirstAsync<Athlete>('SELECT id, name, body_mass_kg, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, is_demo FROM athlete WHERE id = ?', id);
+  return db.getFirstAsync<Athlete>('SELECT id, name, body_mass_kg, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo FROM athlete WHERE id = ?', id);
 }
 
 export async function createAthlete(db: SQLiteDatabase, name: string): Promise<number> {
@@ -72,7 +74,7 @@ export async function createAthlete(db: SQLiteDatabase, name: string): Promise<n
 export async function updateAthlete(db: SQLiteDatabase, a: Athlete): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync(
-      'UPDATE athlete SET name = ?, body_mass_kg = ?, standing_reach_cm = ?, leg_length_cm = ?, squat_height_cm = ?, rim_height_cm = ?, dunk_clearance_cm = ?, goal_date = ? WHERE id = ?',
+      'UPDATE athlete SET name = ?, body_mass_kg = ?, standing_reach_cm = ?, leg_length_cm = ?, squat_height_cm = ?, rim_height_cm = ?, dunk_clearance_cm = ?, goal_date = ?, target_touch_cm = ? WHERE id = ?',
       a.name,
       a.body_mass_kg,
       a.standing_reach_cm,
@@ -81,6 +83,7 @@ export async function updateAthlete(db: SQLiteDatabase, a: Athlete): Promise<voi
       a.rim_height_cm,
       a.dunk_clearance_cm,
       a.goal_date ?? null,
+      a.target_touch_cm ?? null,
       a.id,
     );
   });

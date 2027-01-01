@@ -14,6 +14,7 @@ import { listMetricResults, sessionCounts, sessionTimings, type SessionResult } 
 import { touchOffsetFor } from '@/db/touch';
 import { MISSING_TEXT, type DunkDiagnosis } from '@/domain/dunk';
 import { standingTouches } from '@/domain/dunkSummary';
+import { goalLine } from '@/domain/goalLine';
 import { APPROACH_TOUCH, CATEGORIES, METRICS, formatValue, getMetric, metricColor, resultNote, type MetricDef } from '@/domain/metrics';
 import type { Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
@@ -78,6 +79,9 @@ export default function History() {
   const results = (code: string) => rows.find((r) => r.def.code === code)?.results ?? [];
   const approach = results(APPROACH_TOUCH.code).map((r) => ({ at: r.started_at, value: r.best }));
   const standing = standingTouches(results('cmj'), current?.standing_reach_cm ?? null, offset);
+  // The line the touch curve is read against: the athlete's target when set, else the dunk line (domain/goalLine.ts).
+  const goal = diagnosis ? goalLine(current?.target_touch_cm ?? null, diagnosis.line) : null;
+  const gap = goal && diagnosis?.touch.value != null ? Math.round((goal.line - diagnosis.touch.value) * 10) / 10 : null;
   const sprintRow =
     SPRINT_ORDER.map((c) => rows.find((r) => r.def.code === c)).find((r) => r != null) ?? rows.find((r) => r.def.category === 'speed') ?? null;
 
@@ -96,9 +100,15 @@ export default function History() {
             >
               <View style={styles.featuredTop}>
                 <Text style={text.muted}>{tr('摸高')}</Text>
-                {diagnosis.gapCm != null && (
-                  <Text style={{ fontSize: 12, color: diagnosis.gapCm > 0 ? colors.textSoft : colors.good }}>
-                    {diagnosis.gapCm > 0 ? tr('离扣篮线还差 {gapCm} cm', { gapCm: decimal(diagnosis.gapCm, 1) }) : tr('已过扣篮线')}
+                {goal && gap != null && (
+                  <Text style={{ fontSize: 12, color: gap > 0 ? colors.textSoft : colors.good }}>
+                    {goal.source === 'target'
+                      ? gap > 0
+                        ? tr('离目标还差 {gapCm} cm', { gapCm: decimal(gap, 1) })
+                        : tr('过了目标')
+                      : gap > 0
+                        ? tr('离扣篮线还差 {gapCm} cm', { gapCm: decimal(gap, 1) })
+                        : tr('已过扣篮线')}
                   </Text>
                 )}
               </View>
@@ -107,11 +117,14 @@ export default function History() {
                   <Text style={styles.featuredValue}>
                     {decimal(diagnosis.touch.value, 1)} <Text style={styles.featuredUnit}>cm</Text>
                   </Text>
-                  <TouchChart approach={approach} standing={standing} line={diagnosis.line} />
+                  <TouchChart approach={approach} standing={standing} line={goal!.line} target={goal!.source === 'target'} />
                   <View style={styles.legend}>
                     <Legend dot={{ backgroundColor: APPROACH_TOUCH.color }} label={tr('助跑实测')} />
                     <Legend dot={{ borderWidth: 1.5, borderColor: colors.textMuted }} label={tr('原地估算')} />
-                    <Legend dot={{ height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textSoft, width: 14 }} label={tr('扣篮线 {line}', { line: diagnosis.line })} />
+                    <Legend
+                      dot={{ height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: colors.textSoft, width: 14 }}
+                      label={goal!.source === 'target' ? tr('目标 {line}', { line: goal!.line }) : tr('扣篮线 {line}', { line: goal!.line })}
+                    />
                   </View>
                 </>
               ) : (

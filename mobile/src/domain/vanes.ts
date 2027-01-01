@@ -31,5 +31,5 @@ export function reachVanes(touch: number | null, line: number, rim: number, coun
     const state = touch != null && cm <= touch ? 'swept' : touch != null && cm <= line ? 'gap' : 'idle';
     return { cm, y: i / (count - 1), major: cm % (5 * step) === 0, state, line: cm === line, rim: cm === rim };
   });
-  return { step, vanes, touchY: touch == null ? null : yOf(touch), lineY: yOf(line), rimY: yOf(rim) };
+  return { step, vanes, touchY: touch == null ? null : yOf(touch), lineY: yOf(line), rimY: yOf(rim), cmY: yOf };
 }

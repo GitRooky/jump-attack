@@ -1,14 +1,39 @@
 import { readProfile, type ProfileText } from '../profile';
 
-const blank: ProfileText = { mass: '', reach: '', leg: '', squat: '', rim: '', clearance: '' };
+const blank: ProfileText = { mass: '', reach: '', leg: '', squat: '', rim: '', clearance: '', target: '' };
 
 describe('reading the profile', () => {
   it('reads typed numbers, a decimal comma too, and leaves blanks empty', () => {
     const r = readProfile({ ...blank, mass: '78,5', reach: '242', rim: '305', clearance: '15' });
     expect(r).toEqual({
       ok: true,
-      values: { body_mass_kg: 78.5, standing_reach_cm: 242, leg_length_cm: null, squat_height_cm: null, rim_height_cm: 305, dunk_clearance_cm: 15 },
+      values: {
+        body_mass_kg: 78.5,
+        standing_reach_cm: 242,
+        leg_length_cm: null,
+        squat_height_cm: null,
+        rim_height_cm: 305,
+        dunk_clearance_cm: 15,
+        target_touch_cm: null,
+      },
     });
+  });
+
+  it('reads the target touch on the same ruler as the approach touch test', () => {
+    expect(readProfile({ ...blank, target: '330' })).toEqual({
+      ok: true,
+      values: {
+        body_mass_kg: null,
+        standing_reach_cm: null,
+        leg_length_cm: null,
+        squat_height_cm: null,
+        rim_height_cm: null,
+        dunk_clearance_cm: null,
+        target_touch_cm: 330,
+      },
+    });
+    expect(readProfile({ ...blank, target: '149' })).toEqual({ ok: false, problem: '目标摸高一般在 150–420 cm，检查一下输入' });
+    expect(readProfile({ ...blank, target: '421' }).ok).toBe(false);
   });
 
   it('turns away numbers no one has, before they reach the diagnosis or a backup', () => {

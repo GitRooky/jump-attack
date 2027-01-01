@@ -114,7 +114,14 @@ export default function Home() {
         {shownError ? <LoadFailed title={tr('首页没加载出来')} error={shownError} onRetry={() => (athleteError ? void reloadAthlete() : reload())} /> : !goal && <Loading />}
         {goal && (
           <View style={styles.goal}>
-            <ReachHero diagnosis={goal.diagnosis} standingReach={current?.standing_reach_cm ?? null} name={current?.name ?? ''} onSwitchAthlete={openMe} />
+            <ReachHero
+              diagnosis={goal.diagnosis}
+              standingReach={current?.standing_reach_cm ?? null}
+              name={current?.name ?? ''}
+              targetTouchCm={current?.target_touch_cm ?? null}
+              onSwitchAthlete={openMe}
+              onEditLine={openMe}
+            />
             {goal.diagnosis.touch.value == null && current?.is_demo !== 1 && (
               <Card style={{ gap: 12 }}>
                 <Text style={text.heading}>{tr('还没有摸高记录')}</Text>

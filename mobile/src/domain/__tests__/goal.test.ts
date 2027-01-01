@@ -136,6 +136,8 @@ describe('goalSummary', () => {
     const early = { kind: 'date', date: '2026-11-25', earliest: '2026-11-20', latest: '2026-11-30', cmPerWeek: 1 } as const;
     expect(goalSummary({ ...base, forecast: early }).lines).toEqual(['预计 11/25 周三 过线（最早 11/20 周五，最晚 11/30 周一）']);
     expect(goalSummary({ ...base, forecast: { kind: 'reached' } }).lines).toEqual(['按近 6 周的趋势，已经摸到扣篮线']);
+    // A target the athlete set takes the dunk line's place in the words too.
+    expect(goalSummary({ ...base, forecast: { kind: 'reached' }, lineSource: 'target' }).lines).toEqual(['按近 6 周的趋势，已经摸到目标线']);
     expect(goalSummary({ ...base, forecast: { kind: 'flat', cmPerWeek: -0.2 } }).lines).toEqual(['近 6 周摸高没有往上走（每周 -0.2 cm），按这个趋势预测不出过线日']);
   });
 

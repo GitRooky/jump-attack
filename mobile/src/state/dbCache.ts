@@ -142,6 +142,7 @@ export function athleteProfileKey(a: Athlete): string {
     a.rim_height_cm ?? '',
     a.dunk_clearance_cm ?? '',
     a.goal_date ?? '',
+    a.target_touch_cm ?? '',
   ].join('|');
 }
 

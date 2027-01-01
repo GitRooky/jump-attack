@@ -59,8 +59,8 @@ describe('migrate on the web, where every handle to the file shares one connecti
     expect(await startTwice(connection)).toEqual(['fulfilled', 'fulfilled']);
     // v14 is athlete.is_demo; v15 adds workout.swaps; v16 adds trial_session_value and _local_sync_state; v17 adds
     // trial_track; v18 adds injury; v19 adds plan.week_marks; v20 adds workout.items; v21 adds workout.start_time and
-    // workout.reach.
-    expect(LATEST_VERSION).toBe(21);
+    // workout.reach; v22 adds athlete.target_touch_cm.
+    expect(LATEST_VERSION).toBe(22);
     expect(await version(connection)).toBe(LATEST_VERSION);
     expect(await listAthletes(connection)).toHaveLength(1);
   });
@@ -86,6 +86,7 @@ describe('migrate on the web, where every handle to the file shares one connecti
       ALTER TABLE workout DROP COLUMN items;
       ALTER TABLE workout DROP COLUMN start_time;
       ALTER TABLE workout DROP COLUMN reach;
+      ALTER TABLE athlete DROP COLUMN target_touch_cm;
       PRAGMA user_version = 7;
     `);
     await connection.runAsync("UPDATE athlete SET name = 'Sam', standing_reach_cm = 248 WHERE id = 1");

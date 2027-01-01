@@ -147,6 +147,7 @@ function rows(p: {
     rim_height_cm: null,
     dunk_clearance_cm: null,
     goal_date: null,
+    target_touch_cm: null,
     is_demo: 1,
     created_at: DEMO_CREATED_AT,
   });

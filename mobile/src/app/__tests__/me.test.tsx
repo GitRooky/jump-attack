@@ -62,6 +62,21 @@ it('saves the profile the dunk diagnosis reads', async () => {
   expect(await getAthlete(mockDb, 1)).toMatchObject({ body_mass_kg: 78.5, standing_reach_cm: 242, rim_height_cm: 300, dunk_clearance_cm: null });
 });
 
+it('saves the target touch the home screen draws as its line, and hands the line back when cleared', async () => {
+  const r = await render();
+  await type(r.root, '目标摸高（cm）· 主页那条线', '330');
+  expect(texts(r.root)).toContain('主页按你设的目标 330 cm 画那条线');
+  await act(async () => pressable(r.root, '保存').props.onPress());
+  expect(await getAthlete(mockDb, 1)).toMatchObject({ target_touch_cm: 330 });
+
+  const again = await render();
+  expect(field(again.root, '目标摸高（cm）· 主页那条线').props.value).toBe('330');
+  await type(again.root, '目标摸高（cm）· 主页那条线', '');
+  expect(texts(again.root)).toContain('留空就用下面的扣篮线 315 cm 顶替');
+  await act(async () => pressable(again.root, '保存').props.onPress());
+  expect((await getAthlete(mockDb, 1))?.target_touch_cm).toBeNull();
+});
+
 it('switches to another athlete with their own profile', async () => {
   await createAthlete(mockDb, '队友');
   const r = await render();
