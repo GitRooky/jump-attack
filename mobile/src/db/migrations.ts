@@ -194,6 +194,10 @@ const MIGRATIONS: string[] = [
   -- Whether each training week is a deload week, as the athlete answered it (JSON array of {week, deload}).
   ALTER TABLE plan ADD COLUMN week_marks TEXT NOT NULL DEFAULT '[]';
   `,
+  `
+  -- The exercises the athlete picked for this workout (JSON array of Prescription); null keeps the plan's session.
+  ALTER TABLE workout ADD COLUMN items TEXT;
+  `,
 ];
 
 /**

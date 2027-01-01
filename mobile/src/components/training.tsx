@@ -62,11 +62,15 @@ export function WeekStrip({
 export function SessionItems({ session }: { session: SessionTemplate }) {
   return (
     <View style={{ gap: 2 }}>
-      {session.items.map((p) => (
+      {session.items.map((p, i) => (
         <View key={p.code} style={styles.item}>
           <View style={styles.itemHead}>
             <Text style={styles.itemTag}>{KIND_NAMES[p.kind]}</Text>
-            <Text style={styles.itemName}>{p.name}</Text>
+            <Text style={styles.itemName}>
+              {/* A session picked by hand is numbered A1, A2, B1 … like the athlete's paper log. */}
+              {p.group ? `${p.group}${i + 1} · ` : ''}
+              {p.name}
+            </Text>
           </View>
           <Text style={styles.itemDose}>{formatPrescription(p)}</Text>
         </View>

@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Readiness } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
 import { nextSwaps } from '@/domain/floor';
-import type { Adjustment, LoggedSet, PlanBlock, PlanSettings, WeekMark } from '@/domain/plan';
+import type { Adjustment, LoggedSet, PlanBlock, PlanSettings, Prescription, WeekMark } from '@/domain/plan';
 import { tr } from '@/i18n';
 
 import { safeJsonArray, safeJsonObject } from './json';
@@ -29,6 +29,8 @@ export type Workout = {
   durationMin?: number;
   /** Planned exercise code → the alternate logged for this workout. */
   swaps: Record<string, string>;
+  /** The exercises the athlete picked by hand; null keeps the plan's session. */
+  items?: Prescription[] | null;
 };
 
 type PlanRow = { id: number; athlete_id: number; template_code: string; start_date: string; weekdays: string; deloads: string; blocks: string; week_marks?: string | null; goal_date?: string | null };
@@ -46,6 +48,7 @@ type WorkoutRow = {
   session_rpe?: number | null;
   duration_min?: number | null;
   swaps?: string | null;
+  items?: string | null;
 };
 
 const toPlan = (r: PlanRow): Plan => ({
@@ -69,6 +72,17 @@ function parseSwaps(raw: string | null | undefined, workoutId: number): Record<s
   return out;
 }
 
+/**
+ * The exercises picked by hand. A cell that isn't a list of exercises is no list at all, so the workout falls back
+ * to the plan's session rather than to nothing.
+ */
+function parseItems(raw: string | null | undefined, workoutId: number): Prescription[] | null {
+  if (!raw) return null;
+  const list = safeJsonArray<Prescription>(raw, 'workout', workoutId, 'items');
+  const items = list.filter((p) => p && typeof p.code === 'string' && typeof p.sets === 'number' && typeof p.reps === 'number');
+  return items.length ? items : null;
+}
+
 const toWorkout = (r: WorkoutRow): Workout => ({
   id: r.id,
   planId: r.plan_id,
@@ -83,6 +97,7 @@ const toWorkout = (r: WorkoutRow): Workout => ({
   ...(r.session_rpe != null ? { sessionRpe: r.session_rpe } : {}),
   ...(r.duration_min != null ? { durationMin: r.duration_min } : {}),
   swaps: parseSwaps(r.swaps, r.id),
+  items: parseItems(r.items, r.id),
 });
 
 export async function getActivePlan(db: SQLiteDatabase, athleteId: number): Promise<Plan | null> {
@@ -117,6 +132,13 @@ export async function insertDeload(db: SQLiteDatabase, plan: Plan, start: ISODat
     const existing = row ? safeJsonArray<ISODate>(row.deloads, 'plan', plan.id, 'deloads') : (plan.deloads ?? []);
     const deloads = [...new Set([...existing, start])].sort();
     await db.runAsync('UPDATE plan SET deloads = ? WHERE id = ?', JSON.stringify(deloads), plan.id);
+  });
+}
+
+/** Replaces the exercises the athlete picked for a workout; null puts the plan's session back. */
+export async function setWorkoutItems(db: SQLiteDatabase, workoutId: number, items: Prescription[] | null): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE workout SET items = ? WHERE id = ?', items && items.length ? JSON.stringify(items) : null, workoutId);
   });
 }
 

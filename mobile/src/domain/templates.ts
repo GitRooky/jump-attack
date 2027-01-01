@@ -1,6 +1,7 @@
 import { localized } from '@/i18n';
 
 import type { BlockType } from './dunk';
+import { exerciseDef } from './exercises';
 import type { BlockTemplate, PlanTemplate, Prescription, SessionTemplate, WeekSpec } from './plan';
 
 // The block plan's exercises, each tagged strength / reactive / transfer / technique. A new exercise only needs a
@@ -162,14 +163,16 @@ export function getTemplate(code: string): PlanTemplate | undefined {
   return TEMPLATES.find((t) => t.code === code);
 }
 
-/** An exercise of a template by its code, from any of its sessions, blocks or block extras. */
+/**
+ * An exercise of a template by its code, from any of its sessions, blocks or block extras. A session the athlete
+ * picked by hand has items no template knows, so the library answers for those instead.
+ */
 export function exerciseIn(templateCode: string, code: string): Prescription | undefined {
   const t = getTemplate(templateCode);
-  if (!t) return undefined;
-  const blocks = Object.values(t.blocks ?? {});
-  const items = [...t.sessions, ...blocks.flatMap((b) => b.sessions)].flatMap((s) => s.items);
+  const blocks = Object.values(t?.blocks ?? {});
+  const items = [...(t?.sessions ?? []), ...blocks.flatMap((b) => b.sessions)].flatMap((s) => s.items);
   const extras = blocks.flatMap((b) => Object.values(b.extras ?? {}).map((e) => e.item));
-  return [...items, ...extras].find((p) => p.code === code);
+  return [...items, ...extras].find((p) => p.code === code) ?? exerciseDef(code);
 }
 
 /** Training days to suggest when the athlete hasn't picked any: spread out, with rest between. */

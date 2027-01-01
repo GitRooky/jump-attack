@@ -39,6 +39,8 @@ export type Prescription = {
   /** Counted as jumps in the training report. Defaults to true for plyo and reactive work. */
   jump?: boolean;
   cue?: string;
+  /** Group letter of a session the athlete picked by hand: the list reads A1, A2, B1 … like their paper log. */
+  group?: string;
 };
 
 export type SessionTemplate = { code: string; name: string; focus: string; items: Prescription[] };

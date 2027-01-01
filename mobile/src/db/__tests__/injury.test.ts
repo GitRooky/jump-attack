@@ -1,6 +1,6 @@
 import { exportBackup } from '../backup';
 import { listInjuries, listTestJumps, saveInjury } from '../injury';
-import { LATEST_VERSION, migrate } from '../migrations';
+import { migrate } from '../migrations';
 import { addTrial, createAthlete, ensureSession } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
 
@@ -40,9 +40,9 @@ it('is part of the backup', async () => {
 });
 
 it('carries the old knee pain records over as knee injuries, impact read off the pain', async () => {
-  // A device that stopped at the version before the injury table, with knee scores already in it.
+  // A device that stopped at the version before the injury table (v18), with knee scores already in it.
   const db = await setup();
-  await db.execAsync(`DROP TABLE injury; ALTER TABLE plan DROP COLUMN week_marks; PRAGMA user_version = ${LATEST_VERSION - 2};`);
+  await db.execAsync('DROP TABLE injury; ALTER TABLE plan DROP COLUMN week_marks; ALTER TABLE workout DROP COLUMN items; PRAGMA user_version = 17;');
   await db.runAsync("INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (1, '2026-10-01', 'session', 6)");
   await db.runAsync("INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (1, '2026-10-02', 'morning', 2)");
   await migrate(db);

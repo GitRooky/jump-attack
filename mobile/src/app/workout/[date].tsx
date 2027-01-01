@@ -184,7 +184,14 @@ export default function WorkoutScreen() {
     [planned, loadedWorkout, loadedKneeLight],
   );
   const session = useMemo(
-    () => (plannedSession && loadedWorkout ? { ...plannedSession.session, items: withSwaps(plannedSession.session.items, loadedWorkout.swaps) } : null),
+    () =>
+      plannedSession && loadedWorkout
+        ? {
+            ...plannedSession.session,
+            // The exercises the athlete picked by hand replace the plan's list; swaps apply to the plan's own items.
+            items: loadedWorkout.items?.length ? loadedWorkout.items : withSwaps(plannedSession.session.items, loadedWorkout.swaps),
+          }
+        : null,
     [plannedSession, loadedWorkout],
   );
   const setIndex = useMemo(() => {
@@ -532,6 +539,12 @@ export default function WorkoutScreen() {
           {shortDate(date)} · {session.focus}
         </Text>
         {startedOn > date && <Text style={styles.suggest}>{tr('{p}补上这节课', { p: startedOn === toISODate(new Date()) ? tr('今天') : shortDate(startedOn) })}</Text>}
+
+        {!done && (
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/workout/items', params: { date } })}>
+            <Text style={styles.pickItems}>{tr('选今天的训练项 ›')}</Text>
+          </Pressable>
+        )}
 
         {done && (
           <Card style={{ gap: 10 }}>
@@ -1127,6 +1140,7 @@ const styles = StyleSheet.create({
   badge: { flexGrow: 1, flexShrink: 1, color: colors.warn, fontSize: 12, fontWeight: '700' },
   demoLink: { color: colors.accent, fontSize: 13, fontWeight: '700' },
   suggest: { color: colors.warn, fontSize: 12 },
+  pickItems: { color: colors.accent, fontSize: 14, paddingVertical: 2 },
   dayNote: { borderRadius: radius.row, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },
   dayTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
   dayLine: { color: colors.textSoft, fontSize: 12, lineHeight: 18 },
