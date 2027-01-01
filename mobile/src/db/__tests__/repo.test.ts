@@ -1,7 +1,7 @@
 import { LATEST_VERSION, migrate } from '../migrations';
 import { getMetric } from '@/domain/metrics';
 
-import { addTrial, clearSavedVideoUris, deleteTrial, ensureSession, listAthletes, listMetricResults, listSessionResults, listSessionValues, listTrials, saveSession, sessionCounts, sessionTimings, updateTrialValue } from '../repo';
+import { addTrial, clearSavedVideoUris, deleteSession, deleteTrial, ensureSession, listAthletes, listMetricResults, listSessionResults, listSessionValues, listTrials, saveSession, sessionCounts, sessionDate, sessionTimings, setSessionDate, updateTrialValue } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
 
 async function setup() {
@@ -73,6 +73,25 @@ describe('sessions and trials', () => {
     await ensureSession(db, 'empty', 1, 'cmj');
     expect(await sessionCounts(db, 1)).toEqual({});
     expect(await listSessionResults(db, 1, 'cmj')).toEqual([]);
+  });
+
+  it('files a session under another day, and drops it with all its attempts', async () => {
+    const db = await setup();
+    await ensureSession(db, 'm', 1, 'approach_touch');
+    await addTrial(db, trial('m', 315));
+    await addTrial(db, trial('m', 318));
+
+    // The day it was measured, not the day it was typed in: midday local time, so no timezone moves it a day.
+    await setSessionDate(db, 'm', '2026-10-17');
+    expect(await sessionDate(db, 'm')).toBe('2026-10-17');
+    expect(await sessionDate(db, 'nope')).toBeNull();
+    expect((await listSessionResults(db, 1, 'approach_touch', false, 'top3'))[0]).toMatchObject({ session_id: 'm', trials: 2 });
+
+    // The whole record goes at once, sessions and attempts alike.
+    await deleteSession(db, 'm');
+    expect(await listTrials(db, 'm')).toEqual([]);
+    expect(await listSessionResults(db, 1, 'approach_touch')).toEqual([]);
+    expect(await db.getAllAsync('SELECT * FROM test_session')).toEqual([]);
   });
 
   it('scores repeated sprints by the mean of the set and keeps each sprint', async () => {

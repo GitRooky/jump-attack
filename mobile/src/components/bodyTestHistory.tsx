@@ -1,10 +1,10 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { TrendChart } from '@/components/TrendChart';
-import { Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
+import { Button, Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
 import { formatBodyTest, metricOf, seriesChange, type BodyTestMetric, type BodyTestRow } from '@/domain/bodyTests';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { decimal, tr } from '@/i18n';
@@ -160,6 +160,9 @@ function BodyTestCurve({
           })}
         </>
       )}
+
+      {/* The numbers are typed in day by day on the body-test log, and cleared there too. */}
+      <Button label={tr('去「体测数据记录」记或改')} variant="secondary" onPress={() => router.push('/bodytest')} />
     </ScrollView>
   );
 }

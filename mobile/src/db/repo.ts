@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import type { ISODate } from '@/domain/dates';
+import { toISODate, type ISODate } from '@/domain/dates';
 import { best, getMetric, type MetricDef } from '@/domain/metrics';
 import { timingOf, type Timing } from '@/domain/timing';
 
@@ -117,6 +117,20 @@ export async function setSessionDate(db: SQLiteDatabase, sessionId: string, date
   const [y, m, d] = date.split('-').map(Number);
   await withWriteTx(db, async () => {
     await db.runAsync('UPDATE test_session SET started_at = ? WHERE id = ?', new Date(y, m - 1, d, 12).toISOString(), sessionId);
+  });
+}
+
+/** The day a session is filed under, read in local time; null when the session is gone. */
+export async function sessionDate(db: SQLiteDatabase, sessionId: string): Promise<ISODate | null> {
+  const row = await db.getFirstAsync<{ started_at: string }>('SELECT started_at FROM test_session WHERE id = ?', sessionId);
+  return row ? toISODate(new Date(row.started_at)) : null;
+}
+
+/** Drops a session with every attempt in it: the whole record goes out of the history. */
+export async function deleteSession(db: SQLiteDatabase, sessionId: string): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('DELETE FROM trial WHERE session_id = ?', sessionId);
+    await db.runAsync('DELETE FROM test_session WHERE id = ?', sessionId);
   });
 }
 

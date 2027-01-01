@@ -368,6 +368,7 @@ export const en: Record<string, string> = {
   '删掉自己的视频': 'Delete my video',
   '自己拍的示范只存在这台手机上，不进备份；30 秒以内、几次标准动作就够。': 'A demo you filmed is kept only on this phone and isn’t in the backup; under 30 seconds and a few clean reps is enough.',
 
+  '＋ 记一次': '+ Add a record',
   // app/history/[metric].tsx
   '找不到这个指标': 'Metric not found',
   '单次': 'Single jump',
@@ -564,6 +565,12 @@ export const en: Record<string, string> = {
   '怎么计时的？不同计时方式差 0.1–0.3 秒，成绩只和同一种方式比较。': 'How was it timed? Timing methods differ by 0.1–0.3 s, so results are compared only with the same method.',
   '{name}（{unit}）': '{name} ({unit})',
   '保存这一次': 'Save this attempt',
+
+  // app/measure/result.tsx
+  '这次是哪天测的？': 'Which day was this measured on?',
+  '删除这次记录': 'Delete this record',
+  '删除这次记录？': 'Delete this record?',
+  '这次的全部次数都会从历史里去掉，不能撤销。': 'Every attempt in it goes out of the history; this can’t be undone.',
 
   // app/measure/mark.tsx
   '这个项目不能用录像测量': 'This test can’t be measured from video',
@@ -1066,7 +1073,11 @@ export const en: Record<string, string> = {
   // components/PulseProgress.tsx
   '进度 {p}%': 'Progress {p}%',
 
+  // components/bodyTestHistory.tsx
+  '去「体测数据记录」记或改': 'Go to the body-test log to add or edit',
+
   // components/reachHistory.tsx
+  '改 {date}': 'Edit {date}',
   '换一个大一点的区间；在当天的训练页里可以补记。': 'Pick a wider range; the session page can fill in a day that was missed.',
 
   // components/ReachHero.tsx

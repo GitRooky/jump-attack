@@ -113,6 +113,10 @@ it('draws one run-up over time: its latest height and how many readings there ar
   const shown = texts(r.root);
   expect(shown).toContain('330.0');
   expect(shown).toContain('1 次记录');
+  // A day's row leads to that session, where the four heights are typed in.
+  const row = r.root.find((n) => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel ?? '').startsWith('改 '));
+  await act(async () => row.props.onPress());
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/workout/[date]', params: { date: today } });
   // A run-up nobody measured yet says so rather than drawing an empty chart.
   const none = await render(<ReachMetricHistory code="reach_step2" />);
   expect(texts(none.root)).toContain('这段区间里没有记录');
