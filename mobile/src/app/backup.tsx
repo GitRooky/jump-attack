@@ -105,7 +105,7 @@ export default function BackupScreen() {
               // 「保存全部」 writes back into this file, so its name is kept with the device.
               await rememberLoadedBackup(picked.name);
               setAligned(parsed.backup.exported_at);
-              Alert.alert(tr('已恢复'), sync.email ? tr('下次同步时会把它备份到云端。') : tr('在这台设备改完后，记得再导出一份到 iCloud 云盘，另一台设备才能拿到最新的。'));
+              Alert.alert(tr('已恢复'), sync.email ? tr('下次同步时会把它备份到云端。') : tr('在这台设备改完后，到「我的」点「保存全部」就写回这份文件，另一台设备用它恢复就能拿到最新的。'));
             } catch (e) {
               console.error('Could not restore backup:', e);
               Alert.alert(tr('没有恢复'), e instanceof Error ? e.message : String(e));

@@ -236,7 +236,7 @@ export const en: Record<string, string> = {
   '替换': 'Replace',
   '已恢复': 'Restored',
   '下次同步时会把它备份到云端。': 'It will be backed up to the cloud at the next sync.',
-  '在这台设备改完后，记得再导出一份到 iCloud 云盘，另一台设备才能拿到最新的。': 'After changing anything on this device, export to iCloud Drive again so the other devices get the newest data.',
+  '在这台设备改完后，到「我的」点「保存全部」就写回这份文件，另一台设备用它恢复就能拿到最新的。': 'After changing anything on this device, tap Save all on the Me tab to write it back into this file; another device restores it to get the newest data.',
   '云端同步': 'Cloud sync',
   '备份到 iCloud 云盘': 'Back up to iCloud Drive',
   '点「导出备份文件」，在分享面板里选「存储到文件」，存进 iCloud 云盘里固定的那个文件夹。另一台设备点「从备份文件恢复」，选最新的那份。': 'Tap “Export backup file”, choose “Save to Files” in the share sheet and keep it in the same folder in iCloud Drive. On the other device tap “Restore from a backup file” and pick the newest one.',
