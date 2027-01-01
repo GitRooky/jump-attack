@@ -138,7 +138,8 @@ function RootStack() {
         <Stack.Screen name="injury" options={{ title: tr('伤病记录') }} />
         <Stack.Screen name="load" options={{ title: tr('负荷曲线') }} />
         <Stack.Screen name="bodytest/index" options={{ title: tr('体测数据记录') }} />
-        <Stack.Screen name="bodytest/curves" options={{ title: tr('体测曲线') }} />
+        <Stack.Screen name="bodytest/curves" options={{ title: tr('体测指标曲线') }} />
+        <Stack.Screen name="tests/index" options={{ title: tr('测试') }} />
         <Stack.Screen name="exerciseLoad" options={{ title: tr('动作负荷') }} />
         <Stack.Screen name="vbt/index" options={{ title: tr('VBT 训练') }} />
         <Stack.Screen name="vbt/[lift]" options={{ title: '' }} />

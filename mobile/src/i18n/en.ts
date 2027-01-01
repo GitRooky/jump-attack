@@ -46,7 +46,6 @@ export const en: Record<string, string> = {
   '开始今日训练': 'Start today’s training',
   '首页没加载出来': 'Home didn’t load',
   '打开训练页': 'Open the Train tab',
-  '训练和测试': 'Training and tests',
   '辅助': 'Support',
   '目标日': 'Goal date',
   '扣篮尝试': 'Dunk attempts',
@@ -2394,23 +2393,31 @@ export const en: Record<string, string> = {
   '看 {date} 的记录': 'Show {date}',
   '体测记录没加载出来': 'The body-test log didn’t load',
 
-  // app/bodytest/curves.tsx（体测曲线）
-  '体测曲线': 'Body-test curves',
+  // app/bodytest/curves.tsx（体测指标曲线：一次只画一个指标）
+  '选一个指标和一个区间，画它在这段时间里的变化。': 'Pick a metric and a stretch of days to see how it moved.',
   '全部': 'All',
-  '指标（最多 {n} 个）': 'Metrics (up to {n})',
-  '绘制曲线': 'Draw the curves',
-  '曲线': 'Curves',
-  '这段区间里，选中的指标没有记录。': 'None of the picked metrics has a record in this stretch of days.',
-  '单位不一样，纵轴是各指标相对区间内第一次的百分比（第一次 = 100）。': 'The units differ, so the y axis is each metric as a percentage of its first value in the stretch (first = 100).',
+  '选指标': 'Metric',
+  '绘制曲线': 'Draw the curve',
+  '{name} 的变化': '{name} over time',
+  '曲线': 'Curve',
+  '这段区间里，这个指标没有记录。': 'This metric has no record in that stretch of days.',
+  '{from} – {to}，共 {n} 次记录（{unit}）。': '{from} – {to}, {n} readings ({unit}).',
+  '无量纲': 'no unit',
   '变化': 'Change',
-  '{n} 次 · 最新 {v}': '{n} readings · latest {v}',
+  '和第一次一样': 'Same as the first reading',
+  '多了': 'up',
+  '少了': 'down',
+  '相对第一次 {pct}%': '{pct}% against the first reading',
+  '最好的一次 {best}。': 'Best reading {best}.',
 
-  // components/MultiLineChart.tsx（多指标曲线）
-  '多指标曲线：{names}': 'Multi-metric chart: {names}',
-  '多指标曲线：{names}，按区间第一次的百分比': 'Multi-metric chart: {names}, as a percentage of the first value in the stretch',
-
-  // app/(tabs)/index.tsx：首页的体测记录入口
-  '1RM · 测力台 · Keiser，按天手录，画多指标曲线': '1RM · force plate · Keiser, typed in per day, plotted together',
+  // app/tests/index.tsx（测试页：测试与体测放在一起，训练不在这里）
+  '测试': 'Tests',
+  '测试与体测': 'Tests and body tests',
+  '跳跃 · 速度 · VBT · 恢复 · 体测记录与指标曲线': 'Jumps · speed · VBT · recovery · body-test log and curves',
+  '测试都在这里：跳跃、速度、VBT、恢复，还有按天手录的体测数字和单个指标的曲线。': 'Every test lives here: jumps, speed, VBT, recovery, and the body-test numbers typed in day by day with a curve of any one of them.',
+  '体测指标曲线': 'Body-test curve',
+  '选一个指标和一个区间，画它的变化': 'Pick one metric and a stretch of days to draw how it moved',
+  '1RM · 测力台 · Keiser，按天手录': '1RM · force plate · Keiser, typed in per day',
 
   // app/exerciseLoad.tsx（动作负荷：从训练记录里读每组的负重、次数和组数）
   '动作负荷': 'Exercise load',

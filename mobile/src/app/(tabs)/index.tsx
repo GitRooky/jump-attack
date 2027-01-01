@@ -1,4 +1,4 @@
-import { Link, router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -7,8 +7,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DayStateRow } from '@/components/dunk';
 import { DunkSummary } from '@/components/DunkPanel';
 import { openDunkTest } from '@/components/dunkTests';
-import { Icon, type IconName } from '@/components/Icon';
-import { nextLayout, PressScale, Rise, Turn } from '@/components/motion';
+import { Icon } from '@/components/Icon';
+import { ExtraRow } from '@/components/moduleRows';
+import { PressScale, Rise } from '@/components/motion';
 import { ScoreScale } from '@/components/ScoreScale';
 import { ReachHero } from '@/components/ReachHero';
 import { AdjustmentNote } from '@/components/training';
@@ -20,7 +21,6 @@ import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { attemptSummary, BALL_NAME, type AttemptSummary } from '@/domain/dunkAttempts';
 import { injuryStatus, PAIN_HINT, PAIN_LIMIT, recentInjuries, siteName, type InjuryEntry } from '@/domain/injury';
 import { nextSession, planDay, planFinished } from '@/domain/plan';
-import { CATEGORIES, SUPPORT_CATEGORIES, type CategoryDef } from '@/domain/metrics';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import {
@@ -41,9 +41,6 @@ import { colors, radius, text } from '@/theme';
 type Goal = { diagnosis: DunkDiagnosis; state: DayState; attempts: AttemptSummary | null; due: GoalText; readiness: DayReadiness; training: TrainingData | null };
 type HomeData = { goal: Goal; injuries: InjuryEntry[] };
 
-const MAIN_CATEGORIES = CATEGORIES.filter((c) => !SUPPORT_CATEGORIES.includes(c.key));
-const SUPPORT_CATEGORY_LIST = CATEGORIES.filter((c) => SUPPORT_CATEGORIES.includes(c.key));
-
 /** Leads with how far the athlete is from dunking; every module below serves that. */
 export default function Home() {
   const db = useSQLiteContext();
@@ -52,7 +49,6 @@ export default function Home() {
   const topEdges = useTabTopEdges();
   const demo = useDemoActions();
   const [starting, setStarting] = useState(false);
-  const [supportOpen, setSupportOpen] = useState(false);
   const today = todayISO();
   const openMe = useCallback(() => router.push('/me'), []);
 
@@ -166,30 +162,31 @@ export default function Home() {
         )}
 
         <Rise index={2} style={{ gap: 12 }}>
-          <Text style={text.section}>{tr('训练和测试')}</Text>
+          <Text style={text.section}>{tr('训练')}</Text>
           {goal && <DayStateRow state={goal.state} />}
           <View style={styles.list}>
-            {MAIN_CATEGORIES.map((c) => (
-              <ModuleRow key={c.key} category={c} />
-            ))}
-            <BodyTestRow />
-            <ExerciseLoadRow />
-            <PressScale accessibilityLabel={tr('辅助')} accessibilityState={{ expanded: supportOpen }} style={styles.support} onPress={() => {
-                nextLayout();
-                setSupportOpen((open) => !open);
-              }}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.supportTitle}>{tr('辅助')}</Text>
-                <Text style={styles.moduleSub} numberOfLines={1}>
-                  {SUPPORT_CATEGORY_LIST.map((c) => c.name).join(' · ')}
-                </Text>
-              </View>
-              <Turn open={supportOpen} turned={90}>
-                <Icon name="chevronRight" size={18} color={colors.textMuted} />
-              </Turn>
-            </PressScale>
-            {supportOpen && SUPPORT_CATEGORY_LIST.map((c) => <ModuleRow key={c.key} category={c} />)}
+            <ExtraRow
+              href="/exerciseLoad"
+              title={tr('动作负荷')}
+              subtitle={tr('每个动作的负重、次数和组数，选区间画三条曲线')}
+              icon="vbt"
+              color={colors.rim}
+              tile="#F8E3D8"
+            />
+          </View>
+        </Rise>
+
+        <Rise index={3} style={{ gap: 12 }}>
+          <Text style={text.section}>{tr('测试')}</Text>
+          <View style={styles.list}>
+            <ExtraRow
+              href="/tests"
+              title={tr('测试与体测')}
+              subtitle={tr('跳跃 · 速度 · VBT · 恢复 · 体测记录与指标曲线')}
+              icon="jump"
+              color="#2340C8"
+              tile="#E1E6FA"
+            />
           </View>
         </Rise>
       </ScrollView>
@@ -339,81 +336,7 @@ function AttemptsRow({ summary: s }: { summary: AttemptSummary | null }) {
   );
 }
 
-/** A module that is not a metric category: the body-test log and the per-exercise load curves. */
-function ExtraRow({ href, title, subtitle, icon, color, tile }: { href: Href; title: string; subtitle: string; icon: IconName; color: string; tile: string }) {
-  return (
-    <Link href={href} asChild>
-      <PressScale accessibilityLabel={title}>
-        <View style={styles.module}>
-          <View style={[styles.tile, { backgroundColor: tile }]}>
-            <Icon name={icon} size={22} color={color} />
-          </View>
-          <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.moduleTitle}>{title}</Text>
-            <Text style={styles.moduleSub} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          </View>
-          <Icon name="chevronRight" size={18} color={colors.textMuted} />
-        </View>
-      </PressScale>
-    </Link>
-  );
-}
-
-/** 体测数据记录: hand-typed 1RM, force-plate and Keiser numbers, plotted against each other. */
-function BodyTestRow() {
-  return (
-    <ExtraRow
-      href="/bodytest"
-      title={tr('体测数据记录')}
-      subtitle={tr('1RM · 测力台 · Keiser，按天手录，画多指标曲线')}
-      icon="trend"
-      color={colors.accent}
-      tile={colors.accentTile}
-    />
-  );
-}
-
 /** 动作负荷: one exercise's weight, reps and sets across days, from the sets logged in the workouts. */
-function ExerciseLoadRow() {
-  return (
-    <ExtraRow
-      href="/exerciseLoad"
-      title={tr('动作负荷')}
-      subtitle={tr('每个动作的负重、次数和组数，选区间画三条曲线')}
-      icon="vbt"
-      color={colors.rim}
-      tile="#F8E3D8"
-    />
-  );
-}
-
-function ModuleRow({ category: c }: { category: CategoryDef }) {
-  const href = c.href as Href | null;
-  const row = (
-    <View style={[styles.module, !href && styles.moduleDisabled]}>
-      <View style={[styles.tile, { backgroundColor: c.tile }]}>
-        <Icon name={c.icon} size={22} color={c.color} />
-      </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.moduleTitle}>{c.name}</Text>
-        <Text style={styles.moduleSub} numberOfLines={1}>
-          {c.subtitle}
-        </Text>
-      </View>
-      {href ? <Icon name="chevronRight" size={18} color={colors.textMuted} /> : <Text style={styles.moduleSub}>{tr('即将上线')}</Text>}
-    </View>
-  );
-  return href ? (
-    <Link href={href} asChild>
-      <PressScale accessibilityLabel={c.name}>{row}</PressScale>
-    </Link>
-  ) : (
-    <View accessibilityState={{ disabled: true }}>{row}</View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingTop: 12, gap: 24 },
@@ -424,10 +347,7 @@ const styles = StyleSheet.create({
   tag: { fontSize: 12, fontWeight: '700' },
   list: { gap: 10 },
   module: { backgroundColor: colors.surface, borderRadius: radius.row, minHeight: 68, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  moduleDisabled: { opacity: 0.5 },
   tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   moduleTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   moduleSub: { color: colors.textMuted, fontSize: 12 },
-  support: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.row, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  supportTitle: { color: colors.textMuted, fontSize: 14, fontWeight: '700' },
 });

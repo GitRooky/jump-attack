@@ -82,27 +82,18 @@ describe('before any test', () => {
   it('asks for a CMJ or recovery data to judge today, at the top of the training modules', async () => {
     const r = await render(<Home />);
     const t = texts(r.root);
-    expect(t).toContain('训练和测试\n测一次 CMJ 或记录恢复数据，判断今天的状态');
+    expect(t).toContain('训练\n测一次 CMJ 或记录恢复数据，判断今天的状态');
   });
 
-  it('folds mobility and conditioning under 辅助, since they add little to the jump itself', async () => {
+  it('keeps training and tests apart: training on the home screen, every test behind one row', async () => {
     const r = await render(<Home />);
+    const t = texts(r.root);
     const shown = (name: string) => r.root.findAll((n) => n.props.accessibilityLabel === name).length > 0;
-    for (const name of ['跳跃测试', '速度训练', 'VBT 训练', '恢复', '辅助']) expect(shown(name)).toBe(true);
-    expect(shown('灵活度')).toBe(false);
-    expect(shown('体能耐力')).toBe(false);
-
-    await press(r.root, '辅助');
-    expect(shown('灵活度')).toBe(true);
-    expect(shown('体能耐力')).toBe(true);
-  });
-
-  it('offers the body-test log among the modules', async () => {
-    const r = await render(<Home />);
-    expect(r.root.findAll((n) => n.props.accessibilityLabel === '体测数据记录').length).toBeGreaterThan(0);
-    expect(texts(r.root)).toContain('1RM · 测力台 · Keiser，按天手录，画多指标曲线');
-    expect(r.root.findAll((n) => n.props.accessibilityLabel === '动作负荷').length).toBeGreaterThan(0);
-    expect(texts(r.root)).toContain('每个动作的负重、次数和组数，选区间画三条曲线');
+    // 训练: the day's state row and 动作负荷.
+    expect(t).toContain('动作负荷');
+    expect(shown('测试与体测')).toBe(true);
+    expect(t).toContain('跳跃 · 速度 · VBT · 恢复 · 体测记录与指标曲线');
+    for (const name of ['跳跃测试', '速度训练', 'VBT 训练', '恢复', '体测数据记录', '辅助']) expect(shown(name)).toBe(false);
   });
 
   it('keeps the history tab empty but tells how to get a touch curve', async () => {

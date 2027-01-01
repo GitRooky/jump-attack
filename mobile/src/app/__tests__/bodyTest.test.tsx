@@ -1,9 +1,9 @@
-// Drives the 体测数据记录 screen and its 曲线 screen against an in-memory database: type numbers, save, add a metric,
-// pick metrics and draw them.
+// Drives the 体测数据记录 screen and its 指标曲线 screen against an in-memory database: type numbers, save, add a
+// metric, pick one metric and a stretch of days and draw its curve.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Text, TextInput, type AlertButton } from 'react-native';
 
-import { MultiLineChart } from '@/components/MultiLineChart';
+import { TrendChart } from '@/components/TrendChart';
 import { listBodyTestRows, listCustomMetrics, saveBodyTestDay } from '@/db/bodyTest';
 import { migrate } from '@/db/migrations';
 import { getAthlete, type Athlete } from '@/db/repo';
@@ -146,44 +146,46 @@ describe('the curve screen', () => {
     await saveBodyTestDay(mockDb, 1, today, { squat_1rm: 145, cmj_free: 55 });
   });
 
-  it('draws the picked metrics in different styles, and keeps their own numbers beside the chart', async () => {
+  it('draws the one metric picked, with where it started, where it ended and its best reading', async () => {
     const r = await render(<BodyTestCurves />);
     await press(r.root, '全蹲 1RM');
-    await press(r.root, 'CMJ 无摆臂跳高');
     await press(r.root, '绘制曲线');
-    const chart = r.root.findByType(MultiLineChart);
-    // Two units on one picture: each line is the percentage of its own first value.
-    expect(chart.props.mode).toBe('percent');
-    expect(chart.props.series.map((s: { label: string }) => s.label)).toEqual(['全蹲 1RM', 'CMJ 无摆臂跳高']);
-    expect(chart.props.series[0].style).not.toEqual(chart.props.series[1].style);
+    const chart = r.root.findByType(TrendChart);
+    expect(chart.props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
     const t = texts(r.root);
-    expect(t).toContain('3 次 · 最新 145.0 kg');
-    expect(t).toContain('3 次 · 最新 55.0 cm');
+    expect(t).toContain('全蹲 1RM 的变化');
     expect(t).toContain('140.0 kg → 145.0 kg');
-    expect(t).toContain('+5.0');
+    // 145 against 140: up 5 kg, 3.6 %.
+    expect(t).toContain('多了 5.0 kg');
+    expect(t).toContain('相对第一次 3.6%');
+    expect(t).toContain('最好的一次 145.0 kg。');
     await act(async () => r.unmount());
   });
 
-  it('leaves metrics of one unit on their own scale, and redraws only when the button is pressed again', async () => {
+  it('draws only one metric, and waits for the button before changing what is drawn', async () => {
     const r = await render(<BodyTestCurves />);
     await press(r.root, '全蹲 1RM');
     await press(r.root, '绘制曲线');
-    expect(r.root.findByType(MultiLineChart).props.mode).toBe('value');
-    expect(r.root.findByType(MultiLineChart).props.series).toHaveLength(1);
-    // Ticking another metric afterwards doesn't change the picture until 绘制曲线 is pressed again.
+    // Picking another metric afterwards leaves the drawn curve alone until 绘制曲线 is pressed again.
     await press(r.root, 'CMJ 无摆臂跳高');
-    expect(r.root.findByType(MultiLineChart).props.series).toHaveLength(1);
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
     await press(r.root, '绘制曲线');
-    expect(r.root.findByType(MultiLineChart).props.series).toHaveLength(2);
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([50.5, 52, 55]);
+    expect(texts(r.root)).toContain('CMJ 无摆臂跳高 的变化');
     await act(async () => r.unmount());
   });
 
-  it('says so when the picked metrics have nothing in the stretch of days', async () => {
+  it('narrows the curve to the days inside the range, and says so when there are none', async () => {
     const r = await render(<BodyTestCurves />);
     await press(r.root, '最近 30 天');
+    await press(r.root, '全蹲 1RM');
+    await press(r.root, '绘制曲线');
+    // The readings 60 and 30 days ago both fall outside the last 30 days: only today's is left.
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([145]);
     await press(r.root, 'Keiser 深蹲峰值功率');
     await press(r.root, '绘制曲线');
-    expect(texts(r.root)).toContain('这段区间里，选中的指标没有记录。');
+    expect(texts(r.root)).toContain('这段区间里，这个指标没有记录。');
+    expect(r.root.findAllByType(TrendChart)).toHaveLength(0);
     await act(async () => r.unmount());
   });
 });

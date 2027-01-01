@@ -2,9 +2,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Line, Polygon, Rect } from 'react-native-svg';
 
-import { MAX_SERIES, MultiLineChart, SERIES_STYLES, type SeriesStyle } from '@/components/MultiLineChart';
+import { TrendChart } from '@/components/TrendChart';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import {
   BODY_TEST_GROUPS,
@@ -12,8 +11,8 @@ import {
   bodyTestSeries,
   firstBodyTestDate,
   formatBodyTest,
-  plotSeries,
   seriesChange,
+  type BodyTestMetric,
   type BodyTestSeries,
 } from '@/domain/bodyTests';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
@@ -27,21 +26,21 @@ import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, text } from '@/theme';
 
 const RANGES: (number | 'all')[] = [30, 90, 180, 365, 'all'];
+const dayLabel = (date: ISODate) => shortDate(date).split(' ')[0];
 
 /**
- * 体测曲线: pick a stretch of days and the metrics to compare, press 绘制曲线, and the chosen metrics are drawn on one
- * chart — each with its own colour, dash pattern and marker shape (components/MultiLineChart.tsx). Metrics in
- * different units share no scale, so the whole picture is then each series as a percentage of its first value in
- * range (domain/bodyTests.ts `plotSeries`); the raw numbers stay in the legend and the summary under the chart.
+ * 体测指标曲线: one metric at a time. Pick a stretch of days and a metric, press 绘制曲线, and its own numbers are
+ * drawn over those days (domain/bodyTests.ts `bodyTestSeries`), with where it started, where it ended and its best
+ * reading listed underneath.
  */
-export default function BodyTestCurvesScreen() {
+export default function BodyTestCurveScreen() {
   const db = useSQLiteContext();
   const { current } = useAthlete();
   const syncEpoch = useSyncEpoch();
   const today = todayISO();
   const [days, setDays] = useState<number | 'all'>(90);
-  const [picked, setPicked] = useState<string[]>([]);
-  const [drawn, setDrawn] = useState<{ from: ISODate; to: ISODate; codes: string[]; n: number } | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [drawn, setDrawn] = useState<{ from: ISODate; to: ISODate; code: string; n: number } | null>(null);
 
   const load = useCallback(() => cachedBodyTest(db, current!.id, syncEpoch), [db, current, syncEpoch]);
   const { data, error, reload } = useAsyncLoad<BodyTestData>({
@@ -56,16 +55,16 @@ export default function BodyTestCurvesScreen() {
   const earliest = useMemo(() => firstBodyTestDate(data?.rows ?? []), [data]);
   const from: ISODate = days === 'all' ? (earliest ?? today) : addDays(today, 1 - days);
 
-  // What the chart shows is fixed when 绘制曲线 is pressed, so ticking another metric afterwards doesn't redraw it.
-  const series: BodyTestSeries[] = useMemo(() => {
-    if (!data || !drawn) return [];
-    const pickedMetrics = metrics.filter((m) => drawn.codes.includes(m.code));
-    return bodyTestSeries(data.rows, pickedMetrics, drawn.from, drawn.to);
+  // What the chart shows is fixed when 绘制曲线 is pressed, so changing the metric or the range afterwards waits for
+  // the next press.
+  const series: BodyTestSeries | null = useMemo(() => {
+    if (!data || !drawn) return null;
+    const metric = metrics.find((m) => m.code === drawn.code);
+    if (!metric) return null;
+    return bodyTestSeries(data.rows, [metric], drawn.from, drawn.to)[0] ?? null;
   }, [data, drawn, metrics]);
-  const plot = useMemo(() => plotSeries(series), [series]);
-
-  const toggle = (code: string) =>
-    setPicked((cur) => (cur.includes(code) ? cur.filter((c) => c !== code) : cur.length >= MAX_SERIES ? cur : [...cur, code]));
+  const metric: BodyTestMetric | null = drawn ? (metrics.find((m) => m.code === drawn.code) ?? null) : null;
+  const change = series ? seriesChange(series) : null;
 
   if (error) {
     return (
@@ -83,102 +82,76 @@ export default function BodyTestCurvesScreen() {
   }
 
   const groups = BODY_TEST_GROUPS.map((g) => ({ ...g, items: metrics.filter((m) => m.group === g.key) })).filter((g) => g.items.length > 0);
-  const drawnFrom = drawn?.from ?? from;
-  const drawnTo = drawn?.to ?? today;
-
+  const points =
+    series && metric
+      ? series.points.map((p) => ({ label: dayLabel(p.date), value: p.value, display: decimal(p.value, metric.decimals) }))
+      : [];
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
+        <Text style={text.muted}>{tr('选一个指标和一个区间，画它在这段时间里的变化。')}</Text>
+
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('区间')}</Text>
           <View style={styles.chips}>
             {RANGES.map((n) => (
-              <Chip
-                key={String(n)}
-                label={n === 'all' ? tr('全部') : tr('最近 {n} 天', { n })}
-                selected={days === n}
-                onPress={() => setDays(n)}
-                color={colors.accent}
-              />
+              <Chip key={String(n)} label={n === 'all' ? tr('全部') : tr('最近 {n} 天', { n })} selected={days === n} onPress={() => setDays(n)} color={colors.accent} />
             ))}
           </View>
           <Text style={text.caption}>{tr('{from} – {to}', { from: shortDate(from), to: shortDate(today) })}</Text>
         </Card>
 
         <Card style={{ gap: 10 }}>
-          <Text style={text.section}>{tr('指标（最多 {n} 个）', { n: MAX_SERIES })}</Text>
+          <Text style={text.section}>{tr('选指标')}</Text>
           {groups.map((g) => (
             <View key={g.key} style={{ gap: 6 }}>
               <Text style={text.caption}>{g.name}</Text>
               <View style={styles.chips}>
                 {g.items.map((m) => (
-                  <Chip key={m.code} label={m.name} selected={picked.includes(m.code)} onPress={() => toggle(m.code)} />
+                  <Chip key={m.code} label={m.name} selected={picked === m.code} onPress={() => setPicked(m.code)} />
                 ))}
               </View>
             </View>
           ))}
           <Button
             label={tr('绘制曲线')}
-            onPress={() => setDrawn({ from, to: today, codes: picked, n: (drawn?.n ?? 0) + 1 })}
-            disabled={picked.length === 0}
+            onPress={() => picked && setDrawn({ from, to: today, code: picked, n: (drawn?.n ?? 0) + 1 })}
+            disabled={picked == null}
           />
         </Card>
 
         {drawn && (
           <Card style={{ gap: 10 }}>
-            <Text style={text.section}>{tr('曲线')}</Text>
-            {plot.series.length === 0 ? (
-              <Text style={text.muted}>{tr('这段区间里，选中的指标没有记录。')}</Text>
+            <Text style={text.section}>{metric ? tr('{name} 的变化', { name: metric.name }) : tr('曲线')}</Text>
+            {!series || !metric || !change ? (
+              <Text style={text.muted}>{tr('这段区间里，这个指标没有记录。')}</Text>
             ) : (
               <>
-                <MultiLineChart
-                  series={plot.series.map((s, i) => ({
-                    key: s.metric.code,
-                    label: s.metric.name,
-                    style: SERIES_STYLES[i % SERIES_STYLES.length],
-                    points: s.points.map((p) => ({ date: p.date, plot: p.plot, value: p.value })),
-                  }))}
-                  from={drawn.from}
-                  to={drawn.to}
-                  mode={plot.mode}
-                />
-                {plot.mode === 'percent' && (
-                  <Text style={text.caption}>{tr('单位不一样，纵轴是各指标相对区间内第一次的百分比（第一次 = 100）。')}</Text>
-                )}
-                {series.map((s, i) => (
-                  <LegendRow key={s.metric.code} series={s} style={SERIES_STYLES[i % SERIES_STYLES.length]} />
-                ))}
+                <TrendChart points={points} color={colors.accent} height={200} />
+                <Text style={text.caption}>
+                  {tr('{from} – {to}，共 {n} 次记录（{unit}）。', { from: shortDate(drawn.from), to: shortDate(drawn.to), n: series.points.length, unit: metric.unit || tr('无量纲') })}
+                </Text>
               </>
             )}
           </Card>
         )}
 
-        {drawn && series.length > 0 && (
-          <Card style={{ gap: 8 }}>
+        {drawn && series && metric && change && (
+          <Card style={{ gap: 6 }}>
             <Text style={text.section}>{tr('变化')}</Text>
-            <Text style={text.caption}>{tr('{from} – {to}', { from: shortDate(drawnFrom), to: shortDate(drawnTo) })}</Text>
-            {series.map((s) => {
-              const c = seriesChange(s);
-              if (!c) return null;
-              const up = c.delta > 0;
-              const good = s.metric.lowerIsBetter ? !up : up;
-              return (
-                <View key={s.metric.code} style={styles.changeRow}>
-                  <Text style={[text.body, { flex: 1 }]} numberOfLines={1}>
-                    {s.metric.name}
-                  </Text>
-                  <Text style={text.caption}>
-                    {formatBodyTest(s.metric, c.first)} → {formatBodyTest(s.metric, c.last)}
-                  </Text>
-                  <Text style={[styles.delta, { color: c.delta === 0 ? colors.textMuted : good ? colors.good : colors.warn }]}>
-                    {c.delta > 0 ? '+' : c.delta < 0 ? '−' : ''}
-                    {decimal(Math.abs(c.delta), s.metric.decimals)}
-                    {c.pct != null && c.delta !== 0 ? ` (${c.pct > 0 ? '+' : '−'}${decimal(Math.abs(c.pct), 1)}%)` : ''}
-                  </Text>
-                </View>
-              );
-            })}
+            <Text style={text.body}>
+              {tr('{first} → {last}', { first: formatBodyTest(metric, change.first), last: formatBodyTest(metric, change.last) })}
+            </Text>
+            <Text style={[text.muted, { color: change.delta === 0 ? colors.textMuted : change.delta > 0 === !metric.lowerIsBetter ? colors.good : colors.warn }]}>
+              {change.delta === 0
+                ? tr('和第一次一样')
+                : tr('{up} {delta}', { up: change.delta > 0 ? tr('多了') : tr('少了'), delta: formatBodyTest(metric, Math.abs(change.delta)) })}
+            </Text>
+            {change.pct != null && change.delta !== 0 && (
+              <Text style={text.caption}>{tr('相对第一次 {pct}%', { pct: decimal(Math.abs(change.pct), 1) })}</Text>
+            )}
+            <Text style={text.caption}>{tr('最好的一次 {best}。', { best: formatBodyTest(metric, change.best) })}</Text>
           </Card>
         )}
       </ScrollView>
@@ -186,38 +159,9 @@ export default function BodyTestCurvesScreen() {
   );
 }
 
-/** One line of the legend: the line's own dash and marker, its name, and where it ended up. */
-function LegendRow({ series, style }: { series: BodyTestSeries; style: SeriesStyle }) {
-  const last = series.points[series.points.length - 1];
-  const n = series.points.length;
-  return (
-    <View style={styles.legendRow}>
-      <Svg width={34} height={14}>
-        <Line x1={0} x2={34} y1={7} y2={7} stroke={style.color} strokeWidth={2.5} strokeDasharray={style.dash} strokeLinecap="round" />
-        <SwatchMarker style={style} x={17} y={7} />
-      </Svg>
-      <Text style={[text.body, { flex: 1 }]} numberOfLines={1}>
-        {series.metric.name}
-      </Text>
-      <Text style={text.caption}>{tr('{n} 次 · 最新 {v}', { n, v: formatBodyTest(series.metric, last.value) })}</Text>
-    </View>
-  );
-}
-
-function SwatchMarker({ style, x, y }: { style: SeriesStyle; x: number; y: number }) {
-  const r = 3.5;
-  if (style.marker === 'circle') return <Circle cx={x} cy={y} r={r} fill={colors.surface} stroke={style.color} strokeWidth={2} />;
-  if (style.marker === 'square') return <Rect x={x - r} y={y - r} width={2 * r} height={2 * r} fill={colors.surface} stroke={style.color} strokeWidth={2} />;
-  const points =
-    style.marker === 'triangle' ? `${x},${y - r - 1} ${x - r - 1},${y + r} ${x + r + 1},${y + r}` : `${x},${y - r - 1} ${x + r + 1},${y} ${x},${y + r + 1} ${x - r - 1},${y}`;
-  return <Polygon points={points} fill={colors.surface} stroke={style.color} strokeWidth={2} />;
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  legendRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  changeRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10 },
-  delta: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
 });
+

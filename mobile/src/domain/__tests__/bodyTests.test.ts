@@ -10,7 +10,6 @@ import {
   formatBodyTest,
   metricOf,
   parseBodyTest,
-  plotSeries,
   PRESET_METRICS,
   seriesChange,
   type BodyTestRow,
@@ -93,18 +92,6 @@ describe('the body-test series', () => {
     ]);
     expect(bodyTestSeries(rows, [squat], '2027-01-01', '2027-01-31')[0].points).toEqual([{ date: '2027-01-20', value: 150 }]);
     expect(bodyTestSeries(rows, [contact], '2026-01-01', '2027-01-01')).toEqual([]);
-  });
-
-  it('plots the numbers themselves when every metric shares a unit, and percentages when they do not', () => {
-    const same = plotSeries(bodyTestSeries(rows, [squat], '2026-10-01', '2026-12-31'));
-    expect(same.mode).toBe('value');
-    expect(same.series[0].points.map((p) => p.plot)).toEqual([140, 142.5, 145]);
-
-    const mixed = plotSeries(bodyTestSeries(rows, [squat, cmj], '2026-10-01', '2026-12-31'));
-    expect(mixed.mode).toBe('percent');
-    expect(mixed.series[0].points.map((p) => Math.round(p.plot))).toEqual([100, 102, 104]);
-    // The first value of a series is always the 100 % mark, and the raw number stays on the point.
-    expect(mixed.series[1].points).toEqual([{ date: '2026-12-20', value: 50.5, plot: 100 }]);
   });
 
   it('reads the change from first to last, with the best value the right way round', () => {

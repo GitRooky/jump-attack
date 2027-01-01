@@ -135,27 +135,6 @@ export function bodyTestSeries(rows: BodyTestRow[], metrics: BodyTestMetric[], f
   return out;
 }
 
-export type PlottedSeries = { metric: BodyTestMetric; points: { date: ISODate; value: number; plot: number }[] };
-
-/**
- * What the chart draws. Metrics in different units share no scale, so the picture is either the numbers themselves
- * (every metric in one unit: kg against kg) or each series as the percentage of its own first value in range, which
- * starts every line at 100 %.
- */
-export function plotSeries(series: BodyTestSeries[]): { mode: 'value' | 'percent'; series: PlottedSeries[] } {
-  const percent = new Set(series.map((s) => s.metric.unit)).size > 1;
-  return {
-    mode: percent ? 'percent' : 'value',
-    series: series.map((s) => {
-      const base = s.points[0]?.value ?? 0;
-      return {
-        metric: s.metric,
-        points: s.points.map((p) => ({ ...p, plot: percent ? (base > 0 ? (p.value / base) * 100 : 0) : p.value })),
-      };
-    }),
-  };
-}
-
 export type SeriesChange = { first: number; last: number; delta: number; pct: number | null; best: number };
 
 /** Where a series went: first and last value, the change and its percentage, and the best value it reached. */
