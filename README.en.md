@@ -16,7 +16,7 @@
 <table>
 <tr>
 <td align="center" width="25%"><h3>320 cm</h3>Dunk line<br><sub>Rim 305 + 15 above it, adjustable</sub></td>
-<td align="center" width="25%"><h3>4 core sections</h3>Jump · Speed · VBT · Recovery<br><sub>Mobility and conditioning live under “Support”</sub></td>
+<td align="center" width="25%"><h3>4 core sections</h3>Jump · Speed · VBT · Recovery<br><sub>all on the Tests page, apart from training</sub></td>
 <td align="center" width="25%"><h3>3 block types</h3>Strength · Reactive · Transfer<br><sub>Chosen by diagnosis, 4 weeks each</sub></td>
 <td align="center" width="25%"><h3>0 third parties</h3>No analytics, no tracking<br><sub>Cloud backup goes to your own account only</sub></td>
 </tr>
@@ -117,7 +117,7 @@ Each entry point keeps separate local data. To bring records from Expo Go or the
 | 📈 **History** | Reach curve first, trends and full logs for every other metric | Only changes above the smallest meaningful change count as progress; mistakes can be edited or deleted |
 | ☁️ **Backup** | The whole database, backed up to your own cloud account | Syncs automatically after email sign-in; backup files can be exported and imported too |
 
-Two sections that matter little for jump height itself live under “Support” on the home screen: 🧘 **Mobility** (ankle, hip, hamstrings, thoracic spine, shoulder, with the phone as a goniometer) and 🔁 **Conditioning** (Yo-Yo IR1, Cooper, RSA 6×(20+20 m), with audio cues from the app).
+Two sections that matter little for jump height itself sit at the bottom of the Tests page under “Support”: 🧘 **Mobility** (ankle, hip, hamstrings, thoracic spine, shoulder, with the phone as a goniometer) and 🔁 **Conditioning** (Yo-Yo IR1, Cooper, RSA 6×(20+20 m), with audio cues from the app).
 
 ## Project structure
 

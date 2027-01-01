@@ -73,7 +73,7 @@ var en = {
   'm.8.title': 'Backup',
   'm.8.body': 'Sign in with email and the whole database syncs to your own cloud account. Backup files can be exported and imported too.',
   'm.8.metric': '<span class="num">0</span>third parties',
-  'm.aux': 'Mobility and conditioning (Yo-Yo, Cooper, RSA) live under “Support” on the home screen. They matter little for jump height, so they start collapsed.',
+  'm.aux': 'Mobility and conditioning (Yo-Yo, Cooper, RSA) sit at the bottom of the Tests page under “Support”. They matter little for jump height, so they come last.',
 
   'l.title': 'Strength or reactivity? <em class="blue">One table</em> decides.',
   'l.lede': 'Test, diagnose, plan, train, log, in one loop. Week 4 is a deload with a retest, and a new diagnosis suggests a new block.',

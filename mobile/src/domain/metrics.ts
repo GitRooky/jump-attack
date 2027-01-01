@@ -71,7 +71,7 @@ export function getCategory(key: Category): CategoryDef {
   return CATEGORIES.find((c) => c.key === key)!;
 }
 
-/** Modules that add little to the jump itself; home keeps them folded under 辅助 (their screens and data stay). */
+/** Modules that add little to the jump itself; the tests page keeps them at the bottom under 辅助. */
 export const SUPPORT_CATEGORIES: Category[] = ['conditioning', 'mobility'];
 
 /**
