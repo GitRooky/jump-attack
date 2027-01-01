@@ -2,6 +2,28 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(injury): 训练伤病记录改为 OSTRC 式结构与新的记录界面
+
+需求 2：本次训练课开始时的伤病情况要格式化，说清身体部位和疼痛/恢复程度，用标准科学的记录方法。
+
+- 记录方法定在 `domain/injury.ts`：**部位**（OSIICS 式 12 个分区，分下肢/非下肢）+ **疼痛 0–10**（NPRS）+
+  **对训练的影响 0–3**（OSTRC 过度使用伤问卷的四级，Clarsen 2013）+ **发生方式**（一次动作引起 / 逐渐出现）。
+  阈值沿用疼痛监测模型（Silbernagel 2007）：≤2 照常，>5 或影响 2 级 → 这次跳跃减半、不做跳深，≥7 或影响 3 级 → 停止加负荷；
+  晨起比练前高、或连续两次红灯 → 停止。**只有下肢部位会减跳跃**，上肢记录照记不误但不动训练。
+- 新表 `injury`（迁移 v18）：`knee_pain` 的旧记录由 `adoptKneePain()` 一次性搬过来（疼痛换算成影响级别），
+  旧表只读保留；迁移只在真正升级的那次启动跑一次搬运，所以已升级的库启动不多查任何东西。
+- `domain/injury.ts` 取代 `domain/pain.ts`：`injuryStatus / adjustForInjury / recentInjuries / createInjuryIndex`；
+  `Adjustment.cause` 由 `'knee'` 改为 `'injury'`，`adjustmentBadge` 的 `kneeReasons` 改为 `injuryReasons`。
+- 新界面 `app/injury.tsx`（部位、疼痛、影响、发生方式的表单 + 最近一周的记录与红灯原因），
+  入口在训练页的「本次课伤病」卡和训练记录页的「记录今天的伤病」；首页的问句由「今早膝盖几分」改为「今早某部位几分」，
+  影响与发生方式沿用上一条记录，只答疼痛。
+- 训练记录页：当天已记过伤病时保留「训练中{部位}最疼几分」一键打分（只改疼痛，0 次读库），否则指向新界面。
+- 测试：`domain/__tests__/injury.test.ts`、`db/__tests__/injury.test.ts`（含旧数据迁移用例）重写，
+  `knee.test.tsx`、`target/floor/training/athleteData/backup/migrations/workoutPerf` 跟着更新；
+  `LATEST_VERSION` 期望由 17 改为 18。
+- 修复两处新暴露的问题：迁移的 `CREATE TABLE/INDEX` 用 `IF NOT EXISTS`（重复启动不再报 “already exists”），
+  `repair()` 能识别 `INSERT OR IGNORE INTO`。
+
 ## 2027-01-01 · feat(recovery)!: 每日监控改为睡眠时长和睡眠分数
 
 需求 1：睡眠时长单位 h、睡眠分数无量纲，都是 Apple Watch / iPhone 的采集结果，手动输入。

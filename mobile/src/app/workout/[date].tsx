@@ -11,7 +11,7 @@ import { cheer, ease, FadeIn, impact, nextLayout, PressScale, Swap, tick, usePre
 import { ScoreScale } from '@/components/ScoreScale';
 import { AdjustmentNote } from '@/components/training';
 import { Button, Card, Empty, LoadFailed, Loading } from '@/components/ui';
-import { listTestJumps, setPain } from '@/db/pain';
+import { listTestJumps, saveInjury } from '@/db/injury';
 import { applyExerciseSwap, finishWorkout, getWorkout, lastLoads, lastPerformed, listSets, logSet, setSessionLoad, unlogSet, type LastPerformance, type Workout } from '@/db/training';
 import { addVbtSet } from '@/db/vbt';
 import { shortDate, toISODate } from '@/domain/dates';
@@ -19,7 +19,7 @@ import { demoFor } from '@/domain/demos';
 import { parseNumber } from '@/domain/entry';
 import { adjustmentBadge, BACKUPS, canSwap, formatClock, lastPrefill, loadFamily, originCode, restRemaining, restSeconds, UNDO_MS, withSwaps } from '@/domain/floor';
 import { sessionLoad, workoutMinutes } from '@/domain/load';
-import { jumpVolumeNote, kneeStatus, PAIN_HINT, PAIN_LIMIT, type PainEntry } from '@/domain/pain';
+import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
 import { formatPrescription, formatRpe, isLoaded, personalNote, planDay, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
 import { allowanceText, checkSet, setTarget, STATE_LABEL, usualWarmupLoad, type DayReading } from '@/domain/target';
 import { LOAD_FROM_VBT } from '@/domain/vbt';
@@ -40,10 +40,10 @@ type LoadedData = {
   /** Usual warm-up load per VBT lift. */
   warmupKg: Record<string, number | null>;
   personal: PersonalNumbers;
-  painEntries: PainEntry[];
-  knee: ReturnType<typeof kneeStatus>;
-  /** The worst knee pain during this day's training, once given. */
-  pain: number | null;
+  injuries: InjuryEntry[];
+  injury: ReturnType<typeof injuryStatus>;
+  /** Today's session record for the first injury logged today, once given. */
+  todayInjury: InjuryEntry | null;
   /** Jump-test attempts the same day, which count towards the day's jumps. */
   testJumps: number;
 };
@@ -81,8 +81,8 @@ function removeLocalSet(sets: LoggedSet[], code: string, setNo: number): LoggedS
   return sets.filter((s) => !(s.exercise_code === code && s.set_no === setNo));
 }
 
-function upsertLocalPain(entries: PainEntry[], entry: PainEntry): PainEntry[] {
-  const idx = entries.findIndex((e) => e.date === entry.date && e.kind === entry.kind);
+function upsertLocalInjury(entries: InjuryEntry[], entry: InjuryEntry): InjuryEntry[] {
+  const idx = entries.findIndex((e) => e.date === entry.date && e.kind === entry.kind && e.site === entry.site);
   if (idx >= 0) {
     const copy = entries.slice();
     copy[idx] = entry;
@@ -90,6 +90,10 @@ function upsertLocalPain(entries: PainEntry[], entry: PainEntry): PainEntry[] {
   }
   return [...entries, entry].sort((a, b) => a.date.localeCompare(b.date) || b.kind.localeCompare(a.kind));
 }
+
+/** Today's own record for a site, the one the in-workout pain score updates. */
+const todayRecord = (entries: InjuryEntry[], date: string): InjuryEntry | null =>
+  entries.find((e) => e.date === date && e.kind === 'session') ?? null;
 
 export default function WorkoutScreen() {
   const { date } = useLocalSearchParams<{ date: string }>();
@@ -135,8 +139,8 @@ export default function WorkoutScreen() {
     if (!data || !workout) return setLoaded('none');
     const planned = planDay(data.template, data.plan, date);
     const shared = createTrainingReadCache(db, current.id);
-    const [painEntries, day, sets, loads, performed, personal, testJumps] = await Promise.all([
-      shared.pain(),
+    const [injuries, day, sets, loads, performed, personal, testJumps] = await Promise.all([
+      shared.injuries(),
       loadDay(db, data.plan, date, workout, shared),
       listSets(db, workout.id),
       lastLoads(db, current.id),
@@ -144,8 +148,8 @@ export default function WorkoutScreen() {
       loadPersonalNumbers(db, current.id, date, shared),
       listTestJumps(db, current.id, date),
     ]);
-    const knee = kneeStatus(painEntries, date);
-    const swapped = planned ? withSwaps(sessionFor(planned, workout, null, knee?.light).session.items, workout.swaps) : [];
+    const injury = injuryStatus(injuries, date);
+    const swapped = planned ? withSwaps(sessionFor(planned, workout, null, injury?.light).session.items, workout.swaps) : [];
     // Smith squats use the back squat's 1RM. The displayed code stays on the card.
     const items = swapped.map((p) => (loadFamily(p.code) === p.code ? p : { ...p, code: loadFamily(p.code) }));
     const lifts = [...new Set(items.map((p) => LOAD_FROM_VBT[p.code]).filter((l): l is string => l != null))];
@@ -154,8 +158,8 @@ export default function WorkoutScreen() {
       Promise.all(lifts.map(async (l) => [l, usualWarmupLoad(await shared.vbtSets(l), date)] as const)),
     ]);
     if (seq !== reloadSeq.current) return;
-    const pain = painEntries.find((e) => e.date === date && e.kind === 'session')?.score ?? null;
-    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, painEntries, knee, pain, testJumps });
+    const todayInjury = todayRecord(injuries, date);
+    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, injuries, injury, todayInjury, testJumps });
   }, [db, current, date]);
 
   const open = useCallback(() => {
@@ -169,7 +173,7 @@ export default function WorkoutScreen() {
   const loadedData = loaded && loaded !== 'none' ? loaded : null;
   const loadedTraining = loadedData?.data ?? null;
   const loadedWorkout = loadedData?.workout ?? null;
-  const loadedKneeLight = loadedData?.knee?.light ?? null;
+  const loadedKneeLight = loadedData?.injury?.light ?? null;
   const loadedSets = loadedData?.sets ?? null;
   const planned = useMemo(
     () => (loadedTraining ? planDay(loadedTraining.template, loadedTraining.plan, date) : null),
@@ -370,25 +374,26 @@ export default function WorkoutScreen() {
   const recordPain = useCallback(
     async (score: number) => {
       if (!current) return;
-      const lock = 'pain';
-      if (inFlight.current.has(lock)) return;
+      const lock = 'injury';
+      const today = loadedData?.todayInjury;
+      if (inFlight.current.has(lock) || !today) return;
       inFlight.current.add(lock);
       try {
-        const entry: PainEntry = { date, kind: 'session', score };
-        await setPain(db, current.id, entry);
+        const entry: InjuryEntry = { ...today, pain: score };
+        await saveInjury(db, current.id, entry);
         setLoaded((prev) => {
           if (!prev || prev === 'none') return prev;
-          const painEntries = upsertLocalPain(prev.painEntries, entry);
-          return { ...prev, painEntries, knee: kneeStatus(painEntries, date), pain: score };
+          const injuries = upsertLocalInjury(prev.injuries, entry);
+          return { ...prev, injuries, injury: injuryStatus(injuries, date), todayInjury: entry };
         });
       } catch (e) {
-        console.error('Could not save knee pain:', e);
+        console.error('Could not save the injury record:', e);
         Alert.alert(tr('保存失败'), e instanceof Error ? e.message : String(e));
       } finally {
         inFlight.current.delete(lock);
       }
     },
-    [db, current, date],
+    [db, current, date, loadedData?.todayInjury],
   );
 
   const saveSessionLoad = useCallback(
@@ -472,7 +477,7 @@ export default function WorkoutScreen() {
     );
   }
 
-  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, knee, pain, testJumps } = loadedData;
+  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, injury, todayInjury, testJumps } = loadedData;
   // A session made up (or logged) on a later day than planned.
   const startedOn = toISODate(new Date(workout.startedAt));
   const adjustments = plannedSession.adjustments;
@@ -539,11 +544,26 @@ export default function WorkoutScreen() {
             {workout.adjustments.length === 0 && <Text style={text.caption}>{workout.readiness === 'ready' ? tr('准备度正常，按计划完成。') : tr('没测 CMJ，按原计划完成。')}</Text>}
             {summary.jumps + testJumps > 0 && <Text style={[text.caption, volume.warn && { color: colors.warn }]}>{volume.text}</Text>}
             <SessionLoad workout={workout} onSave={saveSessionLoad} onFlush={flushSessionLoad} />
-            <ScoreScale label={tr('训练中膝盖最疼几分')} value={pain} onPick={recordPain} hint={tr(PAIN_HINT)} warnAbove={PAIN_LIMIT} />
+            {todayInjury ? (
+              <>
+                <ScoreScale
+                  label={tr('训练中{site}最疼几分', { site: siteName(todayInjury.site) })}
+                  value={todayInjury.pain}
+                  onPick={recordPain}
+                  hint={tr(PAIN_HINT)}
+                  warnAbove={PAIN_LIMIT}
+                />
+                <Text style={text.caption}>
+                  {tr('记下了：{site} {pain} 分，{impact}。这一条从明天的训练开始算。', { site: siteName(todayInjury.site), pain: todayInjury.pain, impact: IMPACT_NAMES[todayInjury.impact] })}
+                </Text>
+              </>
+            ) : (
+              <Button label={tr('记录今天的伤病')} variant="secondary" onPress={() => router.push({ pathname: '/injury', params: { date } })} />
+            )}
           </Card>
         )}
 
-        <AdjustmentNote adjustments={workout.adjustments} reason={workout.reason} dropPct={workout.cmjDrop} kneeReasons={knee?.reasons} />
+        <AdjustmentNote adjustments={workout.adjustments} reason={workout.reason} dropPct={workout.cmjDrop} injuryReasons={injury?.reasons} />
 
         {(day.state === 'fair' || day.state === 'poor') && (
           <View style={[styles.dayNote, day.state === 'poor' && { borderColor: colors.warn }]}>
@@ -571,7 +591,7 @@ export default function WorkoutScreen() {
             change: adj?.change ?? null,
             cause: adj?.cause,
             reason: workout.reason,
-            kneeReasons: knee?.reasons ?? [],
+            injuryReasons: injury?.reasons ?? [],
             eased: (suggestion?.loadFactor ?? eased?.loadFactor ?? 1) < 1,
             stateLabel: STATE_LABEL[day.state],
           });

@@ -57,8 +57,8 @@ describe('migrate on the web, where every handle to the file shares one connecti
   it('lets two overlapping starts upgrade a new database once, without ending each other’s transactions', async () => {
     const connection = openMemoryDb();
     expect(await startTwice(connection)).toEqual(['fulfilled', 'fulfilled']);
-    // v14 is athlete.is_demo; v15 adds workout.swaps; v16 adds trial_session_value and _local_sync_state; v17 adds trial_track.
-    expect(LATEST_VERSION).toBe(17);
+    // v14 is athlete.is_demo; v15 adds workout.swaps; v16 adds trial_session_value and _local_sync_state; v17 adds trial_track; v18 adds injury.
+    expect(LATEST_VERSION).toBe(18);
     expect(await version(connection)).toBe(LATEST_VERSION);
     expect(await listAthletes(connection)).toHaveLength(1);
   });

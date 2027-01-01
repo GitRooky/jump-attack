@@ -83,20 +83,20 @@ export function AdjustmentNote({
   adjustments,
   reason,
   dropPct,
-  kneeReasons = [],
+  injuryReasons = [],
 }: {
   adjustments: Adjustment[];
   reason: string | null;
   dropPct: number | null;
-  /** Why the knee cut the jumps; shown with the knee's own changes. */
-  kneeReasons?: string[];
+  /** Why the injury cut the jumps; shown with the injury's own changes. */
+  injuryReasons?: string[];
 }) {
-  const fatigue = adjustments.filter((a) => a.cause !== 'knee');
-  const knee = adjustments.filter((a) => a.cause === 'knee');
-  // A stored reason also lists the knee's; keep those for the knee note.
+  const fatigue = adjustments.filter((a) => a.cause !== 'injury');
+  const knee = adjustments.filter((a) => a.cause === 'injury');
+  // A stored reason also lists the injury's; keep those for the injury note.
   const fatigueReason = reason
     ?.split(tr('；'))
-    .filter((r) => !kneeReasons.includes(r))
+    .filter((r) => !injuryReasons.includes(r))
     .join(tr('；'));
   const why = fatigueReason || tr('CMJ 比近期均值低 {p}（超过 {FATIGUE_DROP}%）', { p: dropPct != null ? `${decimal((dropPct * 100), 1)}%` : tr('较多'), FATIGUE_DROP: FATIGUE_DROP * 100 });
   return (
@@ -112,8 +112,8 @@ export function AdjustmentNote({
       )}
       {knee.length > 0 && (
         <View style={styles.note}>
-          <Text style={styles.noteTitle}>{tr('膝盖疼，已减跳跃')}</Text>
-          {kneeReasons.map((r) => (
+          <Text style={styles.noteTitle}>{tr('有伤病，已减跳跃')}</Text>
+          {injuryReasons.map((r) => (
             <Text key={r} style={styles.noteReason}>
               {r}
             </Text>

@@ -2,13 +2,13 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { loadDiagnosis } from '@/db/dunk';
 import { listDunkAttempts } from '@/db/dunkAttempts';
-import { listPain } from '@/db/pain';
+import { listInjuries } from '@/db/injury';
 import { listRecoveryDays } from '@/db/recovery';
 import type { Athlete } from '@/db/repo';
 import type { ISODate } from '@/domain/dates';
 import type { DunkDiagnosis } from '@/domain/dunk';
 import type { DunkAttempt } from '@/domain/dunkAttempts';
-import type { PainEntry } from '@/domain/pain';
+import type { InjuryEntry } from '@/domain/injury';
 import type { RecoveryDay } from '@/domain/recovery';
 import { getLang } from '@/i18n';
 
@@ -157,8 +157,8 @@ export function cachedTraining(db: SQLiteDatabase, athleteId: number, syncEpoch 
   return getCached(db, `training:${athleteId}`, syncEpoch, () => loadTraining(db, athleteId));
 }
 
-export function cachedPain(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<PainEntry[]> {
-  return getCached(db, `pain:${athleteId}`, syncEpoch, () => listPain(db, athleteId));
+export function cachedInjuries(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<InjuryEntry[]> {
+  return getCached(db, `injuries:${athleteId}`, syncEpoch, () => listInjuries(db, athleteId));
 }
 
 export function cachedTrainingLoads(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<NamedLoad[]> {

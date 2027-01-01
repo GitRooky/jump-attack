@@ -136,26 +136,26 @@ function shortWhy(text: string): string {
 }
 
 /**
- * One line for why this exercise's load or volume moved today. The volume change and the knee/fatigue
+ * One line for why this exercise's load or volume moved today. The volume change and the injury/fatigue
  * text are the ones the plan already stored; a lighter bar with no volume cut uses the day's state label.
  * Nothing here decides a new cut.
  */
 export function adjustmentBadge(input: {
   change: string | null;
-  cause?: 'knee';
+  cause?: 'injury';
   reason: string | null;
-  kneeReasons: string[];
+  injuryReasons: string[];
   eased: boolean;
   stateLabel: string | null;
 }): string | null {
   if (input.change) {
     const pool =
-      input.cause === 'knee'
-        ? input.kneeReasons
+      input.cause === 'injury'
+        ? input.injuryReasons
         : (input.reason ?? '')
             .split(/[；;]/)
             .map((s) => s.trim())
-            .filter((s) => s && !input.kneeReasons.includes(s));
+            .filter((s) => s && !input.injuryReasons.includes(s));
     const why = pool[0] ? shortWhy(pool[0]) : '';
     return why ? tr('{change}，{why}', { change: input.change, why }) : input.change;
   }

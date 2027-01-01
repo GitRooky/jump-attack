@@ -174,6 +174,22 @@ const MIGRATIONS: string[] = [
     data TEXT NOT NULL
   );
   `,
+  `
+  -- Injury records in the OSTRC overuse-questionnaire shape: body site, pain 0-10, impact on training 0-3, and whether
+  -- one movement caused it. Replaces the knee-only knee_pain table; those rows are copied over and the old table stays.
+  CREATE TABLE IF NOT EXISTS injury (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('session', 'morning')),
+    site TEXT NOT NULL,
+    pain INTEGER NOT NULL CHECK (pain BETWEEN 0 AND 10),
+    impact INTEGER NOT NULL CHECK (impact BETWEEN 0 AND 3),
+    onset TEXT NOT NULL CHECK (onset IN ('acute', 'overuse')),
+    UNIQUE (athlete_id, date, kind, site)
+  );
+  CREATE INDEX IF NOT EXISTS injury_athlete ON injury (athlete_id, date);
+  `,
 ];
 
 /**
@@ -204,6 +220,7 @@ async function upgrade(db: SQLiteDatabase): Promise<void> {
   );
   const row = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
   let version = row?.user_version ?? 0;
+  const upgraded = version < MIGRATIONS.length;
   await repair(db, Math.min(version, MIGRATIONS.length));
   while (version < MIGRATIONS.length) {
     await db.withTransactionAsync(async () => {
@@ -212,6 +229,27 @@ async function upgrade(db: SQLiteDatabase): Promise<void> {
     });
     version += 1;
   }
+  // Only on a start that actually upgraded: an up-to-date database asks nothing more of SQLite.
+  if (upgraded) await adoptKneePain(db);
+}
+
+/**
+ * Copies the knee-pain scores of the old knee-only table into the injury log, once: only while the injury log is
+ * empty and the old table is still there. Done here rather than in the migration's SQL so a database whose old table
+ * went missing can still upgrade (the copy is best-effort, the schema is not).
+ */
+async function adoptKneePain(db: SQLiteDatabase): Promise<void> {
+  const old = await db.getFirstAsync<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'knee_pain'");
+  if (!old) return;
+  const rows = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM injury');
+  if (rows?.n) return;
+  await db.runAsync(
+    `INSERT OR IGNORE INTO injury (athlete_id, date, kind, site, pain, impact, onset)
+     SELECT athlete_id, date, kind, 'knee', score,
+       CASE WHEN score >= 7 THEN 3 WHEN score > 5 THEN 2 WHEN score > 2 THEN 1 ELSE 0 END,
+       'overuse'
+     FROM knee_pain`,
+  );
 }
 
 /**
@@ -256,7 +294,7 @@ async function repair(db: SQLiteDatabase, applied: number): Promise<void> {
       const table = /^CREATE TABLE (?:IF NOT EXISTS )?(\w+)/i.exec(statement)?.[1];
       const index = /^CREATE (?:UNIQUE )?INDEX (?:IF NOT EXISTS )?(\w+)/i.exec(statement)?.[1];
       const column = /^ALTER TABLE (\w+) ADD COLUMN (\w+)/i.exec(statement);
-      const insert = /^INSERT INTO (\w+)/i.exec(statement)?.[1];
+      const insert = /^INSERT (?:OR \w+ )?INTO (\w+)/i.exec(statement)?.[1];
       let missing: boolean;
       if (table) missing = !tables.has(table);
       else if (index) missing = !indexes.has(index);

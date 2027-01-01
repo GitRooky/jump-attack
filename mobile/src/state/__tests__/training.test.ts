@@ -1,12 +1,12 @@
 import { migrate } from '@/db/migrations';
-import { setPain } from '@/db/pain';
+import { saveInjury } from '@/db/injury';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { startPlan, startWorkout } from '@/db/training';
 import { addTested1rm, addVbtSet } from '@/db/vbt';
 import { planDay } from '@/domain/plan';
 import { createTrainingReadCache, loadDay, loadPersonalNumbers, loadSuggestions, loadTraining } from '@/state/training';
 
-it('deduplicates vbt_squat, knee_pain, and squat_1rm queries across a workout load', async () => {
+it('deduplicates vbt_squat, injury, and squat_1rm queries across a workout load', async () => {
   const db = openMemoryDb();
   await migrate(db);
   const date = '2026-10-19';
@@ -15,7 +15,7 @@ it('deduplicates vbt_squat, knee_pain, and squat_1rm queries across a workout lo
   await addVbtSet(db, 1, 'vbt-1', 'vbt_squat', { load: 60, v: 1.0, reps: 3, source: 'manual' });
   await addVbtSet(db, 1, 'vbt-1', 'vbt_squat', { load: 80, v: 0.8, reps: 3, source: 'manual' });
   await addVbtSet(db, 1, 'vbt-1', 'vbt_squat', { load: 100, v: 0.6, reps: 2, source: 'manual' });
-  await setPain(db, 1, { date, kind: 'morning', score: 2 });
+  await saveInjury(db, 1, { date, kind: 'morning', site: 'knee', pain: 2, impact: 0, onset: 'overuse' });
 
   const data = (await loadTraining(db, 1))!;
   const planned = planDay(data.template, data.plan, date)!;
@@ -37,22 +37,22 @@ it('deduplicates vbt_squat, knee_pain, and squat_1rm queries across a workout lo
   }) as typeof db.getAllAsync;
 
   const shared = createTrainingReadCache(db, 1);
-  const [pain, day, personal] = await Promise.all([
-    shared.pain(),
+  const [injuries, day, personal] = await Promise.all([
+    shared.injuries(),
     loadDay(db, data.plan, date, workout, shared),
     loadPersonalNumbers(db, 1, date, shared),
   ]);
   const suggested = await loadSuggestions(db, 1, planned.session.items, date, day, shared);
   const warmupSets = await shared.vbtSets('vbt_squat');
 
-  expect(pain).toHaveLength(1);
+  expect(injuries).toHaveLength(1);
   expect(personal.squat1rmKg).toBe(140);
   expect(suggested.back_squat?.oneRm).toBe(140);
   expect(warmupSets).toHaveLength(3);
 
   const countByParam = (needle: string) => queries.filter((q) => q.params.includes(needle) || q.sql.includes(needle)).length;
   expect(countByParam('vbt_squat')).toBe(1);
-  expect(countByParam('knee_pain')).toBe(1);
+  expect(countByParam('FROM injury')).toBe(1);
   expect(countByParam('squat_1rm')).toBe(1);
 });
 

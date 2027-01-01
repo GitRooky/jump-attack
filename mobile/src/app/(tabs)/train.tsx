@@ -17,7 +17,7 @@ import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
 import { blockPosition, DELOAD_DAYS, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, weekDays } from '@/domain/plan';
 import { APPROACH_TOUCH } from '@/domain/metrics';
 import { loadNote } from '@/domain/load';
-import { kneeStatus, type PainEntry } from '@/domain/pain';
+import { injuryStatus, type InjuryEntry } from '@/domain/injury';
 import { DELOAD_STREAK } from '@/domain/readiness';
 import { STATUS_TEXT } from '@/domain/recovery';
 import { decimal, tr } from '@/i18n';
@@ -26,7 +26,7 @@ import { acceptBlockSuggestion, declineBlockSuggestion, loadBlockAdvice, type Bl
 import {
   athleteProfileKey,
   bumpDbVersion,
-  cachedPain,
+  cachedInjuries,
   cachedReadiness,
   cachedTraining,
   cachedTrainingLoads,
@@ -37,7 +37,7 @@ import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts, radius, text } from '@/theme';
 
 type LoadLine = { text: string; high: boolean };
-type Loaded = { data: TrainingData | null; readiness: DayReadiness & { streak: number }; advice: BlockAdvice; pain: PainEntry[]; loads: LoadLine[] };
+type Loaded = { data: TrainingData | null; readiness: DayReadiness & { streak: number }; advice: BlockAdvice; injuries: InjuryEntry[]; loads: LoadLine[] };
 
 export default function Train() {
   const db = useSQLiteContext();
@@ -51,15 +51,15 @@ export default function Train() {
   const load = useCallback(async (): Promise<Loaded> => {
     const athlete = current!;
     const day = todayISO();
-    const [data, readiness, pain, loads] = await Promise.all([
+    const [data, readiness, injuries, loads] = await Promise.all([
       cachedTraining(db, athlete.id, syncEpoch),
       cachedReadiness(db, athlete.id, day, syncEpoch),
-      cachedPain(db, athlete.id, syncEpoch),
+      cachedInjuries(db, athlete.id, syncEpoch),
       cachedTrainingLoads(db, athlete.id, syncEpoch),
     ]);
     const advice = data ? await loadBlockAdvice(db, athlete, data, day, syncEpoch) : { diagnosis: null, suggestion: null };
     const notes = loads.map((l) => loadNote(l.name, l.entries, day)).filter((n): n is LoadLine => n != null);
-    return { data, readiness, advice, pain, loads: notes };
+    return { data, readiness, advice, injuries, loads: notes };
   }, [db, current, syncEpoch]);
 
   const { data: loaded, error, reload } = useAsyncLoad<Loaded>({
@@ -86,7 +86,7 @@ export default function Train() {
     );
   }
 
-  const { data, readiness, advice, pain, loads } = loaded;
+  const { data, readiness, advice, injuries, loads } = loaded;
 
   return (
     <SafeAreaView style={styles.screen} edges={topEdges}>
@@ -98,7 +98,7 @@ export default function Train() {
               data={data}
               readiness={readiness}
               advice={advice}
-              pain={pain}
+              injuries={injuries}
               loads={loads}
               today={today}
               selected={selected}
@@ -173,7 +173,7 @@ function PlanView({
   data,
   readiness,
   advice,
-  pain,
+  injuries,
   loads,
   today,
   selected,
@@ -186,7 +186,7 @@ function PlanView({
   data: TrainingData;
   readiness: DayReadiness & { streak: number };
   advice: BlockAdvice;
-  pain: PainEntry[];
+  injuries: InjuryEntry[];
   loads: LoadLine[];
   today: ISODate;
   selected: ISODate;
@@ -229,8 +229,8 @@ function PlanView({
   const planned = planDay(template, plan, selected);
   const workout = byDate.get(selected);
   const isToday = selected === today;
-  const knee = kneeStatus(pain, selected);
-  const shown = planned ? sessionFor(planned, workout, isToday ? readiness.readiness : null, knee?.light) : null;
+  const injury = injuryStatus(injuries, selected);
+  const shown = planned ? sessionFor(planned, workout, isToday ? readiness.readiness : null, injury?.light) : null;
   const next = planned ? null : nextSession(template, plan, addDays(selected, 1));
   // A rest day today can take a session missed earlier this week.
   const missed = isToday && !planned ? missedThisWeek(template, plan, workouts.map((w) => w.date), today) : [];
@@ -266,14 +266,18 @@ function PlanView({
 
       {isToday && <ReadinessCard readiness={readiness} loads={loads} />}
 
-      {isToday && (knee?.light === 'yellow' || knee?.light === 'stop') && (
-        <Card style={{ gap: 4 }}>
-          <Text style={[text.section, knee.light === 'stop' && { color: colors.warn }]}>{knee.light === 'stop' ? tr('膝盖：暂停跳跃') : tr('膝盖：黄灯')}</Text>
-          {knee.reasons.map((r) => (
-            <Text key={r} style={text.muted}>
+      {isToday && (
+        <Card style={{ gap: 6 }}>
+          <Text style={[text.section, injury?.light === 'stop' && { color: colors.warn }]}>{tr('本次课伤病')}</Text>
+          {injury?.reasons.map((r) => (
+            <Text key={r} style={[text.muted, (injury.light === 'red' || injury.light === 'stop') && { color: colors.warn }]}>
               {r}
             </Text>
           ))}
+          {!injury && <Text style={text.muted}>{tr('最近一周没有伤病记录。开练前记一条，明天的训练会按它调整。')}</Text>}
+          <Pressable accessibilityRole="button" onPress={() => router.push('/injury')}>
+            <Text style={styles.injuryLink}>{tr('记录今天的伤病 ›')}</Text>
+          </Pressable>
         </Card>
       )}
 
@@ -313,7 +317,7 @@ function PlanView({
                 adjustments={shown.adjustments}
                 reason={workout ? workout.reason : readiness.signals.join(tr('；')) || null}
                 dropPct={workout ? workout.cmjDrop : readiness.dropPct}
-                kneeReasons={knee?.reasons}
+                injuryReasons={injury?.reasons}
               />
               <SessionItems session={shown.session} />
               {planned.goal === 'test' ? (
@@ -446,6 +450,7 @@ const styles = StyleSheet.create({
   readiness: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.card },
   readinessLabel: { fontSize: 17, fontWeight: '700' },
   deload: { gap: 10, borderWidth: 1, borderColor: colors.warn },
+  injuryLink: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
   cmj: { color: colors.text, fontFamily: fonts.numericBold, fontSize: 32 },
   cmjUnit: { color: colors.textMuted, fontSize: 14 },
 });

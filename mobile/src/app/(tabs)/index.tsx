@@ -14,11 +14,11 @@ import { ReachHero } from '@/components/ReachHero';
 import { AdjustmentNote } from '@/components/training';
 import { useDemoActions, useTabTopEdges } from '@/components/DemoBanner';
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
-import { listPain, setPain } from '@/db/pain';
+import { listInjuries, saveInjury } from '@/db/injury';
 import { dayState, RIM_CM, type DayState, type DunkDiagnosis } from '@/domain/dunk';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { attemptSummary, BALL_NAME, type AttemptSummary } from '@/domain/dunkAttempts';
-import { kneeStatus, PAIN_HINT, PAIN_LIMIT, type PainEntry } from '@/domain/pain';
+import { injuryStatus, PAIN_HINT, PAIN_LIMIT, recentInjuries, siteName, type InjuryEntry } from '@/domain/injury';
 import { nextSession, planDay, planFinished } from '@/domain/plan';
 import { CATEGORIES, SUPPORT_CATEGORIES, type CategoryDef } from '@/domain/metrics';
 import { tr } from '@/i18n';
@@ -28,7 +28,7 @@ import {
   bumpDbVersion,
   cachedDiagnosis,
   cachedDunkAttempts,
-  cachedPain,
+  cachedInjuries,
   cachedReadiness,
   cachedTraining,
 } from '@/state/dbCache';
@@ -39,7 +39,7 @@ import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, radius, text } from '@/theme';
 
 type Goal = { diagnosis: DunkDiagnosis; state: DayState; attempts: AttemptSummary | null; due: GoalText; readiness: DayReadiness; training: TrainingData | null };
-type HomeData = { goal: Goal; pain: PainEntry[] };
+type HomeData = { goal: Goal; injuries: InjuryEntry[] };
 
 const MAIN_CATEGORIES = CATEGORIES.filter((c) => !SUPPORT_CATEGORIES.includes(c.key));
 const SUPPORT_CATEGORY_LIST = CATEGORIES.filter((c) => SUPPORT_CATEGORIES.includes(c.key));
@@ -64,11 +64,11 @@ export default function Home() {
       cachedReadiness(db, athlete.id, day, syncEpoch),
       cachedDunkAttempts(db, athlete.id, syncEpoch),
       cachedTraining(db, athlete.id, syncEpoch),
-      cachedPain(db, athlete.id, syncEpoch),
+      cachedInjuries(db, athlete.id, syncEpoch),
     ]);
     const due = await loadGoalSummary(db, athlete, diagnosis, day);
     return {
-      pain: entries,
+      injuries: entries,
       goal: {
         diagnosis,
         state: dayState(readiness),
@@ -91,7 +91,7 @@ export default function Home() {
   });
 
   const goal = loaded?.goal ?? null;
-  const pain = loaded?.pain ?? [];
+  const injuries = loaded?.injuries ?? [];
 
   // Same as the training tab's start: begin (or reopen) today's workout with today's readiness, then open it.
   async function openToday(training: TrainingData) {
@@ -129,7 +129,7 @@ export default function Home() {
               <DunkSummary diagnosis={goal.diagnosis} />
             </Rise>
             <Rise index={2}>
-              <TodayCard training={goal.training} readiness={goal.readiness} pain={pain} today={today} starting={starting} onOpen={openToday} />
+              <TodayCard training={goal.training} readiness={goal.readiness} injuries={injuries} today={today} starting={starting} onOpen={openToday} />
             </Rise>
             <Rise index={2}>
               <GoalRow due={goal.due} />
@@ -141,17 +141,17 @@ export default function Home() {
         )}
 
         {current && (
-          <MorningKnee
-            entries={pain}
+          <MorningInjury
+            entries={injuries}
             today={today}
-            onPick={async (score) => {
+            onPick={async (entry) => {
               try {
-                await setPain(db, current.id, { date: today, kind: 'morning', score });
+                await saveInjury(db, current.id, entry);
                 bumpDbVersion(db);
-                const nextPain = await listPain(db, current.id);
-                setLoaded((prev) => (prev ? { ...prev, pain: nextPain } : prev));
+                const next = await listInjuries(db, current.id);
+                setLoaded((prev) => (prev ? { ...prev, injuries: next } : prev));
               } catch (e) {
-                console.error('Could not save morning knee pain:', e);
+                console.error('Could not save this morning’s injury:', e);
                 Alert.alert(tr('保存失败'), String(e));
               }
             }}
@@ -189,23 +189,29 @@ export default function Home() {
 }
 
 /**
- * The morning after training with knee pain recorded: how is it today? The pain-monitoring model reads this
- * against the morning before (domain/pain.ts).
+ * The morning after training with an injury logged: how is it today? The pain-monitoring model reads this against
+ * the morning before (domain/injury.ts). The impact and how it started carry over from the last record of the site.
  */
-function MorningKnee({ entries, today, onPick }: { entries: PainEntry[]; today: string; onPick: (score: number) => void }) {
-  const askedYesterday = entries.some((e) => e.kind === 'session' && e.date === addDays(today, -1));
-  if (!askedYesterday) return null;
-  const morning = entries.find((e) => e.kind === 'morning' && e.date === today)?.score ?? null;
-  const knee = morning != null ? kneeStatus(entries, today) : null;
+function MorningInjury({ entries, today, onPick }: { entries: InjuryEntry[]; today: string; onPick: (e: InjuryEntry) => void }) {
+  const last = recentInjuries(entries, addDays(today, -1)).at(-1);
+  if (!last || last.date !== addDays(today, -1)) return null;
+  const morning = entries.find((e) => e.kind === 'morning' && e.date === today && e.site === last.site) ?? null;
+  const status = morning ? injuryStatus(entries, today) : null;
   return (
     <Card style={{ gap: 8 }}>
-      <ScoreScale label={tr('今早膝盖几分')} value={morning} onPick={onPick} hint={tr(PAIN_HINT)} warnAbove={PAIN_LIMIT} />
-      {knee?.reasons.map((r) => (
-        <Text key={r} style={[text.muted, (knee.light === 'red' || knee.light === 'stop') && { color: colors.warn }]}>
+      <ScoreScale
+        label={tr('今早{site}几分', { site: siteName(last.site) })}
+        value={morning?.pain ?? null}
+        onPick={(pain) => onPick({ ...last, date: today, kind: 'morning', pain })}
+        hint={tr(PAIN_HINT)}
+        warnAbove={PAIN_LIMIT}
+      />
+      {status?.reasons.map((r) => (
+        <Text key={r} style={[text.muted, (status.light === 'red' || status.light === 'stop') && { color: colors.warn }]}>
           {r}
         </Text>
       ))}
-      {knee?.light === 'green' && <Text style={text.muted}>{tr('膝盖没问题，照常练。')}</Text>}
+      {status?.light === 'green' && <Text style={text.muted}>{tr('没有红灯，照常练。')}</Text>}
     </Card>
   );
 }
@@ -217,14 +223,14 @@ function MorningKnee({ entries, today, onPick }: { entries: PainEntry[]; today: 
 function TodayCard({
   training,
   readiness,
-  pain,
+  injuries,
   today,
   starting,
   onOpen,
 }: {
   training: TrainingData | null;
   readiness: DayReadiness;
-  pain: PainEntry[];
+  injuries: InjuryEntry[];
   today: ISODate;
   starting: boolean;
   onOpen: (training: TrainingData) => void;
@@ -253,8 +259,8 @@ function TodayCard({
   }
 
   const workout = workouts.find((w) => w.date === today);
-  const knee = kneeStatus(pain, today);
-  const shown = sessionFor(planned, workout, readiness.readiness, knee?.light);
+  const injury = injuryStatus(injuries, today);
+  const shown = sessionFor(planned, workout, readiness.readiness, injury?.light);
   const label = workout?.finishedAt ? tr('查看训练记录') : workout ? tr('继续训练') : tr('开始今日训练');
   return (
     <Card style={{ gap: 12 }}>
@@ -272,7 +278,7 @@ function TodayCard({
         adjustments={shown.adjustments}
         reason={workout ? workout.reason : readiness.signals.join(tr('；')) || null}
         dropPct={workout ? workout.cmjDrop : readiness.dropPct}
-        kneeReasons={knee?.reasons}
+        injuryReasons={injury?.reasons}
       />
       {planned.goal === 'test' ? (
         // The test day's own actions (touch test, dunk attempts) live on the training tab.
