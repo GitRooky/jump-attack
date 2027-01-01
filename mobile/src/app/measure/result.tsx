@@ -8,15 +8,16 @@ import { Icon } from '@/components/Icon';
 import { RecordHero } from '@/components/RecordHero';
 import { FadeIn } from '@/components/motion';
 import { Button, LoadFailed, Loading } from '@/components/ui';
-import { deleteTrial, listMetricResults, listTrials, sessionTimings, updateTrialValue, type Trial } from '@/db/repo';
+import { deleteSession, deleteTrial, listMetricResults, listTrials, sessionDate, sessionTimings, setSessionDate, updateTrialValue, type Trial } from '@/db/repo';
 import { trendBaseline } from '@/domain/assess';
+import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { manualProblem, parseNumber } from '@/domain/entry';
 import { getCategory, getMetric, sessionValue } from '@/domain/metrics';
 import { personalRecord, recordable } from '@/domain/record';
 import { assess, type Assessment } from '@/domain/verdict';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
-import { loadPoorDaysOf, POOR_DAY_NOTE } from '@/state/training';
+import { loadPoorDaysOf, POOR_DAY_NOTE, todayISO } from '@/state/training';
 import { colors, fonts, radius } from '@/theme';
 
 export default function Result() {
@@ -31,13 +32,17 @@ export default function Result() {
   // The typed-in attempt being corrected, opened from the history.
   const [editing, setEditing] = useState<{ id: number; n: number; raw: string } | null>(null);
   const fromHistory = from === 'history';
+  const today = todayISO();
   const { trials, assessment, poorDay, record } = data;
+  /** The day the session is filed under, when it is being corrected from the history. */
+  const [day, setDay] = useState<ISODate | null>(null);
 
   useEffect(() => {
     let alive = true;
     (async () => {
       try {
         const t = await listTrials(db, session);
+        if (fromHistory && alive) setDay(await sessionDate(db, session));
         let a: Assessment | null = null;
         let poorDay = false;
         let record: { by: number } | null = null;
@@ -72,6 +77,29 @@ export default function Result() {
     Alert.alert(tr('删除第 {n} 次？', { n }), tr('这次的成绩会从记录中去掉。'), [
       { text: tr('取消'), style: 'cancel' },
       { text: tr('删除'), style: 'destructive', onPress: async () => (await deleteTrial(db, t.id), setVersion((v) => v + 1)) },
+    ]);
+  }
+
+  /** Moves the whole session to another day: it was measured then, not the day it was typed in. */
+  async function moveDay(step: number) {
+    if (!day) return;
+    const next = addDays(day, step);
+    if (next > today) return;
+    await setSessionDate(db, session, next);
+    setVersion((v) => v + 1);
+  }
+
+  function dropSession() {
+    Alert.alert(tr('删除这次记录？'), tr('这次的全部次数都会从历史里去掉，不能撤销。'), [
+      { text: tr('取消'), style: 'cancel' },
+      {
+        text: tr('删除'),
+        style: 'destructive',
+        onPress: async () => {
+          await deleteSession(db, session);
+          router.back();
+        },
+      },
     ]);
   }
 
@@ -129,6 +157,27 @@ export default function Result() {
               <Text style={styles.heroValue}>
                 {best != null ? decimal(best, def.decimals) : '—'} <Text style={styles.heroUnit}>{def.unit}</Text>
               </Text>
+            </View>
+          )}
+
+          {fromHistory && day && (
+            <View style={styles.card}>
+              <Text style={styles.sectionTitle}>{tr('这次是哪天测的？')}</Text>
+              <View style={styles.dateRow}>
+                <Pressable accessibilityRole="button" accessibilityLabel={tr('前一天')} hitSlop={8} onPress={() => void moveDay(-1)}>
+                  <Text style={styles.dateStep}>{tr('‹ 前一天')}</Text>
+                </Pressable>
+                <Text style={styles.dateLabel}>{day === today ? tr('今天') : shortDate(day)}</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('后一天')}
+                  hitSlop={8}
+                  disabled={day >= today}
+                  onPress={() => void moveDay(1)}
+                >
+                  <Text style={[styles.dateStep, day >= today && styles.dateOff]}>{tr('后一天 ›')}</Text>
+                </Pressable>
+              </View>
             </View>
           )}
 
@@ -204,6 +253,9 @@ export default function Result() {
               <Text style={styles.link}>{tr('查看历史趋势')}</Text>
             </Pressable>
           )}
+
+          {/* From the history a whole record can go too: every attempt of this day, in one go. */}
+          {fromHistory && trials.length > 0 && <Button label={tr('删除这次记录')} variant="secondary" onPress={dropSession} />}
         </ScrollView>
       </FadeIn>
 
@@ -241,6 +293,10 @@ const styles = StyleSheet.create({
   link: { color: colors.accent, fontSize: 14, textAlign: 'center', padding: 8 },
   editInput: { color: colors.accent, fontFamily: fonts.numericBold, fontSize: 40, padding: 0 },
   editButtons: { flexDirection: 'row', gap: 10 },
+  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  dateStep: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
+  dateOff: { color: colors.textFaint },
+  dateLabel: { color: colors.text, fontSize: 16, fontWeight: '600' },
   problem: { color: colors.warn, fontSize: 13 },
   footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
 });

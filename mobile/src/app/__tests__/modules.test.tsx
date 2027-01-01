@@ -284,6 +284,36 @@ describe('speed', () => {
     expect(texts(entry.root)).toContain('一般在');
     expect(pressable(entry.root, '保存这一次').props.disabled).toBe(true);
   });
+
+  it('adds, re-dates and drops a record straight from the metric’s history', async () => {
+    // Add: the metric's page takes a new record, typed in on the day it was measured.
+    mockParams = { metric: 'sprint_10' };
+    const history = await render(<MetricHistory />);
+    await press(history.root, '＋ 记一次');
+    expect(mockRouter.push).toHaveBeenCalledWith({
+      pathname: '/measure/entry',
+      params: { metric: 'sprint_10', session: expect.any(String), from: 'history' },
+    });
+
+    // Re-date: sp-hand (1.65 s, typed in) moves back to the day it was really run.
+    mockParams = { metric: 'sprint_10', session: 'sp-hand', from: 'history' };
+    const result = await render(<Result />);
+    expect(texts(result.root)).toContain('这次是哪天测的？');
+    await press(result.root, '前一天');
+    const rows = await listSessionResults(mockDb, 1, 'sprint_10', true);
+    expect(toISODate(new Date(rows.find((r) => r.session_id === 'sp-hand')!.started_at))).toBe(addDays(today, -1));
+
+    // Drop: the whole record, every attempt in it, after asking.
+    const alert = jest.spyOn(Alert, 'alert').mockImplementationOnce((_t, _m, buttons) => {
+      buttons?.find((b) => b.text === '删除')?.onPress?.();
+    });
+    await press(result.root, '删除这次记录');
+    await act(async () => {});
+    alert.mockRestore();
+    expect((await listSessionResults(mockDb, 1, 'sprint_10', true)).some((r) => r.session_id === 'sp-hand')).toBe(false);
+    expect(await listTrials(mockDb, 'sp-hand')).toEqual([]);
+    expect(mockRouter.back).toHaveBeenCalled();
+  });
 });
 
 describe('mobility', () => {

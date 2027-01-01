@@ -1,7 +1,7 @@
-import { Stack } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { TrendChart } from '@/components/TrendChart';
 import { Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
@@ -113,7 +113,13 @@ export function ReachMetricHistory({ code }: { code: string }) {
               const prev = newestFirst[i + 1]?.value ?? null;
               const d = prev == null ? null : p.value - prev;
               return (
-                <View key={p.date} style={styles.tableRow}>
+                <Pressable
+                  key={p.date}
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('改 {date}', { date: shortDate(p.date) })}
+                  onPress={() => router.push({ pathname: '/workout/[date]', params: { date: p.date } })}
+                  style={styles.tableRow}
+                >
                   <Text style={[styles.dateCell, styles.dateCol]}>{shortDate(p.date)}</Text>
                   <Text style={[styles.valueCell, styles.col, styles.right]}>
                     {decimal(p.value, metric.decimals)} {metric.unit}
@@ -128,7 +134,7 @@ export function ReachMetricHistory({ code }: { code: string }) {
                   >
                     {d == null ? '—' : `${d >= 0 ? '+' : '−'}${decimal(Math.abs(d), metric.decimals)}`}
                   </Text>
-                </View>
+                </Pressable>
               );
             })}
           </>

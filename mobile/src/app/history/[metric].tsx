@@ -7,8 +7,8 @@ import { BodyTestMetricHistory } from '@/components/bodyTestHistory';
 import { ReachMetricHistory } from '@/components/reachHistory';
 import { FadeIn, PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
-import { Empty, LoadFailed, Loading } from '@/components/ui';
-import { listMetricResults, listSessionValues, sessionTimings, type SessionResult } from '@/db/repo';
+import { Button, Empty, LoadFailed, Loading } from '@/components/ui';
+import { listMetricResults, listSessionValues, newSessionId, sessionTimings, type SessionResult } from '@/db/repo';
 import { fastestSetLoads, listVbtSets } from '@/db/vbt';
 import { judgeChange, onPoorDay, trendBaseline } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
@@ -201,6 +201,14 @@ function MetricHistory({ metric }: { metric: string }) {
             <Text style={[styles.headCell, styles.right]}>{tr('较上次')}</Text>
           </View>
         </>
+      )}
+      {/* A result typed in from a note or from memory: the entry page asks which day it was measured on. */}
+      {def.capture.includes('manual') && (
+        <Button
+          label={tr('＋ 记一次')}
+          variant="secondary"
+          onPress={() => router.push({ pathname: '/measure/entry', params: { metric: def.code, session: newSessionId(), from: 'history' } })}
+        />
       )}
     </View>
   );
