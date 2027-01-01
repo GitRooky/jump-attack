@@ -2,6 +2,29 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(load): 登记每日负荷——任何一天都能记整节 RPE × 时长
+
+之前整节 RPE 和时长只能在「完成训练」后的卡片上填（`workout.session_rpe` / `duration_min`），没在 App 里开始过的
+那天（休息日自己练、比赛日、纸上的课）没法记负荷。现在补上：
+
+- `db/migrations.ts` v26：新增 `daily_load`（athlete_id、date、rpe、minutes，一天一格，唯一索引），只追加。
+- `db/load.ts`：`listSessionLoads` 改成返回按天的 `{ date, rpe, minutes }`——训练课自己的负荷 ＋ 手记的日子，
+  同一天两边都有时以训练课的为准；新增 `dailyLoadOf`（某天现在的 RPE / 分钟，带训练课时长作为提示）与
+  `saveDailyLoad`（有训练课的那天写进那节课，让课后卡片和这里一致；没课的日子写 `daily_load`；传空值即清除）。
+- `state/load.ts`：两处调用跟着改成按天读。
+- `app/dailyload.tsx`（新增，`/dailyload`「登记每日负荷」）：前一天 / 今天 / 后一天切日子；0–10 的 RPE 一次点选，
+  时长手填（当天有训练课时按开始到结束预填并提示），当场算出这天的负荷；保存 / 清除；下面列出最近 14 天记下的
+  负荷，点一行就能改。
+- 入口：`app/load.tsx`（负荷曲线）顶部多了「登记每日负荷」按钮；`app/(tabs)/train.tsx` 当天卡片多了
+  「登记这天的负荷 ›」，已记过则显示「这天的负荷 N（RPE × 分钟）· 改 ›」，休息日也能点。
+- `app/_layout.tsx`：注册 `dailyload` 路由。
+- `i18n/en.ts`：新增词条配了英文。
+- 测试：`db/__tests__/load.test.ts` 加「一天一格、可改可清」「各人各自」「有训练课就写进那节课」「两边都有时以
+  那节课为准」「时长用课上的时钟作提示」；`app/__tests__/dailyLoad.test.tsx` 加「点 RPE ＋ 填分钟 → 保存 →
+  负荷 480」「清除后不留负荷」「按训练页给的日子打开、前一天能往回走」「训练页的入口与已记负荷」；`backup.test.ts`
+  的表清单、`migrations.test.ts` 版本钉 25 → 26 同步。
+- `README.md` / `README.en.md` 训练一行补上一天多节课与登记每日负荷；`docs/system-design.md` 数据模型补一行。
+
 ## 2027-01-01 · feat(train): 一天可以排好几节课，内容可选模版或自己改，还能存成模版
 
 - `db/migrations.ts` v25：新增两张表（只追加）——

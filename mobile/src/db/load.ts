@@ -1,7 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { toISODate, type ISODate } from '@/domain/dates';
+import { clockMinutes, workoutMinutes } from '@/domain/load';
 import { METRICS } from '@/domain/metrics';
+
+import { withWriteTx } from './lock';
 
 /**
  * CMJ sessions for readiness, each read as the mean of its best 3 jumps (all of them when fewer): the mean picks
@@ -39,13 +42,72 @@ export async function listVideoCmjSessions(db: SQLiteDatabase, athleteId: number
   return new Set(rows.map((r) => r.id));
 }
 
-/** Workouts given a session RPE and minutes, across the athlete's plans. */
-export async function listSessionLoads(db: SQLiteDatabase, athleteId: number): Promise<{ started_at: string; rpe: number; minutes: number }[]> {
-  return db.getAllAsync(
-    `SELECT w.started_at, w.session_rpe AS rpe, w.duration_min AS minutes FROM workout w JOIN plan p ON p.id = w.plan_id
-     WHERE p.athlete_id = ? AND w.session_rpe IS NOT NULL AND w.duration_min IS NOT NULL ORDER BY w.started_at`,
+/**
+ * The days given a session RPE and minutes: a workout's own (typed on the workout, or on the finish card) and the
+ * days logged by hand in 登记每日负荷 (daily_load) that have no workout load. One entry per day, a workout's load
+ * winning over a hand-logged one for the same date.
+ */
+export async function listSessionLoads(db: SQLiteDatabase, athleteId: number): Promise<{ date: ISODate; rpe: number; minutes: number }[]> {
+  const rows = await db.getAllAsync<{ date: string | null; started_at: string | null; rpe: number; minutes: number }>(
+    `SELECT NULL AS date, w.started_at, w.session_rpe AS rpe, w.duration_min AS minutes
+       FROM workout w JOIN plan p ON p.id = w.plan_id
+      WHERE p.athlete_id = ? AND w.session_rpe IS NOT NULL AND w.duration_min IS NOT NULL
+     UNION ALL
+     SELECT d.date, NULL AS started_at, d.rpe, d.minutes FROM daily_load d WHERE d.athlete_id = ?
+     ORDER BY 2, 1`,
+    athleteId,
     athleteId,
   );
+  const byDate = new Map<ISODate, { date: ISODate; rpe: number; minutes: number }>();
+  // Workouts first, so a workout's own load wins over a hand-logged row for the same day.
+  for (const r of rows.filter((row) => row.started_at != null)) {
+    const date = toISODate(new Date(r.started_at!));
+    if (!byDate.has(date)) byDate.set(date, { date, rpe: r.rpe, minutes: r.minutes });
+  }
+  for (const r of rows.filter((row) => row.date != null)) {
+    if (!byDate.has(r.date as ISODate)) byDate.set(r.date as ISODate, { date: r.date as ISODate, rpe: r.rpe, minutes: r.minutes });
+  }
+  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * The day's own load as it stands, with the workout's clock as a hint for the minutes when the day has a workout but
+ * no load yet. Nulls mean nothing has been logged for the day.
+ */
+export async function dailyLoadOf(db: SQLiteDatabase, athleteId: number, date: ISODate): Promise<{ rpe: number | null; minutes: number | null; hint: number | null }> {
+  const workout = await db.getFirstAsync<{ session_rpe: number | null; duration_min: number | null; started_at: string; finished_at: string | null; start_time: string | null }>(
+    `SELECT w.session_rpe, w.duration_min, w.started_at, w.finished_at, w.start_time
+       FROM workout w JOIN plan p ON p.id = w.plan_id
+      WHERE p.athlete_id = ? AND w.date = ? ORDER BY w.id DESC`,
+    athleteId,
+    date,
+  );
+  const logged = await db.getFirstAsync<{ rpe: number; minutes: number }>('SELECT rpe, minutes FROM daily_load WHERE athlete_id = ? AND date = ?', athleteId, date);
+  const rpe = workout?.session_rpe ?? logged?.rpe ?? null;
+  const minutes = workout?.duration_min ?? logged?.minutes ?? null;
+  const hint = workout ? (workout.start_time ? clockMinutes(date, workout.start_time, workout.finished_at) : workoutMinutes(workout.started_at, workout.finished_at)) : null;
+  return { rpe, minutes, hint };
+}
+
+/**
+ * Saves one day's load: onto the day's workout when it has one (so the workout's own card and this screen agree), else
+ * into daily_load. Nulls clear the day. A day with a workout keeps its load on the workout row only.
+ */
+export async function saveDailyLoad(db: SQLiteDatabase, athleteId: number, date: ISODate, v: { rpe: number | null; minutes: number | null }): Promise<void> {
+  await withWriteTx(db, async () => {
+    const workout = await db.getFirstAsync<{ id: number }>(
+      'SELECT w.id FROM workout w JOIN plan p ON p.id = w.plan_id WHERE p.athlete_id = ? AND w.date = ? ORDER BY w.id DESC',
+      athleteId,
+      date,
+    );
+    await db.runAsync('DELETE FROM daily_load WHERE athlete_id = ? AND date = ?', athleteId, date);
+    if (workout) {
+      await db.runAsync('UPDATE workout SET session_rpe = ?, duration_min = ? WHERE id = ?', v.rpe, v.minutes, workout.id);
+      return;
+    }
+    if (v.rpe == null || v.minutes == null) return;
+    await db.runAsync('INSERT INTO daily_load (athlete_id, date, rpe, minutes) VALUES (?, ?, ?, ?)', athleteId, date, v.rpe, v.minutes);
+  });
 }
 
 const JUMP_CODES = METRICS.filter((m) => m.category === 'jump').map((m) => m.code);

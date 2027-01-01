@@ -296,6 +296,8 @@ function PlanView({
   const shown = planned ? sessionFor(planned, workout, isToday ? readiness.readiness : null, injury?.light) : null;
   // The load lines the readiness card shows; the advice rules read the same numbers behind them (domain/rules.ts).
   const loadLines = loads.map((l) => loadNote(l.name, l.entries, today)).filter((n): n is LoadLine => n != null);
+  // The selected day's own load (RPE × minutes), logged on its workout or by hand in 登记每日负荷.
+  const dayLoad = loads.find((l) => l.key === 'session')?.entries.find((e) => e.date === selected)?.load ?? null;
   // Today's session as it will be trained: what the jump rules read (foot contacts, depth jumps).
   const todayJump = isToday && shown ? { contacts: plannedContacts(shown.session), depthJump: shown.session.items.some((p) => p.code === 'depth_jump') } : null;
   const next = planned ? null : nextSession(template, plan, addDays(selected, 1));
@@ -531,6 +533,17 @@ function PlanView({
               ) : (
                 <Text style={text.caption}>{tr('到那天再开始')}</Text>
               )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={dayLoad != null ? tr('改这天的负荷') : tr('登记这天的负荷')}
+                onPress={() => router.push({ pathname: '/dailyload', params: { date: selected } })}
+              >
+                <Text style={styles.rowLink}>
+                  {dayLoad != null
+                    ? tr('这天的负荷 {load}（RPE × 分钟）· 改 ›', { load: Math.round(dayLoad) })
+                    : tr('登记这天的负荷 ›')}
+                </Text>
+              </Pressable>
             </>
           ) : (
             <View style={{ gap: 4 }}>
@@ -545,9 +558,22 @@ function PlanView({
                 </View>
               ))}
               {daysBetween(selected, today) >= 0 && (
-                <Pressable accessibilityRole="button" onPress={addSession}>
-                  <Text style={styles.rowLink}>{tr('＋ 加一节课（休息日也能自己排）')}</Text>
-                </Pressable>
+                <>
+                  <Pressable accessibilityRole="button" onPress={addSession}>
+                    <Text style={styles.rowLink}>{tr('＋ 加一节课（休息日也能自己排）')}</Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={dayLoad != null ? tr('改这天的负荷') : tr('登记这天的负荷')}
+                    onPress={() => router.push({ pathname: '/dailyload', params: { date: selected } })}
+                  >
+                    <Text style={styles.rowLink}>
+                      {dayLoad != null
+                        ? tr('这天的负荷 {load}（RPE × 分钟）· 改 ›', { load: Math.round(dayLoad) })
+                        : tr('登记这天的负荷 ›')}
+                    </Text>
+                  </Pressable>
+                </>
               )}
             </View>
           )}

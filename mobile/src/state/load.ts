@@ -17,7 +17,7 @@ export async function loadTrainingLoads(db: SQLiteDatabase, athleteId: number): 
   const [sessions, sets, tests] = await Promise.all([listSessionLoads(db, athleteId), listLoggedSets(db, athleteId), listTestJumpDays(db, athleteId)]);
   const day = (iso: string) => toISODate(new Date(iso));
   return [
-    { key: 'session', name: tr('整体负荷'), entries: sessions.map((s) => ({ date: day(s.started_at), load: sessionLoad(s.minutes, s.rpe)! })) },
+    { key: 'session', name: tr('整体负荷'), entries: sessions.map((s) => ({ date: s.date, load: sessionLoad(s.minutes, s.rpe)! })) },
     { key: 'jump', name: tr('跳跃负荷'), entries: jumpLoads(sets.map((s) => ({ date: day(s.started_at), reps: s.reps, exercise: exerciseIn(s.template_code, s.exercise_code) })), tests) },
   ];
 }
@@ -41,8 +41,7 @@ export type LoadCurves = {
 /** The load and sleep curves of a chosen stretch of days, for the 「生成负荷曲线」 screen. */
 export async function loadCurves(db: SQLiteDatabase, athleteId: number, from: ISODate, to: ISODate): Promise<LoadCurves> {
   const [sessions, days] = await Promise.all([listSessionLoads(db, athleteId), listRecoveryDays(db, athleteId)]);
-  const day = (iso: string) => toISODate(new Date(iso));
-  const loads: DailyLoad[] = sessions.map((s) => ({ date: day(s.started_at), load: sessionLoad(s.minutes, s.rpe)! }));
+  const loads: DailyLoad[] = sessions.map((s) => ({ date: s.date, load: sessionLoad(s.minutes, s.rpe)! }));
   return {
     from,
     to,
