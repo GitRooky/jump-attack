@@ -11,10 +11,11 @@ import { FadeIn, Swap } from '@/components/motion';
 import { useTabTopEdges } from '@/components/DemoBanner';
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
 import { newSessionId } from '@/db/repo';
-import { insertDeload } from '@/db/training';
-import { addDays, daysBetween, shortDate, weekday, weekdayNames, type ISODate } from '@/domain/dates';
+import { setWeekMark } from '@/db/training';
+import { addDays, daysBetween, mondayOf, shortDate, weekday, weekdayNames, type ISODate } from '@/domain/dates';
+import { sessionAdvice, type AdviceItem } from '@/domain/advice';
 import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
-import { blockPosition, DELOAD_DAYS, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, weekDays } from '@/domain/plan';
+import { blockPosition, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, weekDays, weekMark } from '@/domain/plan';
 import { APPROACH_TOUCH } from '@/domain/metrics';
 import { loadNote } from '@/domain/load';
 import { injuryStatus, type InjuryEntry } from '@/domain/injury';
@@ -104,26 +105,19 @@ export default function Train() {
               selected={selected}
               onSelect={setSelected}
               starting={starting}
-              onDeload={() =>
-                // Every later week moves back one and there is no taking it out again: ask before doing it.
-                Alert.alert(tr('从今天开始减量周？'), tr('接下来 {DELOAD_DAYS} 天按减量版练，之后的计划顺延一周。', { DELOAD_DAYS }), [
-                  { text: tr('取消'), style: 'cancel' },
-                  {
-                    text: tr('开始减量周'),
-                    onPress: async () => {
-                      setStarting(true);
-                      try {
-                        await insertDeload(db, data.plan, today);
-                        bumpDbVersion(db);
-                        reload();
-                      } catch (e) {
-                        Alert.alert(tr('没能开始减量周'), String(e));
-                      } finally {
-                        setStarting(false);
-                      }
-                    },
-                  },
-                ])
+              onDeload={(week, deload) =>
+                void (async () => {
+                  setStarting(true);
+                  try {
+                    await setWeekMark(db, data.plan.id, week, deload);
+                    bumpDbVersion(db);
+                    reload();
+                  } catch (e) {
+                    Alert.alert(tr('没能记下这一周'), String(e));
+                  } finally {
+                    setStarting(false);
+                  }
+                })()
               }
               onSuggestion={async (accept) => {
                 if (!advice.suggestion) return;
@@ -193,7 +187,8 @@ function PlanView({
   onSelect: (d: ISODate) => void;
   starting: boolean;
   onStart: (date: ISODate, makeUp?: boolean) => void;
-  onDeload: () => void;
+  /** Records the athlete's answer for one week (its Monday): deload or not. */
+  onDeload: (week: ISODate, deload: boolean) => void;
   onSuggestion: (accept: boolean) => void;
 }) {
   const { plan, template, workouts } = data;
@@ -222,9 +217,11 @@ function PlanView({
         : block
           ? blockLabel(block, blockSpec)
           : tr('第 {week}{p} 周 · {PHASE_NAMES}', { week: week + 1, p: total ? ` / ${total}` : '', PHASE_NAMES: PHASE_NAMES[phase] });
-  // One suggestion per fatigue spell: not while a deload is running or right after one.
-  const recentDeload = (plan.deloads ?? []).some((d) => daysBetween(d, today) < DELOAD_DAYS * 2);
-  const suggestDeload = readiness.streak >= DELOAD_STREAK && !finished && !recentDeload;
+  // Whether this calendar week is a deload week is the athlete's call, asked once a week: undefined = not answered.
+  const thisWeek = mondayOf(today);
+  const weekDeload = weekMark(plan, today);
+  const askWeek = weekDeload === undefined && daysBetween(plan.startDate, today) >= 0 && !finished;
+  const suggestDeload = readiness.streak >= DELOAD_STREAK && !finished && weekDeload !== true;
 
   const planned = planDay(template, plan, selected);
   const workout = byDate.get(selected);
@@ -281,12 +278,35 @@ function PlanView({
         </Card>
       )}
 
+      {isToday && askWeek && (
+        <Card style={{ gap: 10 }}>
+          <Text style={text.section}>{tr('这周是减载周吗？')}</Text>
+          <Text style={text.muted}>{tr('每周都要你来说一次：是的话这一周按减载练（组数约 −40%，RPE −1.5，取消最大强度），不是就照计划练。')}</Text>
+          <View style={styles.weekChoice}>
+            <Button label={tr('是，减载')} onPress={() => onDeload(thisWeek, true)} busy={starting} style={styles.weekBtn} />
+            <Button label={tr('不，照计划')} variant="secondary" onPress={() => onDeload(thisWeek, false)} busy={starting} style={styles.weekBtn} />
+          </View>
+        </Card>
+      )}
+
       {isToday && suggestDeload && (
         <Card style={styles.deload}>
-          <Text style={[text.section, { color: colors.warn }]}>{tr('建议插入一周减量')}</Text>
-          <Text style={text.muted}>{tr('最近 {streak} 次测量都有疲劳信号。从今天起练 {DELOAD_DAYS} 天减量版（组数约 −40%，RPE −1.5，取消最大强度），之后的计划顺延一周。', { streak: readiness.streak, DELOAD_DAYS })}</Text>
-          <Button label={tr('从今天开始减量周')} onPress={onDeload} busy={starting} />
+          <Text style={[text.section, { color: colors.warn }]}>{tr('建议把这周当减载周')}</Text>
+          <Text style={text.muted}>{tr('最近 {streak} 次测量都有疲劳信号。减载周组数约 −40%，RPE −1.5，取消最大强度；要不要减载由你决定。', { streak: readiness.streak })}</Text>
+          <Button label={tr('把本周设为减载周')} onPress={() => onDeload(thisWeek, true)} busy={starting} />
         </Card>
+      )}
+
+      {isToday && (
+        <AdviceCard
+          items={sessionAdvice({
+            readiness,
+            injury,
+            loads,
+            deloadWeek: weekDeload === true,
+            daysToGoal: plan.goalDate ? daysBetween(today, plan.goalDate) : null,
+          })}
+        />
       )}
 
       <Swap id={selected}>
@@ -323,12 +343,17 @@ function PlanView({
               {planned.goal === 'test' ? (
                 <TestDayActions today={isToday} />
               ) : daysBetween(selected, today) >= 0 ? (
-                <Button
-                  label={workout?.finishedAt ? tr('查看训练记录') : workout ? tr('继续训练') : isToday ? tr('开始训练') : tr('补记这次训练')}
-                  variant={workout?.finishedAt ? 'secondary' : 'primary'}
-                  busy={starting}
-                  onPress={() => onStart(selected)}
-                />
+                <>
+                  <Button
+                    label={workout?.finishedAt ? tr('查看训练记录') : workout ? tr('继续训练') : isToday ? tr('开始训练') : tr('补记这次训练')}
+                    variant={workout?.finishedAt ? 'secondary' : 'primary'}
+                    busy={starting}
+                    // Every week, before its first session: is this a deload week?
+                    disabled={isToday && askWeek && !workout}
+                    onPress={() => onStart(selected)}
+                  />
+                  {isToday && askWeek && !workout && <Text style={text.caption}>{tr('先回答上面「这周是减载周吗？」，再开始今天的训练。')}</Text>}
+                </>
               ) : (
                 <Text style={text.caption}>{tr('到那天再开始')}</Text>
               )}
@@ -350,6 +375,22 @@ function PlanView({
         </Card>
       </Swap>
     </>
+  );
+}
+
+/** What to watch in today's session (domain/advice.ts): read before starting, not during. */
+function AdviceCard({ items }: { items: AdviceItem[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Card style={{ gap: 8 }}>
+      <Button label={open ? tr('收起训练建议') : tr('训练建议')} variant="secondary" onPress={() => setOpen((o) => !o)} />
+      {open &&
+        items.map((item) => (
+          <Text key={item.text} style={[text.muted, item.level === 'warn' && { color: colors.warn }, item.level === 'good' && { color: colors.good }]}>
+            · {item.text}
+          </Text>
+        ))}
+    </Card>
   );
 }
 
@@ -450,6 +491,8 @@ const styles = StyleSheet.create({
   readiness: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.card },
   readinessLabel: { fontSize: 17, fontWeight: '700' },
   deload: { gap: 10, borderWidth: 1, borderColor: colors.warn },
+  weekChoice: { flexDirection: 'row', gap: 10 },
+  weekBtn: { flex: 1 },
   injuryLink: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
   cmj: { color: colors.text, fontFamily: fonts.numericBold, fontSize: 32 },
   cmjUnit: { color: colors.textMuted, fontSize: 14 },

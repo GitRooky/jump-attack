@@ -190,6 +190,10 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS injury_athlete ON injury (athlete_id, date);
   `,
+  `
+  -- Whether each training week is a deload week, as the athlete answered it (JSON array of {week, deload}).
+  ALTER TABLE plan ADD COLUMN week_marks TEXT NOT NULL DEFAULT '[]';
+  `,
 ];
 
 /**

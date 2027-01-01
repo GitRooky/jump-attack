@@ -3,7 +3,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Readiness } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
 import { nextSwaps } from '@/domain/floor';
-import type { Adjustment, LoggedSet, PlanBlock, PlanSettings } from '@/domain/plan';
+import type { Adjustment, LoggedSet, PlanBlock, PlanSettings, WeekMark } from '@/domain/plan';
 import { tr } from '@/i18n';
 
 import { safeJsonArray, safeJsonObject } from './json';
@@ -31,7 +31,7 @@ export type Workout = {
   swaps: Record<string, string>;
 };
 
-type PlanRow = { id: number; athlete_id: number; template_code: string; start_date: string; weekdays: string; deloads: string; blocks: string; goal_date?: string | null };
+type PlanRow = { id: number; athlete_id: number; template_code: string; start_date: string; weekdays: string; deloads: string; blocks: string; week_marks?: string | null; goal_date?: string | null };
 type WorkoutRow = {
   id: number;
   plan_id: number;
@@ -56,6 +56,7 @@ const toPlan = (r: PlanRow): Plan => ({
   weekdays: safeJsonArray<number>(r.weekdays, 'plan', r.id, 'weekdays'),
   deloads: safeJsonArray<ISODate>(r.deloads, 'plan', r.id, 'deloads'),
   blocks: safeJsonArray<PlanBlock>(r.blocks, 'plan', r.id, 'blocks'),
+  weekMarks: safeJsonArray<WeekMark>(r.week_marks ?? '[]', 'plan', r.id, 'week_marks'),
   ...(r.goal_date ? { goalDate: r.goal_date } : {}),
 });
 
@@ -123,6 +124,16 @@ export async function insertDeload(db: SQLiteDatabase, plan: Plan, start: ISODat
 export async function setBlocks(db: SQLiteDatabase, planId: number, blocks: PlanBlock[]): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync('UPDATE plan SET blocks = ? WHERE id = ?', JSON.stringify(blocks), planId);
+  });
+}
+
+/** Records the athlete's answer for one week (its Monday): deload or not. Answering again replaces it. */
+export async function setWeekMark(db: SQLiteDatabase, planId: number, week: ISODate, deload: boolean): Promise<void> {
+  await withWriteTx(db, async () => {
+    const row = await db.getFirstAsync<{ week_marks: string }>('SELECT week_marks FROM plan WHERE id = ?', planId);
+    const existing = row ? safeJsonArray<WeekMark>(row.week_marks, 'plan', planId, 'week_marks') : [];
+    const marks = [...existing.filter((m) => m.week !== week), { week, deload }].sort((a, b) => (a.week < b.week ? -1 : a.week > b.week ? 1 : 0));
+    await db.runAsync('UPDATE plan SET week_marks = ? WHERE id = ?', JSON.stringify(marks), planId);
   });
 }
 

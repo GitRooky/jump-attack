@@ -8,7 +8,7 @@ import { addTrial, ensureSession, listSessionResults, listTrials } from '@/db/re
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { getActivePlan, getWorkout, listSets, startPlan } from '@/db/training';
 import { addVbtSet, listVbtSets } from '@/db/vbt';
-import { addDays, toISODate } from '@/domain/dates';
+import { addDays, mondayOf, toISODate } from '@/domain/dates';
 
 import Home from '../(tabs)/index';
 import Train from '../(tabs)/train';
@@ -87,6 +87,11 @@ async function type(root: ReactTestInstance, label: string, value: string) {
 async function press(root: ReactTestInstance, label: string) {
   await act(async () => pressable(root, label).props.onPress());
   await act(async () => {});
+}
+
+/** The training tab's start button (its label changes as the day goes on). */
+function startButton(r: ReactTestRenderer): ReactTestInstance {
+  return r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === '开始训练'));
 }
 
 const mounted: ReactTestRenderer[] = [];
@@ -312,24 +317,26 @@ describe('recovery and the training tab', () => {
     expect(t).toContain('杠铃后蹲：4 组 → 3 组');
   });
 
-  it('suggests a deload week after three fatigued readings and inserts it', async () => {
+  it('asks whether the week is a deload week, and suggests one after three fatigued readings', async () => {
     await saveRecoveryDay(mockDb, 1, { date: addDays(today, -1), sleep: 5.2, sleepScore: 56 });
     await saveRecoveryDay(mockDb, 1, { date: addDays(today, -2), sleep: 5.1, sleepScore: 57 });
     const r = await render(<Train />);
-    expect(texts(r.root)).toContain('建议插入一周减量');
-    // It moves every later week back and there is no taking it out again, so it asks first.
-    const alert = jest.spyOn(Alert, 'alert');
-    const answer = (text: string) => alert.mockImplementationOnce((_t, _m, buttons) => buttons?.find((b) => b.text === text)?.onPress?.());
-    answer('取消');
-    await press(r.root, '从今天开始减量周');
-    expect((await getActivePlan(mockDb, 1))!.deloads).toEqual([]);
-    answer('开始减量周');
-    await press(r.root, '从今天开始减量周');
-    expect((await getActivePlan(mockDb, 1))!.deloads).toEqual([today]);
-    alert.mockRestore();
-    const t = texts(r.root);
-    expect(t).toContain('插入的减量周');
-    expect(t).not.toContain('建议插入一周减量');
+    // Nothing is assumed: the week is asked, and the session waits for the answer.
+    expect(texts(r.root)).toContain('这周是减载周吗？');
+    expect(texts(r.root)).toContain('建议把这周当减载周');
+    expect(startButton(r).props.disabled).toBe(true);
+
+    // Answering "no" keeps the week as planned, and the question does not come back.
+    await press(r.root, '不，照计划');
+    expect((await getActivePlan(mockDb, 1))!.weekMarks).toEqual([{ week: mondayOf(today), deload: false }]);
+    expect(texts(r.root)).not.toContain('这周是减载周吗？');
+    expect(startButton(r).props.disabled).toBe(false);
+
+    // The suggested deload sets the week's answer to yes, and the week then trains light.
+    await press(r.root, '把本周设为减载周');
+    expect((await getActivePlan(mockDb, 1))!.weekMarks).toEqual([{ week: mondayOf(today), deload: true }]);
+    expect(texts(r.root)).toContain('减量期');
+    expect(texts(r.root)).not.toContain('建议把这周当减载周');
   });
 });
 

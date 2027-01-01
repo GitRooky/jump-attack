@@ -95,17 +95,31 @@ export type PlanBlock = {
   declined?: string[];
 };
 
+/** One week's answer to "is this a deload week?"; `week` is the Monday of that calendar week. */
+export type WeekMark = { week: ISODate; deload: boolean };
+
 export type PlanSettings = {
   templateCode: string;
   startDate: ISODate;
   weekdays: number[];
   /** First days of 7-day deload weeks inserted after repeated fatigue; each pushes the rest of the plan back a week. */
   deloads?: ISODate[];
+  /**
+   * Whether each training week is a deload week, as the athlete answered it. Nothing is assumed: a week with no entry
+   * has not been answered yet, and no week is made a deload week without an answer.
+   */
+  weekMarks?: WeekMark[];
   /** Block plans only: the blocks in order. The first starts with the plan. */
   blocks?: PlanBlock[];
   /** The athlete's dunk goal date (see domain/goal.ts): the taper before it and the dunk test on it. */
   goalDate?: ISODate | null;
 };
+
+/** What the athlete answered for the calendar week `date` falls in: undefined while it is still unanswered. */
+export function weekMark(s: PlanSettings, date: ISODate): boolean | undefined {
+  const monday = mondayOf(date);
+  return (s.weekMarks ?? []).find((m) => m.week === monday)?.deload;
+}
 
 export type PlannedSession = {
   date: ISODate;
@@ -207,14 +221,17 @@ export function planDay(t: PlanTemplate, s: PlanSettings, date: ISODate): Planne
   if (slot < 0) return null;
   // The taper replaces whatever the week planned, an inserted deload included.
   const tapered = goal === 'taper' ? { goal } : {};
+  // A week the athlete marked as a deload week is trained light, whichever block or week it is (see `weekMark`).
+  const marked = weekMark(s, date) === true;
   const block = t.blocks ? blockAt(s, planDate) : null;
   if (t.blocks && block) {
     const bt = t.blocks[block.type];
-    const spec = goal ? TAPER : inserted ? (bt.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD) : bt.weeks[block.week];
+    const deload = bt.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD;
+    const spec = goal ? TAPER : inserted || marked ? deload : bt.weeks[block.week];
     const session = blockSession(bt, slot, s.blocks![block.index].extras ?? []);
     return { date, week, phase: spec.phase, session: scaleSession(session, spec), ...(inserted ? { inserted } : {}), block, ...tapered };
   }
-  const spec = goal ? TAPER : inserted ? (t.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD) : t.weeks[week % t.weeks.length];
+  const spec = goal ? TAPER : inserted || marked ? (t.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD) : t.weeks[week % t.weeks.length];
   return { date, week, phase: spec.phase, session: scaleSession(t.sessions[slot % t.sessions.length], spec), ...(inserted ? { inserted } : {}), ...tapered };
 }
 

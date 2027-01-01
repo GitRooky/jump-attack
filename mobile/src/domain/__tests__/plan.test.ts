@@ -18,6 +18,7 @@ import {
   summarizeWorkout,
   type PlanSettings,
   type SessionTemplate,
+  weekMark,
 } from '../plan';
 import { DUNK_TEST_SESSION, TAPER } from '../goal';
 import { BLOCK_PLAN_CODE, defaultWeekdays, getTemplate, TEMPLATES } from '../templates';
@@ -103,6 +104,34 @@ describe('inserted deload weeks', () => {
     expect(planWeekOf(withDeload, '2026-11-09')).toBe(2);
     expect(planFinished(fourPlusOne, withDeload, '2026-11-23')).toBe(false);
     expect(planFinished(fourPlusOne, withDeload, '2026-11-30')).toBe(true);
+  });
+});
+
+describe('weeks the athlete marked as deload weeks', () => {
+  // Week 0 of the plan is Mon 2026-10-19 – Sun 10-25; the athlete answers it with "no", week 1 with "yes".
+  const marked: PlanSettings = { ...settings, weekMarks: [{ week: '2026-11-02', deload: true }, { week: '2026-10-19', deload: false }] };
+
+  it('reads the answer by calendar week, and says nothing for a week not answered yet', () => {
+    expect(weekMark(marked, '2026-11-04')).toBe(true);
+    expect(weekMark(marked, '2026-10-21')).toBe(false);
+    expect(weekMark(marked, '2026-11-11')).toBeUndefined();
+    expect(weekMark(settings, '2026-11-04')).toBeUndefined();
+  });
+
+  it('trains a marked week light without pushing the plan back', () => {
+    const asPlanned = planDay(fourPlusOne, settings, '2026-11-04')!;
+    const light = planDay(fourPlusOne, marked, '2026-11-04')!;
+    expect(light.phase).toBe('deload');
+    expect(light.inserted).toBeUndefined();
+    expect(light.week).toBe(asPlanned.week);
+    expect(light.session.items.some((p) => p.intense)).toBe(false);
+    expect(item(light.session, 'pogo')!.sets).toBeLessThan(item(asPlanned.session, 'pogo')!.sets);
+    // The rest of the plan still lines up with the calendar.
+    expect(planDay(fourPlusOne, marked, '2026-11-09')).toEqual(planDay(fourPlusOne, settings, '2026-11-09'));
+  });
+
+  it('leaves a week the athlete said no to exactly as planned', () => {
+    expect(planDay(fourPlusOne, marked, '2026-10-21')).toEqual(planDay(fourPlusOne, settings, '2026-10-21'));
   });
 });
 
