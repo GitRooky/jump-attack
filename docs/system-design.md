@@ -63,7 +63,7 @@
 - 逐帧标记：`expo-video` / AVFoundation 逐帧 seek
 - 自动打点（第二阶段）：Apple Vision 人体姿态或 MediaPipe Pose
 - Apple 健康：`@kingstinct/react-native-healthkit`
-- 本地存储：SQLite（`expo-sqlite` + Drizzle ORM）；规则引擎为纯 TypeScript 模块
+- 本地存储：SQLite（`expo-sqlite` + Drizzle ORM）；规则引擎为纯 TypeScript 模块（训练建议的规则库见 [advice-rules.md](advice-rules.md)）
 - 云同步 / 教练端（可选）：自己的后端（`server/`，Node 22 + SQLite，账号 + 教练/运动员队伍权限）
 
 只做 iOS 且追求极致相机性能，也可选 Swift + SwiftUI，代价是以后做安卓/网页要重写。

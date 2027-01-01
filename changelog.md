@@ -2,6 +2,40 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(advice): 训练建议改成一套本地规则库，每条规则带条件、出处和缺数据处理
+
+`domain/advice.ts` 原来是一串 if：数字和话写在一起，加一条建议就得改那段函数，也没写清每个数字从哪本书来。
+这一版把它拆成「事实」和「规则」两层：`domain/rules.ts` 是一张规则表，`domain/advice.ts` 只把训练页手上的东西
+凑成一张 `RuleFacts` 交进去。规则全是纯函数——不读时钟、不读网络、不写库，所以离线能用，同一份同步数据在
+哪台设备上都是同一句话。
+
+- `domain/rules.ts`（新增）：`RuleFacts` 事实快照（今天、准备度、伤病、两条每日负荷、减载周、目标日、今天这堂
+  课调完以后的脚触地与跳深、深蹲 ÷ 体重、体重、摸高记录）、`RULES` 19 条规则、`runRules`（warn → info → good，
+  同级按表内顺序），每条规则带 `id`、`source`（书里的页码或仓库里已有的阈值）和 `when` / `say`。新增的规则：
+  `jump-cap`（今天计划触地 > 140 次）、`plyo-spacing`（昨天刚跳过、今天又要跳）、`strength-base`（今天有跳深但
+  深蹲 1RM < 1.5 × 体重）、`heavy-athlete`（体重 > 100 kg 还在练跳跃）、`reach-gain` / `reach-technique`
+  （上次摸高的助跑加成，≤ 2.6 cm 提示练助跑节奏）、`reach-down`（最近一次摸高比前 ≥ 3 次的均值低 > 5 %，也算
+  疲劳信号）。已有的 12 条（减载周、连续疲劳、准备度三态、CMJ 掉幅、睡眠告警、睡眠没记、负荷高/正常、伤病、
+  赛前减量）搬到规则表里，文字和阈值没有改。
+- `domain/advice.ts`：只留 `AdviceInput` → `toFacts` → `sessionAdvice`；`AdviceInput` 新增 `today`、`plan`、
+  `squatRatio`、`bodyMassKg`、`reach`，`loads` 从「渲染好的文字」换成 `{ key, name, entries }` 的每日负荷，规则
+  自己读数字。`AdviceItem` 多了 `id` 和 `source`。
+- `domain/plan.ts`：新增 `plannedContacts(session)`，脚触地按 summarizeWorkout 与 jumpLoads 同样的口径数
+  （单腿组 ×2），课后和课前的数字能对上。
+- `domain/load.ts` / `state/load.ts`：`LoadKey`（`session` / `jump`）提到 domain，`NamedLoad` 带 `key`；规则按
+  key 找跳跃负荷，换语言也不会认错。
+- `app/(tabs)/train.tsx`：训练页在 `load()` 里多取一次已缓存的诊断（`cachedDiagnosis`）拿深蹲 ÷ 体重，把今天
+  这堂课（准备度、伤病调整之后）的脚触地与跳深、体重、这期计划的摸高记录一起交给 `sessionAdvice`。
+- `docs/advice-rules.md`（新增）：规则表（id / 什么时候说 / 级别 / 出处）、阈值和它们在哪、数据不够时怎么办、
+  加一条规则的步骤、已知缺口（没有训练状态与赛季字段、01 表 19.6 的中/高两列 OCR 坏了、没有每日自感问卷）。
+- `i18n/en.ts`：新增 8 条中文词条都配了英文，规则表的出处用英文缩写、不进词典。
+- 测试：新增 `domain/__tests__/rules.test.ts`（每条规则一份触发数据、全部未知时只出两条「去记数据」的提示、
+  缺数据不出判断、分级排序、同一份数据任何顺序都给出同样的行、跳跃间隔与摸高基线的边界）、
+  `scripts/__tests__/rules.test.ts`（文档和 `RULES` 的 id 一一对应）；`domain/__tests__/advice.test.ts` 按新的
+  `AdviceInput` 重写，`plan.test.ts` 补 `plannedContacts` 一组。
+- `README.md` / `README.en.md`、`site/index.html` 与 `site/i18n.js`、`docs/system-design.md`：训练那一行和产品页
+  写明训练建议由本地规则库给出，并指到 `docs/advice-rules.md`。
+
 ## 2027-01-01 · feat(workout): 每节课记开始时间，并可录入原地到三步助跑的摸高
 
 新增需求 1：每次训练课要能记录开始时间，还能选择是否可录入跳跃指标，四种可选（原地摸高、一步助跑摸高、

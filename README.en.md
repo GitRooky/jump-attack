@@ -111,7 +111,7 @@ Each entry point keeps separate local data. To bring records from Expo Go or the
 | ⏱ **Speed** | 10 / 30 / 50 / 100 m sprints | Frame by frame from slow motion, or typed in from timing gates or a stopwatch (compared separately) |
 | 🏋️ **VBT** | Bar speed for squat, power clean, high pull and squat jump | Type in readings from a velocity device, read a screenshot with Gemini, or film the lift to get bar travel; estimates squat 1RM |
 | 💚 **Recovery** | Sleep hours, sleep score | Type them in, read a health/watch screenshot with Gemini, or import from Apple Health with a Shortcut |
-| 🗓 **Training** | Blocks, today’s session, hand-picked exercises, session reports, injury log, load and sleep curves | Pick today’s exercises yourself (strength and track-and-field, alphabetical, numbered by group); say each week whether it is a deload week; three CMJs before training, averaged, with session advice drawn from sleep, load and injuries; log the start time with the session’s touch heights if you measured any (standing, one, two, three steps, cm), then the session RPE and minutes, prefilled from the start time, and draw the load and sleep curves over any range; log an injury per session (site, pain 0–10, impact on training) and a red light cuts the jumps; missed sessions can be made up on rest days |
+| 🗓 **Training** | Blocks, today’s session, hand-picked exercises, session reports, injury log, load and sleep curves | Pick today’s exercises yourself (strength and track-and-field, alphabetical, numbered by group); say each week whether it is a deload week; three CMJs before training, averaged, with session advice drawn from a local rule library (sleep, load, injuries, the depth-jump strength gate, touch baselines: 19 rules, each with its condition and its source, see [docs/advice-rules.md](docs/advice-rules.md)); log the start time with the session’s touch heights if you measured any (standing, one, two, three steps, cm), then the session RPE and minutes, prefilled from the start time, and draw the load and sleep curves over any range; log an injury per session (site, pain 0–10, impact on training) and a red light cuts the jumps; missed sessions can be made up on rest days |
 | 📈 **History** | Reach curve first, trends and full logs for every other metric | Only changes above the smallest meaningful change count as progress; mistakes can be edited or deleted |
 | ☁️ **Backup** | The whole database, backed up to your own cloud account | Syncs automatically after email sign-in; backup files can be exported and imported too |
 
@@ -124,7 +124,7 @@ jump-attack/
 ├── mobile/                 The app (Expo + React Native); run every command here
 │   ├── src/
 │   │   ├── app/            Screens (expo-router): home, training, history, me, and each test section
-│   │   ├── domain/         Pure calculations: jump height, RSI, force-velocity, 1RM, diagnosis, blocks, readiness
+│   │   ├── domain/         Pure calculations: jump height, RSI, force-velocity, 1RM, diagnosis, blocks, readiness, the advice rule library
 │   │   ├── db/             SQLite reads, writes and migrations (append-only, never edited)
 │   │   ├── sync/           Cloud backup and sync (Supabase)
 │   │   ├── components/     Reach tester, charts, diagnosis card, video frame marking and more
@@ -134,7 +134,7 @@ jump-attack/
 ├── site/                   Product page (plain HTML, published to /intro/ on the web app)
 ├── .github/workflows/      Publish the web app and cloud build after merges into main
 ├── design/                 UI design sources and icons
-└── docs/                   System design, privacy notes, README images
+└── docs/                   System design, the advice rule library, privacy notes, README images
 ```
 
 ```mermaid
