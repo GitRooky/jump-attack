@@ -2,6 +2,29 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(profile): 首页显示身高、体重和站立摸高；身高体重进历史曲线
+
+- `db/migrations.ts` v24：`athlete.height_cm REAL`（身高，cm）；只追加。
+- `db/repo.ts`：`Athlete.height_cm`，读写都带上这一列。
+- `domain/profile.ts`：档案读数加 `height`（身高，120–230 cm，和 `HEIGHT` 指标同一把尺）。
+- `domain/metrics.ts`：新增 `HEIGHT`（code `height`，category recovery，cm，neutral）并加进 `METRICS` —— 身高像
+  体重一样，在历史页有一行、点开是它自己的趋势页。
+- `db/bodyMass.ts`：把「一天一格的体重」抽成通用的 `listBodyMetric` / `recordBodyMetric`，新增
+  `listBodyHeight` / `recordBodyHeight`（存的是 `test_session` 的 `height` 指标，和体重互不串）。
+- `app/(tabs)/me.tsx`：档案加「身高（cm）」一栏；保存时若身高变了（或还没有任何读数）就记一条当天的身高读数，
+  和体重一样。
+- `app/(tabs)/index.tsx`：摸高器下面新增 `BodyStats` —— 身高 / 体重 / 站立摸高三个数（没填的显示「—」并提示去
+  「我的」补），点一下进「我的」。
+- `domain/demoAthlete.ts`：示例运动员补 185 cm 身高和一条身高读数。
+- `state/dbCache.ts`：`athleteProfileKey` 带上身高，改身高就刷新缓存。
+- `i18n/en.ts`：新增词条配了英文。
+- 测试：`profile.test.ts` 加身高读数与越界；`db/__tests__/bodyMass.test.ts` 加身高的“一天一格、与体重互不串、
+  各人各自”；`me.test.tsx` 加「填身高 → 保存 → 历史里有一条读数、重复保存不重复记」；`dunkHome.test.tsx` 加
+  「没填时提示去「我的」」「首页显示 178 / 80 / 240」「历史页列出身高体重并能打开各自的趋势页」三组；
+  `migrations.test.ts` 版本钉 23 → 24 并补 drop 列，`injury.test.ts`、`repo.test.ts` 同步。
+- `README.md` / `README.en.md`、`site/index.html` 与 `site/i18n.js`：恢复与历史两行补上身高体重；
+  `docs/system-design.md` 的 `athlete` 一行补身高。
+
 ## 2027-01-01 · refactor(history): 体测指标进「历史」页，点一行就是它的趋势
 
 按「所有测试指标记录都放在 history 页」的意思改：体测（1RM、测力台、Keiser）不再有自己的曲线页，改成和其它
