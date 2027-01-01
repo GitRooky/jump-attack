@@ -30,8 +30,8 @@ swiftc -O tools/period-log/ocr.swift -o /tmp/period-log/ocr
 /tmp/period-log/ocr /tmp/period-log/img/* > /tmp/period-log/ocr.tsv
 ```
 
-`ocr.tsv` is `file<TAB>x<TAB>y<TAB>w<TAB>h<TAB>text` per recognised line and is checked in next to the backup, because
-it pins the one step that cannot be reproduced on Linux or CI. A screenshot is only used when it names its day
+`ocr.tsv` is `file<TAB>x<TAB>y<TAB>w<TAB>h<TAB>text` per recognised line; a copy is kept beside the backup in
+`backups/`, because it pins the one step that cannot be reproduced on Linux or CI. A screenshot is only used when it names its day
 (「Day9（2026.11.5）」) and yields at least two rows, and **a day with typed exercises always keeps them** — OCR only
 fills days with no typed exercises at all. Two screenshots in the document are named for the wrong day
 (`#18 (5K)-68.jpeg` says Day9, `(2026.10-60.jpeg)` says Day4); they land on the right date, so the day number is ignored
@@ -43,7 +43,7 @@ there.
 node tools/period-log/build-backup.mjs --ocr /tmp/period-log/ocr.tsv
 ```
 
-Writes `backups/period-training-log-<today>.json` and `.md` (both folders are gitignored — the log is personal data and
+Writes `backups/period-training-log-<today>.json` and `.md` (that folder is gitignored — the log is personal data and
 the backup replaces everything on the phone). Options: `--pages FILE`, `--ocr FILE` (leave it out to import only what
 was typed), `--out FILE`.
 
@@ -57,7 +57,7 @@ was typed), `--out FILE`.
 | `day_session` | one per session (上午 / 中午 / 下午 / 晚), with that session's RPE and minutes |
 | `set_log` | one per set; a set written `3x30s`, `2x30SL/R` or `3x10L/R` keeps its seconds / per-side note |
 | `daily_load` | days that only wrote a load (`bench 60kg 5-6`, `48min in total`, `主观感受 5-6分`) — no exercises |
-| `test_session`, `trial` | sleep nights (`rec_sleep`), body mass, standing / approach touch, 1RM |
+| `test_session`, `trial` | sleep nights (`rec_sleep`), body mass, approach touch, squat 1RM |
 | `injury` | the dated lines of the `injuries：` block |
 | `body_test` | force plate (`bt_*`), Keiser squat / calf, both raw watts and kg, plus the app's computed `bt_eur` / `bt_dsi` |
 
