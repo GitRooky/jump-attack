@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import type { ISODate } from '@/domain/dates';
 import { best, getMetric, type MetricDef } from '@/domain/metrics';
 import { timingOf, type Timing } from '@/domain/timing';
 
@@ -106,6 +107,17 @@ export async function ensureSessionInTx(db: SQLiteDatabase, sessionId: string, a
 /** Creates the session row on first use, so abandoned captures leave nothing behind. */
 export async function ensureSession(db: SQLiteDatabase, sessionId: string, athleteId: number, metricCode: string): Promise<void> {
   await withWriteTx(db, () => ensureSessionInTx(db, sessionId, athleteId, metricCode));
+}
+
+/**
+ * Files a session under another day: a test typed in from the memory of a few days ago, or one read off a note. Midday
+ * local time, the way the daily log's sessions are stamped, so the day survives any timezone rounding.
+ */
+export async function setSessionDate(db: SQLiteDatabase, sessionId: string, date: ISODate): Promise<void> {
+  const [y, m, d] = date.split('-').map(Number);
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE test_session SET started_at = ? WHERE id = ?', new Date(y, m - 1, d, 12).toISOString(), sessionId);
+  });
 }
 
 export type NewTrial = Omit<Trial, 'id' | 'created_at' | 'flight_ms' | 'fps' | 'takeoff_frame' | 'landing_frame' | 'video_uri' | 'load_kg' | 'detail'> &

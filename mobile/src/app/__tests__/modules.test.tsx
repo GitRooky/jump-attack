@@ -160,6 +160,22 @@ describe('jumps', () => {
     await type(entry.root, 'SJ 蹲跳（cm）', '150');
     expect(pressable(entry.root, '保存这一次').props.disabled).toBe(true);
   });
+
+  it('dates a typed touch height to the day it was measured', async () => {
+    mockParams = { metric: 'approach_touch', session: 'touch-past' };
+    const entry = await render(<ManualEntry />);
+    // Today until asked otherwise; the arrow forward stops at today.
+    expect(texts(entry.root)).toContain('今天');
+    expect(pressable(entry.root, '后一天').props.disabled).toBe(true);
+
+    await press(entry.root, '前一天');
+    await type(entry.root, '助跑摸高（cm）', '315');
+    await press(entry.root, '保存这一次');
+
+    const rows = await listSessionResults(mockDb, 1, 'approach_touch', false, 'top3');
+    const mine = rows.find((r) => r.session_id === 'touch-past')!;
+    expect(toISODate(new Date(mine.started_at))).toBe(addDays(today, -1));
+  });
 });
 
 describe('speed', () => {
