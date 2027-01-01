@@ -9,11 +9,12 @@ import { Icon } from '@/components/Icon';
 import { PressScale } from '@/components/motion';
 import { Button } from '@/components/ui';
 import { exportAthlete, findSameAthlete, importAthlete } from '@/db/athleteData';
+import { exportBackup } from '@/db/backup';
 import { listBodyHeight, listBodyMass, recordBodyHeight, recordBodyMass } from '@/db/bodyMass';
 import { LATEST_VERSION } from '@/db/migrations';
 import { clearSavedVideoUris, createAthlete, listVbtVideoUris, updateAthlete, type Athlete } from '@/db/repo';
 import { athleteName } from '@/domain/athletes';
-import { describeBackup, parseAthleteFile } from '@/domain/backup';
+import { backupFileName, describeBackup, parseAthleteFile } from '@/domain/backup';
 import { CLEARANCE_CM, dunkLine, RIM_CM } from '@/domain/dunk';
 import { toISODate } from '@/domain/dates';
 import { pushOff } from '@/domain/fvp';
@@ -21,7 +22,8 @@ import { parseGoalDate } from '@/domain/goal';
 import { readProfile } from '@/domain/profile';
 import { LANGS, tr } from '@/i18n';
 import { deleteSavedVideos, savedVideos } from '@/media/videos';
-import { pickBackupText, shareAthleteFile } from '@/sync/files';
+import { pickBackupText, saveBackupOver, shareAthleteFile } from '@/sync/files';
+import { loadedBackupName, rememberBackupAligned } from '@/sync/lastBackup';
 import { useAthlete } from '@/state/athlete';
 import { useLang, type LangChoice } from '@/state/lang';
 import { useOptionalSync } from '@/state/sync';
@@ -77,6 +79,8 @@ export default function Me() {
 
           <SyncRow />
 
+          <SaveAllRow />
+
           <PressScale scale={0.98} onPress={() => router.push('/gemini')} style={styles.athlete}>
             <Icon name="gallery" size={18} color={colors.textMuted} />
             <Text style={styles.athleteName}>{tr('AI 截图识读')}</Text>
@@ -92,6 +96,63 @@ export default function Me() {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * 保存全部: everything on this device written back over the backup file it was restored from, so the JSON in iCloud
+ * Drive (or on the computer) is the same one the app reads from and writes to. A device that never restored a file
+ * saves a fresh dated one instead.
+ */
+function SaveAllRow() {
+  const db = useSQLiteContext();
+  const [busy, setBusy] = useState(false);
+  const [name, setName] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    loadedBackupName().then((n) => {
+      if (live) setName(n);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  async function saveAll() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const backup = await exportBackup(db);
+      const target = name ?? backupFileName(new Date());
+      const how = await saveBackupOver(target, backup);
+      await rememberBackupAligned(backup.exported_at);
+      setName(target);
+      Alert.alert(
+        tr('已保存全部'),
+        how === 'overwritten'
+          ? tr('已写进 {name}', { name: target })
+          : how === 'shared'
+            ? tr('在分享面板里选同一个文件 {name}，再点「替换」。', { name: target })
+            : tr('已下载 {name}：把它放回备份文件夹，替换原来那份。', { name: target }),
+      );
+    } catch (e) {
+      console.error('Could not save everything:', e);
+      Alert.alert(tr('保存失败'), e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <PressScale scale={0.98} accessibilityLabel={tr('保存全部')} onPress={saveAll} style={styles.athlete}>
+      <Icon name="check" size={18} color={colors.accent} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.athleteName}>{tr('保存全部')}</Text>
+        <Text style={styles.footnote}>{busy ? tr('正在保存…') : name ? tr('写回 {name}', { name }) : tr('还没载入过备份文件，会存成新的一份')}</Text>
+      </View>
+      <Icon name="chevronRight" size={18} color={colors.textMuted} />
+    </PressScale>
   );
 }
 

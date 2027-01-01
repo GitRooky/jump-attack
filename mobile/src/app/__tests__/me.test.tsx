@@ -13,6 +13,21 @@ import Me from '../(tabs)/me';
 
 const mockDb = openMemoryDb();
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+// 保存全部: what it wrote, and which file it was told to write over.
+const mockSavedOver: { name: string; tables: string[] }[] = [];
+jest.mock('@/sync/files', () => ({
+  saveBackupOver: jest.fn(async (name: string, backup: { tables: Record<string, unknown> }) => {
+    mockSavedOver.push({ name, tables: Object.keys(backup.tables) });
+    return 'overwritten';
+  }),
+  pickBackupText: async () => null,
+  shareAthleteFile: async () => {},
+}));
+let mockLoadedName: string | null = 'period-training-log-2027-01-01-en.json';
+jest.mock('@/sync/lastBackup', () => ({
+  loadedBackupName: async () => mockLoadedName,
+  rememberBackupAligned: async () => {},
+}));
 // Three old copies of slow-motion clips, 94 MB in all.
 jest.mock('@/media/videos', () => ({ savedVideos: jest.fn(async () => ({ count: 3, bytes: 94_000_000 })), deleteSavedVideos: jest.fn(async () => {}) }));
 jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
@@ -48,6 +63,24 @@ async function render(): Promise<ReactTestRenderer> {
 
 beforeAll(async () => {
   await migrate(mockDb);
+});
+
+it('saves everything on the device back over the file it was restored from', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  const r = await render();
+  await act(async () => {});
+  // The row names the file it will write into.
+  expect(texts(r.root)).toContain('保存全部');
+  expect(texts(r.root)).toContain('写回 period-training-log-2027-01-01-en.json');
+
+  await act(async () => pressable(r.root, '保存全部').props.onPress());
+  await act(async () => {});
+  expect(mockSavedOver).toHaveLength(1);
+  expect(mockSavedOver[0].name).toBe('period-training-log-2027-01-01-en.json');
+  // Everything goes, not just the athlete's profile.
+  expect(mockSavedOver[0].tables).toEqual(expect.arrayContaining(['athlete', 'plan', 'workout', 'set_log', 'test_session', 'trial']));
+  expect(alert).toHaveBeenCalledWith('已保存全部', '已写进 period-training-log-2027-01-01-en.json');
+  alert.mockRestore();
 });
 
 it('saves the profile the dunk diagnosis reads', async () => {

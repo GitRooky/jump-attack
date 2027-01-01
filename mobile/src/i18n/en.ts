@@ -26,6 +26,15 @@ export const en: Record<string, string> = {
 
   '摸高 · 按助跑长度': 'Touch · by run-up',
 
+  '保存全部': 'Save all',
+  '已保存全部': 'Everything saved',
+  '已写进 {name}': 'Written into {name}',
+  '在分享面板里选同一个文件 {name}，再点「替换」。': 'In the share sheet pick the same file, {name}, then Replace.',
+  '已下载 {name}：把它放回备份文件夹，替换原来那份。': 'Downloaded {name}: put it back in the backups folder, replacing the old copy.',
+  '正在保存…': 'Saving…',
+  '写回 {name}': 'Writes back into {name}',
+  '还没载入过备份文件，会存成新的一份': 'No backup file loaded yet; this saves a new one',
+
   // app/(tabs)/index.tsx
   '正在加载': 'Loading',
   '没撤销成功': 'Couldn’t undo',
