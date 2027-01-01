@@ -142,6 +142,7 @@ jump-attack/
 │   └── scripts/            网页版打包
 ├── server/                 自己的后端：账号、教练/运动员队伍、整库备份（Node 22，零依赖）
 ├── backups/                备份文件放这里（在 iCloud 云盘内，不进 git），见「不架服务器的同步」
+├── tools/                  离线工具：精度基线、姿态 / VBT / 跳高验证、Pages 训练日志 → 备份，各有 README
 ├── site/                   产品介绍页（纯 HTML，发布到网页版的 /intro/）
 ├── .github/workflows/      合并进 main 后自动发布网页版和云端版
 ├── design/                 UI 设计稿源文件和图标
@@ -187,6 +188,7 @@ App 连到它只要在启动时给地址：`cd mobile && EXPO_PUBLIC_API_URL=htt
 
 - [产品介绍页](https://gitrooky.github.io/jump-attack/intro/)：中英双语，源码在 [site/](site/)
 - [系统方案](docs/system-design.md)：闭环设计、数据模型、开源选型
+- [训练日志导入](tools/period-log/README.md)：把 Apple Pages 里的训练记录转成 App 能恢复的备份文件
 - [UI 设计稿](https://claude.ai/artifact/TdA5bEMuYhctBQhrrQeKv9)：源文件在 [design/](design/)
 - [隐私说明](docs/privacy.md)
 
