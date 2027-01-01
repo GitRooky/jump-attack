@@ -2,6 +2,43 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(bodytest): 体测数据记录——按天手录 1RM / 测力台 / Keiser，选指标画多线曲线
+
+新模块【体测数据记录】。指标照 `ref/period training log.pages` 的测试日和
+`ref/training/测力台&Keiser测试数据.pdf` 那份报告来：1RM（全蹲、高翻、卧推）、测力台（CMJ 无摆臂 / 有摆臂跳高、
+SJ、DJ 30·45·60 的 RSI、触地时间、连续直腿跳 RSI、IMTP 峰值力 / 200 ms 力、EUR、DSI）、Keiser（深蹲、小腿峰值
+功率），共 17 个预设；不够用可以自己加指标（名字、单位、越高越好还是越低越好），删掉指标时它的数字一起删。
+「画曲线」按选中的区间和指标画多条线，每条线有自己的颜色、虚实和点形状。
+
+- `db/migrations.ts` v23：两张表——`body_test`（运动员、日期、指标、数值，`UNIQUE (athlete_id, date, metric)`）
+  和 `body_test_metric`（自定义指标：名字、单位、小数位、越高还是越低越好）；只追加。
+- `db/bodyTest.ts`（新增）：`listBodyTestRows`、`saveBodyTestDay`（一格一个值，写是 upsert，空值删掉那一格，
+  整天在一个事务里）、`listCustomMetrics` / `addCustomMetric` / `deleteCustomMetric`（连它的数字一起删）。
+- `domain/bodyTests.ts`（新增）：17 个预设指标（code / 组 / 名字 / 单位 / 小数位 / 是否越低越好）、`customCode` /
+  `customId`、`parseBodyTest`（0–10000，按指标的小数位取整，空 = 清掉）、`customMetricProblem`（名字 12 字内、
+  单位 6 字内、同名不许重复，预设名也算占用）、`bodyTestSeries`（区间内按日期排序、没记录的指标不画）、
+  `plotSeries`（单位相同画原值，不同则各按区间第一次的 % 画）、`seriesChange`（第一次 → 最后一次、变化与百分比、
+  最好一次按越高/越低取）、`bodyTestDays`、`firstBodyTestDate`。
+- `state/bodyTest.ts`、`state/dbCache.ts`：`loadBodyTest` / `cachedBodyTest`（行 + 自定义指标一起取）。
+- `components/MultiLineChart.tsx`（新增）：多指标曲线，`SERIES_STYLES` 六套「颜色 + 虚实 + 点形状」（圆 / 方 /
+  三角 / 菱形），x 轴用真实日期，y 轴是 plotSeries 给的数；读屏文案写清哪几条线、是不是百分比。
+- `app/bodytest/index.tsx`（新增「体测数据记录」）：按天翻（前一天 / 后一天 / 回到今天），分组列输入框，保存今天
+  的数字（空着就是删掉那一格）；未保存的输入跟着它那天走，换一天不会串；自定义指标增删；下面是最近的记录。
+- `app/bodytest/curves.tsx`（新增「体测曲线」）：区间 30 / 90 / 180 / 365 天 / 全部，指标多选（最多 6 个），点
+  「绘制曲线」才画（之后改选不重画，要再点一次）；图下是图例（线型 + 次数 + 最新）和每个指标的第一次 → 最新、
+  变化与百分比（越低越好的指标按它自己那一边判好坏）。
+- `app/_layout.tsx` 注册两个页面；`app/(tabs)/index.tsx` 在首页模块列表加「体测数据记录」入口。
+- `i18n/en.ts`：新增词条都配了英文。
+- 测试：`domain/__tests__/bodyTests.test.ts`（预设唯一、读数与取整、坏值、重名、区间与排序、同单位/混合单位的
+  两种画法、变化与最好一次、按天分组）、`db/__tests__/bodyTest.test.ts`（存/改/清、多天与多运动员互不串、自定义
+  指标增删连带数字）、`app/__tests__/bodyTest.test.tsx`（整条流程：录数 → 保存 → 清空 → 坏值拒绝 → 换天不串 →
+  加自定义指标 → 重名被拒 → 删除 → 进曲线页；曲线页：两条线样式不同、百分比模式、单位相同时用原值、改选不重画、
+  区间内没记录时的说明）、`components/__tests__/MultiLineChart.test.tsx`（六套样式不重复、线/点/读屏文案、
+  没量到宽度时不画）；`migrations.test.ts` 版本钉 22 → 23、旧库用例补删两张表，`injury.test.ts` 同样补删，
+  `backup.test.ts` 的表清单加上这两张（备份本来就自动带上新表），`dunkHome.test.tsx` 加首页入口一行。
+- `README.md` / `README.en.md`：功能表加「体测数据记录」一行；`site/index.html` 与 `site/i18n.js` 加「体测记录」
+  板块（原「备份」顺延为 IX）；`docs/system-design.md` 数据模型加这两张表。
+
 ## 2027-01-01 · feat(goal): 目标可以自己设——首页摸高器画一条可设置的目标线
 
 最终目标是运动员自己设的目标摸高高度，不再是只有「篮筐 + 过筐余量」算出来的扣篮线。首页那张摸高器（Vertec）

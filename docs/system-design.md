@@ -51,6 +51,7 @@
 | `plan` / `block` / `session` / `prescription` | 周期、阶段、训练课、动作处方（规则表达式） |
 | `session_log` / `set_log` | 重量、次数、平均/峰值速度、RPE |
 | `recovery_daily` | 睡眠时长、睡眠分数，按天 |
+| `body_test` / `body_test_metric` | 体测记录（日期、指标、数值，一天一格）和自定义指标（名字、单位、越高还是越低越好） |
 | `adjustment` | 触发规则、修改内容、原因 |
 
 测试结果保存原始帧号，改算法后可重算历史。
