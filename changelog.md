@@ -2,6 +2,36 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(tools): 把 Apple Pages 里的周期训练日志转成 App 能恢复的备份文件
+
+这一期的训练本来就是记在 Pages 里的（`ref/period training log.pages`），要让 App 从 2026-10-28 起接着用，先得把
+那份日志搬进数据库。`tools/period-log/` 就是这条搬运线：Node 22，零依赖，OCR 那一步用 macOS 的 Vision。
+
+- `pages.mjs`：读 `.pages`（zip + snappy 压缩的 IWA 对象流，重叠拷贝按字节处理），只解 `Index/Document.iwa`
+  的正文（样式表、元数据、视图状态里是碎片副本，会读成多出来的训练日），`Data/` 里的截图去掉 `-small-` 缩略图后
+  交给 OCR；带 `--images` 的命令行把正文打到标准输出、截图复制到指定目录。
+- `ocr.swift`：Vision（zh-Hans + en-US）把每张截图读成 `文件 x y w h 文字` 的 TSV，结果存在备份旁边。
+- `parse-ocr.mjs`：把 OCR 文字按行聚成表格行，再读成「区块字母 / 动作 / 组×次 / 负荷」。截图只有在自己写了
+  「Day9（2026.11.5）」并且能读出至少两行时才算数——所以照着 App 表格截的那些天能补回来。
+- `parse-log.mjs`：读手写的日子——「Day51 2026.12.16」表头、`A1 深蹲 4x10 80kg`、`3x30s`（计时）、`3x10L/R`
+  （单侧）、`bw`（自重）、`kg / lb / 的片`、`rpe 8` / `pre 4` / `主观感受 5-6分`、`tt 60min` / `48min in total`、
+  睡眠 `poor - 4.5h`、`injuries：` 块里的带日期伤病、测试（摸高、1RM 区间 140-145kg → 142.5、测力台 CMJ / SJ /
+  IMTP、Keiser 功率）。数不清的行（`power clean 3x5360kg` 到底是 5×60 还是 53×60）不猜，留成备注。
+- `exercise-codes.mjs`：动作名整名匹配动作库才用库里的 code（`深蹲` → `back_squat`），匹配不上就把中文名本身
+  当 code——组记录是按 code 存的，两个不同动作绝不能共用一个 code。
+- `build-backup.mjs`：拼成 `schema_version: 27` 的备份——一位运动员、一个计划（`1st round — gpp` 等阶段）、
+  每个训练日一条训练课、每节课一条 `day_session`（上午 / 中午 / 下午 / 晚，各带自己的 RPE 与分钟）、每组一条
+  `set_log`（同一天同一动作出现两次时组号接着数）、只有负荷没动作的日子进 `daily_load`、睡眠 / 体重 /
+  摸高 / 1RM 进 `test_session` + `trial`（睡眠带上主观感受）、伤病进 `injury`、测力台与 Keiser 进 `body_test`
+  （另算 `bt_eur`、`bt_dsi`）。有手写动作的日子保持手写，OCR 只补完全没有动作的日子。
+- 导出结果：66 个日期标题（2026-10-28 … 2027-01-01），其中 26 天手写、20 天由截图补上 → 46 个训练日、
+  48 节课、951 组、46 次训练课、10 天只有负荷；10 晚睡眠、1 次摸高 + 1 次深蹲 1RM、9 项体测、4 条伤病。
+  备份里除了 JSON 还有一份 `.md`（人能读的那份）和 OCR 的 TSV，都放在 `backups/`（不进 git）。
+- 测试：`parse-log.test.mjs` 15 个用例（动作行、计时与备注、单位、截图的组数格、睡眠、表头与多处 RPE / 分钟、
+  一天两节课各自的 RPE、睡眠 / 体重 / 伤病 / 测试、没日期的愈合备注不算新伤病、各类测试数字、区块字母与
+  处方、整名匹配 code、OCR 行与「手写优先」的合并、同动作两次组号接续、只有负荷的日子）。
+  `.github/workflows/accuracy.yml` 加 `period-log` 这一路，`tools/**` 一改就跑。
+
 ## 2027-01-01 · feat(recovery): 睡眠优先——睡太少、睡眠债单独就把今天判成疲劳，建议也先说睡眠
 
 睡眠是最灵敏、也最该先看的那一项，所以把它从「两条警告之一」提到「单独就能决定这一天」：

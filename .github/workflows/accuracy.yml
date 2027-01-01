@@ -31,6 +31,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The Pages-log importer (tools/period-log) is plain Node with no dependencies: its parser tests run on their own.
+  period-log:
+    name: period-log
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: node --test tools/period-log/*.test.mjs
+
   check:
     name: ${{ matrix.check }}
     # Pinned, like the tools below: the baseline was recorded with Ubuntu 24.04's ffmpeg.

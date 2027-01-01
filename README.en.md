@@ -133,6 +133,7 @@ jump-attack/
 │   │   └── state/ theme/   Global state and the “paper court” palette
 │   ├── supabase/           Cloud table SQL
 │   └── scripts/            Web build
+├── tools/                  Offline tools: accuracy baselines, pose / VBT / jump validation, Pages log → backup; each has a README
 ├── site/                   Product page (plain HTML, published to /intro/ on the web app)
 ├── .github/workflows/      Publish the web app and cloud build after merges into main
 ├── design/                 UI design sources and icons
@@ -163,6 +164,7 @@ Layering, testing and the Git workflow (Conventional Commits, feature branches, 
 
 - [Product page](https://gitrooky.github.io/jump-attack/intro/): English and Chinese, source in [site/](site/)
 - [System design](docs/system-design.md) (Chinese): the loop, data model, open-source choices
+- [Period log importer](tools/period-log/README.md) (Chinese): turns an Apple Pages training log into a restorable backup file
 - [UI design](https://claude.ai/artifact/TdA5bEMuYhctBQhrrQeKv9): sources in [design/](design/)
 - [Privacy](docs/privacy.md) (Chinese)
 
