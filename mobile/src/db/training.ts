@@ -4,6 +4,7 @@ import type { Readiness } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
 import { nextSwaps } from '@/domain/floor';
 import type { Adjustment, LoggedSet, PlanBlock, PlanSettings, Prescription, WeekMark } from '@/domain/plan';
+import { REACH_TESTS, type Reach } from '@/domain/reach';
 import { tr } from '@/i18n';
 
 import { safeJsonArray, safeJsonObject } from './json';
@@ -27,6 +28,10 @@ export type Workout = {
   /** How hard the whole session felt (0–10) and how long it took, once given. */
   sessionRpe?: number;
   durationMin?: number;
+  /** The clock time the session started (HH:mm); null keeps the moment the app started it. */
+  startTime: string | null;
+  /** Touch heights by run-up for this session, in cm; null until any is given. */
+  reach: Reach | null;
   /** Planned exercise code → the alternate logged for this workout. */
   swaps: Record<string, string>;
   /** The exercises the athlete picked by hand; null keeps the plan's session. */
@@ -47,6 +52,8 @@ type WorkoutRow = {
   finished_at: string | null;
   session_rpe?: number | null;
   duration_min?: number | null;
+  start_time?: string | null;
+  reach?: string | null;
   swaps?: string | null;
   items?: string | null;
 };
@@ -83,6 +90,21 @@ function parseItems(raw: string | null | undefined, workoutId: number): Prescrip
   return items.length ? items : null;
 }
 
+/**
+ * The session's touch heights. A cell that isn't a set of heights is no record at all, so the session still opens,
+ * and anything in it that isn't a number is dropped rather than shown as one.
+ */
+function parseReach(raw: string | null | undefined, workoutId: number): Reach | null {
+  if (!raw) return null;
+  const v = safeJsonObject(raw, 'workout', workoutId, 'reach');
+  const out: Reach = {};
+  for (const t of REACH_TESTS) {
+    const n = v[t.key];
+    if (typeof n === 'number' && Number.isFinite(n)) out[t.key] = n;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 const toWorkout = (r: WorkoutRow): Workout => ({
   id: r.id,
   planId: r.plan_id,
@@ -96,6 +118,8 @@ const toWorkout = (r: WorkoutRow): Workout => ({
   finishedAt: r.finished_at,
   ...(r.session_rpe != null ? { sessionRpe: r.session_rpe } : {}),
   ...(r.duration_min != null ? { durationMin: r.duration_min } : {}),
+  startTime: r.start_time ?? null,
+  reach: parseReach(r.reach, r.id),
   swaps: parseSwaps(r.swaps, r.id),
   items: parseItems(r.items, r.id),
 });
@@ -206,6 +230,21 @@ export async function finishWorkout(db: SQLiteDatabase, workoutId: number): Prom
 export async function setSessionLoad(db: SQLiteDatabase, workoutId: number, v: { rpe: number | null; minutes: number | null }): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync('UPDATE workout SET session_rpe = ?, duration_min = ? WHERE id = ?', v.rpe, v.minutes, workoutId);
+  });
+}
+
+/** The clock time the session actually started (HH:mm); null puts the moment the app started it back in charge. */
+export async function setWorkoutStartTime(db: SQLiteDatabase, workoutId: number, clock: string | null): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE workout SET start_time = ? WHERE id = ?', clock, workoutId);
+  });
+}
+
+/** The session's touch heights by run-up, in cm; an empty record clears the column rather than keeping {}. */
+export async function setWorkoutReach(db: SQLiteDatabase, workoutId: number, reach: Reach | null): Promise<void> {
+  const clean = reach && Object.keys(reach).length ? reach : null;
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE workout SET reach = ? WHERE id = ?', clean ? JSON.stringify(clean) : null, workoutId);
   });
 }
 

@@ -198,6 +198,12 @@ const MIGRATIONS: string[] = [
   -- The exercises the athlete picked for this workout (JSON array of Prescription); null keeps the plan's session.
   ALTER TABLE workout ADD COLUMN items TEXT;
   `,
+  `
+  -- The clock time the session actually started (HH:mm, local); null means the moment the app started it.
+  ALTER TABLE workout ADD COLUMN start_time TEXT;
+  -- The session's touch heights by run-up in cm (JSON object: stand, step1, step2, step3); null until any is given.
+  ALTER TABLE workout ADD COLUMN reach TEXT;
+  `,
 ];
 
 /**

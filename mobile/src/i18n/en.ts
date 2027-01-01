@@ -929,6 +929,15 @@ export const en: Record<string, string> = {
   '训练时长（分钟）': 'Session length (minutes)',
   '分钟': 'min',
   '这节负荷 {load}（RPE × 分钟）': 'Session load {load} (RPE × minutes)',
+  '{clock} 开始': 'Started {clock}',
+  '开始时间': 'Start time',
+  '开始时间（时:分）': 'Start time (hh:mm)',
+  '录摸高': 'Log touches',
+  '只填测了的，留空的跳过。': 'Fill in only what you measured; leave the rest empty.',
+  '这节课测了摸高就点「录摸高」，原地到三步助跑，单位 cm。': 'Tap “Log touches” if you measured any this session: standing through three steps, in cm.',
+  '不再录摸高？': 'Stop logging touches?',
+  '关掉「录摸高」会清掉这节课填的摸高。': 'Turning “Log touches” off clears the touches entered for this session.',
+  '{name}（cm）': '{name} (cm)',
   '复制': 'Duplicate',
   '复制 {name} 第 {setNo} 组': 'Duplicate {name} set {setNo}',
   '删除 {name} 第 {setNo} 组': 'Delete {name} set {setNo}',
@@ -1249,6 +1258,7 @@ export const en: Record<string, string> = {
 
   // domain/dates.ts
   '{m}/{d} 周{day}': '{day} {m}/{d}',
+  '开始时间按 18:30 这样填': 'Type the start time like 18:30',
 
   // domain/demos.ts
   '杠铃放在斜方肌上，双脚与肩同宽，脚尖稍外展。': 'Bar on the upper back, feet shoulder-width apart, toes turned out slightly.',
@@ -1716,6 +1726,16 @@ export const en: Record<string, string> = {
   '没能记下这一周': 'Could not save this week’s answer',
   // domain/readiness.ts
   'CMJ 比近期均值低 {dropPct}%（超过 {FATIGUE_DROP}%）': 'CMJ is {dropPct}% below its recent average (more than {FATIGUE_DROP}%)',
+
+  // domain/reach.ts（一节课的四级摸高：原地、一步、两步、三步助跑）
+  '原地摸高': 'Standing touch',
+  '一步助跑摸高': 'One-step approach touch',
+  '两步助跑摸高': 'Two-step approach touch',
+  '三步助跑摸高': 'Three-step approach touch',
+  '摸高一般在 {span} cm，检查一下输入': 'A touch height is usually {span} cm; check the entry',
+  '助跑和原地摸得一样高': 'The approach touches the same as standing',
+  '助跑加成 {gain} cm：最好的一次比原地高': 'The run-up adds {gain} cm: the best touch beats standing',
+  '最好的一次比原地还低 {down} cm': 'Even the best touch is {down} cm below standing',
 
   // domain/recovery.ts
   // domain/recovery.ts（每日监控只记睡眠时长和睡眠分数）

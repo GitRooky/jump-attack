@@ -1,4 +1,4 @@
-import { compareISODate, dateToDayNum, dayNumToDate, type ISODate } from './dates';
+import { atClock, compareISODate, dateToDayNum, dayNumToDate, type ISODate } from './dates';
 import { isJump, type Prescription } from './plan';
 
 import { tr } from '@/i18n';
@@ -178,6 +178,19 @@ const MAX_MINUTES = 240;
 export function workoutMinutes(startedAt: string, finishedAt: string | null): number | null {
   if (!finishedAt) return null;
   const m = Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60000);
+  return m >= 1 && m <= MAX_MINUTES ? m : null;
+}
+
+/**
+ * The same minutes measured from the start time the athlete typed (dates.atClock) instead of the moment the app
+ * was opened: a session started late, or logged afterwards, still counts the time actually trained. Null without a
+ * start time, a finish, or a believable span.
+ */
+export function clockMinutes(date: ISODate, clock: string, finishedAt: string | null): number | null {
+  if (!finishedAt) return null;
+  const start = atClock(date, clock).getTime();
+  if (!Number.isFinite(start)) return null;
+  const m = Math.round((Date.parse(finishedAt) - start) / 60000);
   return m >= 1 && m <= MAX_MINUTES ? m : null;
 }
 

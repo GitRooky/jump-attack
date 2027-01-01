@@ -1,7 +1,7 @@
 import { migrate } from '../migrations';
 import { createAthlete } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
-import { applyExerciseSwap, endPlan, finishWorkout, getActivePlan, getWorkout, lastLoads, lastPerformed, listSets, listWorkouts, logSet, setBlocks, startPlan, startWorkout, unlogSet } from '../training';
+import { applyExerciseSwap, endPlan, finishWorkout, getActivePlan, getWorkout, lastLoads, lastPerformed, listSets, listWorkouts, logSet, setBlocks, setWorkoutReach, setWorkoutStartTime, startPlan, startWorkout, unlogSet } from '../training';
 import { addVbtSet, getVbtTrial } from '../vbt';
 
 async function setup() {
@@ -114,6 +114,31 @@ describe('workouts and sets', () => {
     await logSet(db, second.id, { exercise_code: 'back_squat', set_no: 2, reps: 2, load_kg: null, rpe: null });
     expect(await lastPerformed(db, 1)).toMatchObject({ back_squat: { reps: 2, load_kg: null } });
     expect(await lastLoads(db, 1)).toEqual({ back_squat: 80 });
+  });
+
+  it('keeps the start time and the touch heights the athlete typed, and survives a bad cell', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, settings);
+    const w = await startWorkout(db, { planId, date: '2026-10-26', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
+    expect(w).toMatchObject({ startTime: null, reach: null });
+
+    await setWorkoutStartTime(db, w.id, '17:30');
+    expect((await getWorkout(db, planId, '2026-10-26'))?.startTime).toBe('17:30');
+    // Clearing it puts the app's own start back in charge.
+    await setWorkoutStartTime(db, w.id, null);
+    expect((await getWorkout(db, planId, '2026-10-26'))?.startTime).toBeNull();
+
+    await setWorkoutReach(db, w.id, { stand: 318, step3: 330 });
+    expect((await getWorkout(db, planId, '2026-10-26'))?.reach).toEqual({ stand: 318, step3: 330 });
+    // Emptying the last height leaves no record rather than an empty object.
+    await setWorkoutReach(db, w.id, {});
+    expect((await getWorkout(db, planId, '2026-10-26'))?.reach).toBeNull();
+
+    // A cell that isn't touch heights is no record at all, so the session still opens.
+    await db.runAsync("UPDATE workout SET reach = 'nope' WHERE id = ?", w.id);
+    expect((await getWorkout(db, planId, '2026-10-26'))?.reach).toBeNull();
+    await db.runAsync(`UPDATE workout SET reach = '{"stand":"318","step2":326}' WHERE id = ?`, w.id);
+    expect((await getWorkout(db, planId, '2026-10-26'))?.reach).toEqual({ step2: 326 });
   });
 
   it('keeps a floor swap, and the sets already logged, across a reload', async () => {

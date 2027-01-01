@@ -1,5 +1,5 @@
 import { addDays } from '../dates';
-import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, ewma, jumpLoads, loadNote, loadSeries, MIN_LOAD_DAYS, sessionLoad, workoutMinutes, type DailyLoad } from '../load';
+import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, clockMinutes, ewma, jumpLoads, loadNote, loadSeries, MIN_LOAD_DAYS, sessionLoad, workoutMinutes, type DailyLoad } from '../load';
 import { BLOCK_PLAN_CODE, exerciseIn } from '../templates';
 
 const start = '2026-10-01';
@@ -87,6 +87,18 @@ describe('sessionLoad', () => {
     expect(workoutMinutes('2026-11-02T17:00:00Z', null)).toBeNull();
     // Started and ticked off the next day: not a real duration.
     expect(workoutMinutes('2026-11-02T17:00:00Z', '2026-11-03T09:00:00Z')).toBeNull();
+  });
+
+  it('measures from the start time the athlete typed instead, when there is one', () => {
+    // Trained 17:30–18:35 local, ticked off at 18:35:20 the same evening.
+    const finished = new Date(2026, 10, 2, 18, 35, 20).toISOString();
+    expect(clockMinutes('2026-11-02', '17:30', finished)).toBe(65);
+    expect(clockMinutes('2026-11-02', '18:10', finished)).toBe(25);
+    expect(clockMinutes('2026-11-02', '17:30', null)).toBeNull();
+    // Finished the next morning: not a duration anyone trained.
+    expect(clockMinutes('2026-11-02', '17:30', new Date(2026, 10, 3, 9).toISOString())).toBeNull();
+    // A start time that isn't one gives no minutes rather than NaN.
+    expect(clockMinutes('2026-11-02', 'nope', finished)).toBeNull();
   });
 });
 
