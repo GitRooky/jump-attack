@@ -1,4 +1,4 @@
-// The main screens in English and German, with data in them: no Chinese is left on screen or in what VoiceOver reads.
+// The main screens in English, with data in them: no Chinese is left on screen or in what VoiceOver reads.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { StyleSheet, Text } from 'react-native';
 
@@ -10,7 +10,7 @@ import { openMemoryDb } from '@/db/testing/memoryDb';
 import { startPlan } from '@/db/training';
 import { addVbtSet } from '@/db/vbt';
 import { toISODate } from '@/domain/dates';
-import { setLang, type Lang } from '@/i18n';
+import { setLang } from '@/i18n';
 
 import History from '../(tabs)/history';
 import Home from '../(tabs)/index';
@@ -103,29 +103,16 @@ const screens: [string, () => React.ReactElement][] = [
   ['test day', () => <TestDay />],
 ];
 
-describe.each<[string, Lang]>([
-  ['English', 'en'],
-  ['German', 'de'],
-])('%s', (_, lang) => {
+describe('English', () => {
   it.each(screens)('shows the %s screen without Chinese', async (_name, screen) => {
     mockParams = { date: today };
-    setLang(lang);
+    setLang('en');
     const r = await render(screen());
     const lines = shown(r.root);
     expect(lines.length).toBeGreaterThan(3);
     // The language picker names each language in itself, 中文 included.
     expect(lines.filter((l) => CHINESE.test(l) && l !== '中文')).toEqual([]);
   });
-
-  if (lang === 'de') {
-    it.each(screens)('writes decimal commas on the %s screen', async (_name, screen) => {
-      mockParams = { date: today };
-      setLang(lang);
-      const r = await render(screen());
-      // A decimal point between digits, but not a date like 29.10.
-      expect(shown(r.root).filter((l) => /\d\.\d+\b(?!\.)/.test(l))).toEqual([]);
-    });
-  }
 });
 
 it('shows the same screens in Chinese by default', async () => {
@@ -133,10 +120,10 @@ it('shows the same screens in Chinese by default', async () => {
   expect(shown(r.root).some((l) => CHINESE.test(l))).toBe(true);
 });
 
-it('wraps the touch chart legend, which is wider than a phone in German', async () => {
-  setLang('de');
+it('wraps the touch chart legend, which is wider than a phone in English', async () => {
+  setLang('en');
   const r = await render(<History />);
   // The row holding all three entries.
-  const legend = r.root.find((n) => typeof n.type === 'string' && ['Anlauf, gemessen', 'Aus dem Stand geschätzt', 'Dunk-Linie 320'].every((l) => shown(n).includes(l)) && n.children.length === 3);
+  const legend = r.root.find((n) => typeof n.type === 'string' && ['Approach, measured', 'Standing estimate', 'Dunk line 320'].every((l) => shown(n).includes(l)) && n.children.length === 3);
   expect(StyleSheet.flatten(legend.props.style)).toMatchObject({ flexDirection: 'row', flexWrap: 'wrap' });
 });

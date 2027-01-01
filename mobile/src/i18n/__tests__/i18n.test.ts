@@ -1,8 +1,7 @@
 import { decimal, getLang, htmlTexts, langFromLocales, localizeHtml, localized, setLang, speechLanguage, tr } from '..';
 
-// The mechanism, with dictionaries of its own; the real ones are checked in dictionaries.test.ts.
+// The mechanism, with a dictionary of its own; the real one is checked in dictionaries.test.ts.
 jest.mock('../en', () => ({ en: { 我的: 'Me', '导出 {name} 的数据': 'Export {name}’s data', 引号: `it's <b>` } }));
-jest.mock('../de', () => ({ de: { 我的: 'Ich', '导出 {name} 的数据': 'Daten von {name} exportieren', '{r} 倍': 'das {r}-Fache' } }));
 
 afterEach(() => setLang('zh'));
 
@@ -12,19 +11,15 @@ describe('tr', () => {
     expect(tr('我的')).toBe('我的');
   });
 
-  it('looks the Chinese text up in the English and German dictionaries', () => {
+  it('looks the Chinese text up in the English dictionary', () => {
     setLang('en');
     expect(tr('我的')).toBe('Me');
-    setLang('de');
-    expect(tr('我的')).toBe('Ich');
   });
 
-  it('fills in {name} placeholders in every language', () => {
+  it('fills in {name} placeholders in both languages', () => {
     expect(tr('导出 {name} 的数据', { name: 'Sam' })).toBe('导出 Sam 的数据');
     setLang('en');
     expect(tr('导出 {name} 的数据', { name: 'Sam' })).toBe('Export Sam’s data');
-    setLang('de');
-    expect(tr('导出 {name} 的数据', { name: 'Sam' })).toBe('Daten von Sam exportieren');
   });
 
   it('writes placeholder values the way a template literal would', () => {
@@ -38,22 +33,16 @@ describe('tr', () => {
 });
 
 describe('decimal numbers', () => {
-  it('writes a decimal comma in German and a point otherwise', () => {
+  it('writes a decimal point in both languages', () => {
     expect(decimal(1.754, 2)).toBe('1.75');
     setLang('en');
     expect(decimal(1.754, 2)).toBe('1.75');
-    setLang('de');
-    expect(decimal(1.754, 2)).toBe('1,75');
-    expect(decimal(-12.8, 1)).toBe('-12,8');
+    expect(decimal(-12.8, 1)).toBe('-12.8');
     expect(decimal(305, 0)).toBe('305');
   });
 
-  it('gives German placeholder values a decimal comma when they are numbers, and leaves other text alone', () => {
-    setLang('de');
-    expect(tr('{r} 倍', { r: '1.75' })).toBe('das 1,75-Fache');
-    expect(tr('{r} 倍', { r: 3.5 })).toBe('das 3,5-Fache');
-    expect(tr('{r} 倍', { r: '29.10.' })).toBe('das 29.10.-Fache');
-    expect(tr('{r} 倍', { r: 'v1.2' })).toBe('das v1.2-Fache');
+  it('writes placeholder values the way a template literal would, numbers and text alike', () => {
+    expect(tr('{a}{b}', { a: 3.5, b: '1.75' })).toBe('3.51.75');
     setLang('en');
     expect(tr('{a}{b}', { a: 3.5, b: '1.75' })).toBe('3.51.75');
   });
@@ -63,12 +52,11 @@ describe('langFromLocales', () => {
   it('picks the first of the phone’s languages the app speaks', () => {
     expect(langFromLocales(['zh-Hans-CN'])).toBe('zh');
     expect(langFromLocales(['zh-Hant-TW'])).toBe('zh');
-    expect(langFromLocales(['de-DE', 'en-US'])).toBe('de');
-    expect(langFromLocales(['fr-FR', 'de-AT', 'zh-CN'])).toBe('de');
     expect(langFromLocales(['en-GB'])).toBe('en');
+    expect(langFromLocales(['fr-FR', 'zh-CN'])).toBe('zh');
   });
 
-  it('falls back to English for a phone in none of the three', () => {
+  it('falls back to English for a phone in neither language', () => {
     expect(langFromLocales(['fr-FR', 'ja-JP'])).toBe('en');
     expect(langFromLocales([])).toBe('en');
   });
@@ -102,10 +90,11 @@ describe('localized', () => {
 
   it('keeps the Chinese key when the same data is wrapped twice, whatever the language', () => {
     const item = localized({ name: '我的' }, 'name');
-    setLang('en');
     localized(item, 'name');
-    setLang('de');
-    expect(item.name).toBe('Ich');
+    setLang('en');
+    expect(item.name).toBe('Me');
+    setLang('zh');
+    expect(item.name).toBe('我的');
   });
 
   it('lets code overwrite a translated field', () => {
@@ -115,7 +104,7 @@ describe('localized', () => {
     expect(item.name).toBe('Sam');
   });
 
-  it('returns the original array reference in zh and caches translated arrays per language', () => {
+  it('returns the original array reference in zh and caches a translated array per language', () => {
     const rawSteps = ['我的', '我的'];
     const item = localized({ steps: rawSteps }, 'steps');
     expect(item.steps).toBe(rawSteps);
@@ -123,10 +112,6 @@ describe('localized', () => {
     const enFirst = item.steps;
     expect(enFirst).toEqual(['Me', 'Me']);
     expect(item.steps).toBe(enFirst);
-    setLang('de');
-    const deFirst = item.steps;
-    expect(deFirst).toEqual(['Ich', 'Ich']);
-    expect(item.steps).toBe(deFirst);
     setLang('zh');
     expect(item.steps).toBe(rawSteps);
   });
@@ -154,7 +139,7 @@ describe('localizeHtml', () => {
 describe('speechLanguage', () => {
   it('speaks cues in the app’s language', () => {
     expect(speechLanguage()).toBe('zh-CN');
-    setLang('de');
-    expect(speechLanguage()).toBe('de-DE');
+    setLang('en');
+    expect(speechLanguage()).toBe('en-US');
   });
 });

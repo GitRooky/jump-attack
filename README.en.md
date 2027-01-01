@@ -1,6 +1,6 @@
 <div align="center">
 
-<sub><a href="README.md">中文</a> · <b>English</b> · <a href="README.de.md">Deutsch</a></sub>
+<sub><a href="README.md">中文</a> · <b>English</b></sub>
 
 <img src="docs/assets/banner.en.png" alt="Jump Attack · Vertical jump training: find the gap to the dunk line, fix the weakness, dunk" width="880">
 
@@ -32,7 +32,7 @@
   <img src="docs/assets/showcase.en.png" width="880" alt="Three phone screenshots: the home screen shows 12.8 cm below the dunk line with reactivity as the current weakness; the history screen shows the reach curve and tiles for strength, reactivity and speed; the training screen shows today’s session in week 2 of the reactive block">
 </p>
 
-<p align="center"><sub>Screens show a demo athlete. The app follows the phone’s language (Chinese, English or German); change it under Me → Language.</sub></p>
+<p align="center"><sub>Screens show a demo athlete. The app follows the phone’s language (Chinese or English); change it under Me → Language.</sub></p>
 
 ## Why
 

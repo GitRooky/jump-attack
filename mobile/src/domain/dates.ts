@@ -130,7 +130,6 @@ export const WEEKDAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
 const WEEKDAYS: Record<Lang, string[]> = {
   zh: WEEKDAY_NAMES,
   en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-  de: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
 };
 
 /** Short weekday names, Monday first, in the current language. */

@@ -31,11 +31,9 @@ describe('parseHealthImport', () => {
     expect(parseHealthImport(SAMPLE_IMPORT)).toEqual({ values: { hrv: 58, rhr: 52, sleep: 7.4, resp: 14.5 }, problems: [] });
   });
 
-  it('reads the sample in every language, as the Shortcut copies it on an English or German iPhone', () => {
-    for (const lang of ['en', 'de'] as const) {
-      setLang(lang);
-      expect(parseHealthImport(tr(SAMPLE_IMPORT))).toEqual({ values: { hrv: 58, rhr: 52, sleep: 7.4, resp: 14.5 }, problems: [] });
-    }
+  it('reads the English sample, as the Shortcut copies it on an English iPhone', () => {
+    setLang('en');
+    expect(parseHealthImport(tr(SAMPLE_IMPORT))).toEqual({ values: { hrv: 58, rhr: 52, sleep: 7.4, resp: 14.5 }, problems: [] });
   });
 
   it('reads the German names of Apple Health', () => {

@@ -55,7 +55,7 @@ beforeAll(async () => {
 });
 afterEach(() => setLang('zh'));
 
-it('redraws the page in English, then German, and keeps the pick', async () => {
+it('redraws the page in English and keeps the pick', async () => {
   initLanguage();
   const r = await render();
   expect(texts(r.root)).toContain('语言');
@@ -65,18 +65,15 @@ it('redraws the page in English, then German, and keeps the pick', async () => {
   expect(texts(r.root)).toContain('Language');
   expect(texts(r.root)).toContain('Profile');
   expect(option(r.root, 'English').props.accessibilityState).toEqual({ selected: true });
+  expect(mockKv.get('language')).toBe('en');
 
-  await act(async () => option(r.root, 'Deutsch').props.onPress());
-  expect(texts(r.root)).toContain('Sprache');
-  expect(mockKv.get('language')).toBe('de');
-
-  // The phone's own athlete is Ich here, and saving the profile keeps the name the database had.
-  expect(texts(r.root)).toContain('Ich');
-  const save = r.root.find((n) => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === 'Speichern'));
+  // The phone's own athlete is Me here, and saving the profile keeps the name the database had.
+  expect(texts(r.root)).toContain('Me');
+  const save = r.root.find((n) => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === 'Save'));
   await act(async () => save.props.onPress());
   expect(await mockDb.getFirstAsync('SELECT name FROM athlete WHERE id = 1')).toEqual({ name: '我自己' });
 
-  await act(async () => option(r.root, 'Wie das Handy').props.onPress());
+  await act(async () => option(r.root, 'Same as phone').props.onPress());
   expect(texts(r.root)).toContain('语言');
   expect(mockKv.has('language')).toBe(false);
 });
