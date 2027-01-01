@@ -50,6 +50,7 @@ describe('exportBackup', () => {
       'athlete',
       'body_test',
       'body_test_metric',
+      'daily_load',
       'day_session',
       'dunk_attempt',
       'future_thing',

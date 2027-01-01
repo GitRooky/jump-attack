@@ -262,6 +262,19 @@ const MIGRATIONS: string[] = [
   );
   CREATE INDEX IF NOT EXISTS session_template_athlete ON session_template(athlete_id);
   `,
+  `
+  -- 每日负荷: one day's session RPE and minutes for a day without a workout of its own (a workout keeps them on the
+  -- workout row). One row per athlete per day; the load itself is RPE × minutes (domain/load.ts).
+  CREATE TABLE IF NOT EXISTS daily_load (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    rpe REAL NOT NULL,
+    minutes REAL NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS daily_load_athlete_date ON daily_load(athlete_id, date);
+  `,
 ];
 
 /**

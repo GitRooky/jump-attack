@@ -1,6 +1,7 @@
-import { listCmjMeans, listExerciseSets, listSessionLoads, listTestJumpDays, listVideoCmjSessions } from '../load';
+import { listCmjMeans, listExerciseSets, dailyLoadOf, listSessionLoads, listTestJumpDays, listVideoCmjSessions, saveDailyLoad } from '../load';
 import { migrate } from '../migrations';
-import { addTrial, ensureSession } from '../repo';
+import { addTrial, createAthlete, ensureSession } from '../repo';
+import { toISODate } from '@/domain/dates';
 import { openMemoryDb } from '../testing/memoryDb';
 import { getWorkout, logSet, setSessionLoad, startPlan, startWorkout } from '../training';
 
@@ -34,7 +35,64 @@ it('keeps the session RPE and minutes a workout was given', async () => {
   await startWorkout(db, { planId, date: '2026-11-04', sessionCode: 'B', readiness: 'unknown', cmjDrop: null, adjustments: [] });
   await setSessionLoad(db, w.id, { rpe: 7, minutes: 65 });
   expect(await getWorkout(db, planId, '2026-11-02')).toMatchObject({ sessionRpe: 7, durationMin: 65 });
-  expect(await listSessionLoads(db, 1)).toEqual([{ started_at: w.startedAt, rpe: 7, minutes: 65 }]);
+  // The load counts for the day the session was actually trained (its start), not for the day it was planned on.
+  expect(await listSessionLoads(db, 1)).toEqual([{ date: toISODate(new Date(w.startedAt)), rpe: 7, minutes: 65 }]);
+});
+
+describe('a day logged by hand', () => {
+  it('keeps one RPE and minutes per day, and no row on a day without a load', async () => {
+    const db = await setup();
+    await saveDailyLoad(db, 1, '2026-11-05', { rpe: 8, minutes: 60 });
+    await saveDailyLoad(db, 1, '2026-11-05', { rpe: 7.5, minutes: 45 });
+    expect(await listSessionLoads(db, 1)).toEqual([{ date: '2026-11-05', rpe: 7.5, minutes: 45 }]);
+    expect(await dailyLoadOf(db, 1, '2026-11-05')).toEqual({ rpe: 7.5, minutes: 45, hint: null });
+
+    await saveDailyLoad(db, 1, '2026-11-05', { rpe: null, minutes: null });
+    expect(await listSessionLoads(db, 1)).toEqual([]);
+    expect(await dailyLoadOf(db, 1, '2026-11-05')).toEqual({ rpe: null, minutes: null, hint: null });
+  });
+
+  it('is left out of another athlete’s load', async () => {
+    const db = await setup();
+    const other = await createAthlete(db, '队友');
+    await saveDailyLoad(db, 1, '2026-11-05', { rpe: 8, minutes: 60 });
+    expect(await listSessionLoads(db, other)).toEqual([]);
+    expect(await dailyLoadOf(db, other, '2026-11-05')).toEqual({ rpe: null, minutes: null, hint: null });
+  });
+
+  it('goes onto the day’s workout when the day has one, so the workout card and this agree', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, { templateCode: 'jump-4-1', startDate: '2026-11-02', weekdays: [1, 3, 5] });
+    const w = await startWorkout(db, { planId, date: '2026-11-02', sessionCode: 'A', readiness: 'unknown', cmjDrop: null, adjustments: [] });
+    await saveDailyLoad(db, 1, '2026-11-02', { rpe: 9, minutes: 50 });
+    expect(await getWorkout(db, planId, '2026-11-02')).toMatchObject({ sessionRpe: 9, durationMin: 50 });
+    // Hand-logged rows never double up with a workout's own load.
+    expect(await db.getAllAsync('SELECT * FROM daily_load')).toEqual([]);
+    expect(await listSessionLoads(db, 1)).toEqual([{ date: toISODate(new Date(w.startedAt)), rpe: 9, minutes: 50 }]);
+    // Clearing it empties the workout's load too.
+    await saveDailyLoad(db, 1, '2026-11-02', { rpe: null, minutes: null });
+    const cleared = await getWorkout(db, planId, '2026-11-02');
+    expect(cleared?.sessionRpe).toBeUndefined();
+    expect(cleared?.durationMin).toBeUndefined();
+  });
+
+  it('prefers the workout’s own load when both were ever written for one day', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, { templateCode: 'jump-4-1', startDate: '2026-11-02', weekdays: [1, 3, 5] });
+    const w = await startWorkout(db, { planId, date: '2026-11-02', sessionCode: 'A', readiness: 'unknown', cmjDrop: null, adjustments: [] });
+    await setSessionLoad(db, w.id, { rpe: 6, minutes: 30 });
+    // Rows of this shape come from an older database or a restored backup.
+    await db.runAsync('INSERT INTO daily_load (athlete_id, date, rpe, minutes) VALUES (?, ?, ?, ?)', 1, toISODate(new Date(w.startedAt)), 10, 90);
+    expect(await listSessionLoads(db, 1)).toEqual([{ date: toISODate(new Date(w.startedAt)), rpe: 6, minutes: 30 }]);
+  });
+
+  it('offers the workout’s clock as the minutes hint', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, { templateCode: 'jump-4-1', startDate: '2026-11-02', weekdays: [1, 3, 5] });
+    const w = await startWorkout(db, { planId, date: '2026-11-02', sessionCode: 'A', readiness: 'unknown', cmjDrop: null, adjustments: [] });
+    await db.runAsync('UPDATE workout SET start_time = ?, finished_at = ? WHERE id = ?', '18:00', '2026-11-02T19:15:00', w.id);
+    expect(await dailyLoadOf(db, 1, '2026-11-02')).toEqual({ rpe: null, minutes: null, hint: 75 });
+  });
 });
 
 it('counts jump-test attempts per local day', async () => {

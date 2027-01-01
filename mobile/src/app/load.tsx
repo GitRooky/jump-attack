@@ -1,10 +1,11 @@
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TrendChart } from '@/components/TrendChart';
-import { Card, Chip, LoadFailed, Loading } from '@/components/ui';
+import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { addDays, shortDate } from '@/domain/dates';
 import { ACWR_HIGH, MIN_LOAD_DAYS } from '@/domain/load';
 import { decimal, tr } from '@/i18n';
@@ -79,6 +80,7 @@ export default function LoadCurvesScreen() {
           <Text style={text.caption}>
             {tr('{from} – {to}：负荷 = 整节课 RPE × 时长；急性 7 天、慢性 28 天 EWMA。', { from: shortDate(from), to: shortDate(today) })}
           </Text>
+          <Button label={tr('登记每日负荷')} variant="secondary" onPress={() => router.push('/dailyload')} />
         </Card>
 
         <Card style={{ gap: 8 }}>
