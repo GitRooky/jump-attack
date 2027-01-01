@@ -50,6 +50,8 @@
 | `test_result` | 运动员、指标、数值、原始数据（视频、fps、起跳帧、落地帧、每跳触地/滞空）、时间 |
 | `plan` / `block` / `session` / `prescription` | 周期、阶段、训练课、动作处方（规则表达式） |
 | `session_log` / `set_log` | 重量、次数、平均/峰值速度、RPE |
+| `day_session` | 一天自排的课：某天的第几节、名字、练什么、动作（含环节字母 A1/A2）、顺序；哪天有记录就按这些课上 |
+| `session_template` | 我的模版：一节课的内容存下来反复套用（同名覆盖），跟着备份文件 / 云同步走 |
 | `recovery_daily` | 睡眠时长、睡眠分数，按天 |
 | `body_test` / `body_test_metric` | 体测记录（日期、指标、数值，一天一格）和自定义指标（名字、单位、越高还是越低越好） |
 | `adjustment` | 触发规则、修改内容、原因 |

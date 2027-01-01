@@ -6,9 +6,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
 import { getWorkout, setWorkoutItems } from '@/db/training';
+import { listDaySessions } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
 import { EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
-import { formatPrescription, KIND_NAMES, planDay, type Prescription } from '@/domain/plan';
+import { formatPrescription, KIND_NAMES, planDay, planWeekOf, type Prescription } from '@/domain/plan';
+import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import { bumpDbVersion } from '@/state/dbCache';
@@ -34,7 +36,8 @@ export default function WorkoutItems() {
     if (!data) return { items: [], workoutId: null };
     const workout = await getWorkout(db, data.plan.id, date);
     if (workout?.items?.length) return { items: workout.items, workoutId: workout.id };
-    const planned = planDay(data.template, data.plan, date);
+    const rows = await listDaySessions(db, current.id, date);
+    const planned = plannedDayFor(planDay(data.template, data.plan, date), rows, date, Math.max(0, planWeekOf(data.plan, date)));
     return { items: planned ? planned.session.items.map(({ group: _g, ...p }) => p) : [], workoutId: workout?.id ?? null };
   }, [db, current, date]);
 
@@ -104,6 +107,7 @@ export default function WorkoutItems() {
 
   const needle = query.trim().toLowerCase();
   const matches = EXERCISES.filter((e) => !needle || e.name.toLowerCase().includes(needle) || e.code.includes(needle));
+  const labels = groupLabels(chosen);
 
 
   return (
@@ -115,10 +119,7 @@ export default function WorkoutItems() {
           {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
           {chosen.map((p, i) => (
             <View key={p.code} style={styles.row}>
-              <Text style={styles.tag}>
-                {groupLetter(i)}
-                {i + 1}
-              </Text>
+              <Text style={styles.tag}>{labels.get(p.code) ?? groupLetter(i)}</Text>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.name}>{p.name}</Text>
                 <Text style={text.caption}>

@@ -41,6 +41,8 @@ export type Prescription = {
   cue?: string;
   /** Group letter of a session the athlete picked by hand: the list reads A1, A2, B1 … like their paper log. */
   group?: string;
+  /** Name of the session of the day this item belongs to, on a day with more than one (see domain/sessionPlan.ts). */
+  session?: string;
 };
 
 export type SessionTemplate = { code: string; name: string; focus: string; items: Prescription[] };

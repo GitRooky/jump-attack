@@ -20,12 +20,15 @@ import { dayState, RIM_CM, type DayState, type DunkDiagnosis } from '@/domain/du
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { attemptSummary, BALL_NAME, type AttemptSummary } from '@/domain/dunkAttempts';
 import { injuryStatus, PAIN_HINT, PAIN_LIMIT, recentInjuries, siteName, type InjuryEntry } from '@/domain/injury';
-import { nextSession, planDay, planFinished } from '@/domain/plan';
+import { nextSession, planDay, planFinished, planWeekOf } from '@/domain/plan';
+import { plannedDayFor } from '@/domain/sessionPlan';
 import { decimal, tr } from '@/i18n';
+import type { DaySessionRow } from '@/db/sessions';
 import { useAthlete } from '@/state/athlete';
 import {
   athleteProfileKey,
   bumpDbVersion,
+  cachedDaySessions,
   cachedDiagnosis,
   cachedDunkAttempts,
   cachedInjuries,
@@ -38,7 +41,7 @@ import { beginWorkout, sessionFor, todayISO, type DayReadiness, type TrainingDat
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, radius, text } from '@/theme';
 
-type Goal = { diagnosis: DunkDiagnosis; state: DayState; attempts: AttemptSummary | null; due: GoalText; readiness: DayReadiness; training: TrainingData | null };
+type Goal = { diagnosis: DunkDiagnosis; state: DayState; attempts: AttemptSummary | null; due: GoalText; readiness: DayReadiness; training: TrainingData | null; dayRows: DaySessionRow[] };
 type HomeData = { goal: Goal; injuries: InjuryEntry[] };
 
 /** Leads with how far the athlete is from dunking; every module below serves that. */
@@ -55,12 +58,13 @@ export default function Home() {
   const load = useCallback(async (): Promise<HomeData> => {
     const athlete = current!;
     const day = todayISO();
-    const [diagnosis, readiness, attempts, training, entries] = await Promise.all([
+    const [diagnosis, readiness, attempts, training, entries, dayRows] = await Promise.all([
       cachedDiagnosis(db, athlete, syncEpoch),
       cachedReadiness(db, athlete.id, day, syncEpoch),
       cachedDunkAttempts(db, athlete.id, syncEpoch),
       cachedTraining(db, athlete.id, syncEpoch),
       cachedInjuries(db, athlete.id, syncEpoch),
+      cachedDaySessions(db, athlete.id, day, syncEpoch),
     ]);
     const due = await loadGoalSummary(db, athlete, diagnosis, day);
     return {
@@ -73,6 +77,7 @@ export default function Home() {
         due,
         readiness,
         training,
+        dayRows,
       },
     };
   }, [db, current, syncEpoch]);
@@ -138,7 +143,7 @@ export default function Home() {
               <DunkSummary diagnosis={goal.diagnosis} />
             </Rise>
             <Rise index={2}>
-              <TodayCard training={goal.training} readiness={goal.readiness} injuries={injuries} today={today} starting={starting} onOpen={openToday} />
+              <TodayCard training={goal.training} dayRows={goal.dayRows} readiness={goal.readiness} injuries={injuries} today={today} starting={starting} onOpen={openToday} />
             </Rise>
             <Rise index={2}>
               <GoalRow due={goal.due} />
@@ -234,6 +239,7 @@ function MorningInjury({ entries, today, onPick }: { entries: InjuryEntry[]; tod
  */
 function TodayCard({
   training,
+  dayRows,
   readiness,
   injuries,
   today,
@@ -241,6 +247,8 @@ function TodayCard({
   onOpen,
 }: {
   training: TrainingData | null;
+  /** The sessions the athlete arranged for today; empty means the plan's own session. */
+  dayRows: DaySessionRow[];
   readiness: DayReadiness;
   injuries: InjuryEntry[];
   today: ISODate;
@@ -258,7 +266,7 @@ function TodayCard({
   }
 
   const { template, plan, workouts } = training;
-  const planned = planDay(template, plan, today);
+  const planned = plannedDayFor(planDay(template, plan, today), dayRows, today, Math.max(0, planWeekOf(plan, today)));
   if (!planned) {
     const next = nextSession(template, plan, addDays(today, 1));
     return (

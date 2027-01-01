@@ -156,6 +156,8 @@ function RootStack() {
         <Stack.Screen name="plan/new" options={{ title: tr('选择训练计划') }} />
         <Stack.Screen name="workout/[date]" options={{ title: '' }} />
         <Stack.Screen name="workout/items" options={{ title: tr('今天的训练项') }} />
+        <Stack.Screen name="session/templates" options={{ title: tr('加一节课') }} />
+        <Stack.Screen name="session/edit" options={{ title: tr('这节课的内容') }} />
         <Stack.Screen name="exercise/[code]" options={{ title: '' }} />
         <Stack.Screen name="backup" options={{ title: tr('数据备份与同步') }} />
         <Stack.Screen name="gemini" options={{ title: tr('AI 截图识读') }} />
