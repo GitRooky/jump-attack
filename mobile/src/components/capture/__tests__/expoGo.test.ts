@@ -22,7 +22,6 @@ const IN_EXPO_GO = new Set([
   'react-native-webview',
   // JavaScript only: nothing native to load.
   'react-native-web', // the web version
-  '@supabase/supabase-js', // cloud backup
 ]);
 
 const LAZY_STANDALONE_ONLY = new Set(['react-native-vision-camera', 'react-native-nitro-modules']);

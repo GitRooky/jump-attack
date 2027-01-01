@@ -92,6 +92,12 @@ export function toISODate(d: Date): ISODate {
   return `${pad4(d.getFullYear())}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+/** The local day and minute of an instant, e.g. "2026-10-28 18:30": two backups from one day told apart by eye. */
+export function toISODateTime(d: Date): string {
+  if (!Number.isFinite(d.getTime())) return '';
+  return `${toISODate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
 export function addDays(date: ISODate, n: number): ISODate {
   if (!Number.isFinite(n)) return '';
   const base = dateToDayNum(date);

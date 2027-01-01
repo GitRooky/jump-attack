@@ -64,7 +64,7 @@
 - 自动打点（第二阶段）：Apple Vision 人体姿态或 MediaPipe Pose
 - Apple 健康：`@kingstinct/react-native-healthkit`
 - 本地存储：SQLite（`expo-sqlite` + Drizzle ORM）；规则引擎为纯 TypeScript 模块
-- 云同步 / 教练端（可选）：Supabase
+- 云同步 / 教练端（可选）：自己的后端（`server/`，Node 22 + SQLite，账号 + 教练/运动员队伍权限）
 
 只做 iOS 且追求极致相机性能，也可选 Swift + SwiftUI，代价是以后做安卓/网页要重写。
 
@@ -88,7 +88,7 @@
 2. **训练执行**：今日训练、组记录、VBT 手动录入、训练报告。
 3. **评估与调整**：SWC、载荷-速度曲线估 1RM、进阶和减量规则、调整记录。
 4. **自动化**：姿态识别自动打点、Pogo 自动分跳、冲刺相机计时。
-5. **多人与云端**：多运动员、教练端、Supabase 同步。
+5. **多人与云端**：多运动员、教练端、自己的后端同步（`server/`，账号 + 队伍权限）。
 
 ## 待确认
 

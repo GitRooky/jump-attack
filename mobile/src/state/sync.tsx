@@ -1,4 +1,3 @@
-import type { Session, SupabaseClient } from '@supabase/supabase-js';
 import { useSQLiteContext } from 'expo-sqlite';
 import Storage from 'expo-sqlite/kv-store';
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -6,29 +5,63 @@ import { Alert, AppState, Keyboard, Platform } from 'react-native';
 
 import { toISODate } from '@/domain/dates';
 import { tr } from '@/i18n';
-import { authProblem, getClient, hasStoredSession, isCloudConfigured, markStoredSession } from '@/sync/client';
-import { supabaseBackups } from '@/sync/cloud';
+import {
+  athleteBackup as apiAthleteBackup,
+  authProblem,
+  clearSession,
+  createTeam as apiCreateTeam,
+  fetchProfile,
+  isCloudConfigured,
+  joinTeam as apiJoinTeam,
+  leaveTeam as apiLeaveTeam,
+  listAthletes as apiListAthletes,
+  readSession,
+  rotateInvite as apiRotateInvite,
+  saveSession,
+  signInWithPassword,
+  signOutAccount,
+  signUpAccount,
+  type Account,
+  type AthleteSummary,
+  type Device,
+  type Session,
+  type Team,
+} from '@/sync/client';
+import { apiBackups } from '@/sync/cloud';
 import { syncWithCloud, type SyncChoice, type SyncOutcome } from '@/sync/sync';
 
 type Conflict = Extract<SyncOutcome, { kind: 'conflict' }>;
+type Problem = { ok: false; problem: string };
 
 type SyncContextValue = {
-  /** Whether a Supabase project is set up in sync/config.ts. */
+  /** Whether a server is set up in sync/config.ts. */
   configured: boolean;
   email: string | null;
+  account: Account | null;
+  teams: Team[];
+  devices: Device[];
   busy: boolean;
   /** What the last sync did, in words. */
   status: string | null;
   conflict: Conflict | null;
   /** Each resolves to a problem to show, or null. */
   signIn: (email: string, password: string) => Promise<string | null>;
-  signUp: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string, name?: string) => Promise<string | null>;
   signOut: () => Promise<void>;
   syncNow: (choice?: SyncChoice) => Promise<void>;
   /** Call after the database was replaced (a restore), so every screen reads it again. */
   dataReplaced: () => Promise<void>;
   /** Counts restores; everything inside the provider is remounted when it changes. */
   epoch: number;
+  /** Re-reads who you are: teams joined elsewhere, other devices, a rotated invite code. */
+  refresh: () => Promise<void>;
+  createTeam: (name: string) => Promise<string | null>;
+  joinTeam: (code: string) => Promise<string | null>;
+  leaveTeam: (teamId: string) => Promise<string | null>;
+  rotateInvite: (teamId: string) => Promise<string | null>;
+  /** The athletes this account coaches; empty for an account that coaches nobody. */
+  roster: () => Promise<{ ok: true; athletes: AthleteSummary[] } | Problem>;
+  athleteBackup: (accountId: string) => Promise<{ ok: true; hash: string; updatedAt: string; data: unknown } | Problem>;
 };
 
 const SyncContext = createContext<SyncContextValue | null>(null);
@@ -44,50 +77,47 @@ function clock(iso: string): string {
 const STATUS: Record<'nothing' | 'uploaded' | 'downloaded', string> = { nothing: '已是最新', uploaded: '已备份到云端', downloaded: '已从云端恢复' };
 
 /**
- * Signs in to the person's Supabase account and keeps the local database backed up there: on sign-in,
- * when the app opens and when it goes to the background. Does nothing until sync/config.ts is filled in.
+ * Signs in to this platform's own server and keeps the local database backed up there: on sign-in, when the app
+ * opens and when it goes to the background. Does nothing until sync/config.ts has a server address.
  * After a restore it remounts its children (athletes, navigator, screens) so nothing shows stale data.
  */
 export function SyncProvider({ children, remountChildren = true }: { children: ReactNode; remountChildren?: boolean }) {
   const db = useSQLiteContext();
   const configured = isCloudConfigured();
-  const [supabase, setSupabase] = useState<SupabaseClient | null>(null);
-  const supabaseRef = useRef<SupabaseClient | null>(null);
   const [session, setSession] = useState<Session | null>(null);
+  const sessionRef = useRef<Session | null>(null);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [epoch, setEpoch] = useState(0);
   const running = useRef(false);
   const asked = useRef(false);
-  const userId = session?.user.id ?? null;
 
-  const ensureClient = useCallback(async (): Promise<SupabaseClient | null> => {
-    if (supabaseRef.current) return supabaseRef.current;
-    if (!configured) return null;
-    const loaded = await getClient();
-    if (loaded) {
-      supabaseRef.current = loaded;
-      setSupabase(loaded);
-    }
-    return loaded;
-  }, [configured]);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
 
   const dataReplaced = useCallback(async () => {
     Keyboard.dismiss();
     setEpoch((e) => e + 1);
   }, []);
 
+  /** Drops a session the server no longer accepts, so the app asks for the password again. */
+  const forget = useCallback(async (problem: string) => {
+    await clearSession();
+    setSession(null);
+    setStatus(problem);
+  }, []);
+
   /** One sync for an account; skipped while another is running. */
   const run = useCallback(
-    async (uid: string, choice?: SyncChoice) => {
-      const client = supabase ?? supabaseRef.current;
-      if (!client || running.current) return;
+    async (current: Session, choice?: SyncChoice) => {
+      if (running.current) return;
       running.current = true;
       setBusy(true);
       let outcome: SyncOutcome;
       try {
-        outcome = await syncWithCloud(db, supabaseBackups(client, uid), Storage, uid, device(), choice);
+        outcome = await syncWithCloud(db, apiBackups(current.token), Storage, current.account.id, device(), choice);
       } catch (e) {
         console.error('Cloud sync failed:', e);
         setStatus(tr('出错了：{message}', { message: e instanceof Error ? e.message : String(e) }));
@@ -112,14 +142,15 @@ export function SyncProvider({ children, remountChildren = true }: { children: R
         }
       }
     },
-    [db, supabase, dataReplaced],
+    [db, dataReplaced],
   );
 
   const syncNow = useCallback(
     async (choice?: SyncChoice) => {
-      if (userId) await run(userId, choice);
+      const current = sessionRef.current;
+      if (current) await run(current, choice);
     },
-    [userId, run],
+    [run],
   );
 
   // Ask once per conflict, not again on every app switch while it stays open.
@@ -131,98 +162,156 @@ export function SyncProvider({ children, remountChildren = true }: { children: R
     }
   }, [conflict, syncNow]);
 
-  // Only load the Supabase SDK on cold start if this device already has a stored session.
+  // A phone that signed in before opens signed in: nothing is fetched until the stored session is read.
   useEffect(() => {
     if (!configured) return;
     let cancelled = false;
-    void hasStoredSession()
+    void readSession()
       .then((stored) => {
         if (!stored || cancelled) return;
-        return ensureClient();
+        setSession(stored);
+        void run(stored);
       })
       .catch((e) => {
-        console.error('Could not initialize cloud sync client:', e);
+        console.error('Could not restore the stored session:', e);
       });
     return () => {
       cancelled = true;
     };
-  }, [configured, ensureClient]);
+  }, [configured, run]);
 
-  // Fires with the stored session when the app opens, and on every sign-in: both start a sync.
+  // Coming back to the app, and leaving it, are the two moments a phone's data can be behind the cloud.
   useEffect(() => {
-    if (!supabase) return;
-    const { data } = supabase.auth.onAuthStateChange((event, s) => {
-      setSession(s);
-      if (event === 'SIGNED_OUT') void markStoredSession(false);
-      else if (s) void markStoredSession(true);
-      // Deferred: Supabase calls made inside this callback wait on the auth lock it holds.
-      if (s && (event === 'INITIAL_SESSION' || event === 'SIGNED_IN')) setTimeout(() => void run(s.user.id), 0);
-    });
-    return () => data.subscription.unsubscribe();
-  }, [supabase, run]);
-
-  useEffect(() => {
-    if (!supabase) return;
+    if (!configured) return;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        supabase.auth.startAutoRefresh();
-        void syncNow();
-      } else {
-        supabase.auth.stopAutoRefresh();
-        if (state === 'background') void syncNow();
-      }
+      if (state === 'active' || state === 'background') void syncNow();
     });
     return () => sub.remove();
-  }, [supabase, syncNow]);
+  }, [configured, syncNow]);
 
-  const value = useMemo<SyncContextValue>(() => {
-    const auth = async (fn: 'signInWithPassword' | 'signUp', email: string, password: string) => {
-      if (!configured) return tr('云端还没设置好。');
+  /** A call that needs the signed-in token: a 401 signs this phone out and says why. */
+  const guard = useCallback(
+    async <T,>(fn: (token: string) => Promise<T>): Promise<{ ok: true; value: T } | Problem> => {
+      const current = sessionRef.current;
+      if (!current) return { ok: false, problem: tr('请先登录。') };
       try {
-        const client = await ensureClient();
-        if (!client) return tr('云端还没设置好。');
-        const { data, error } = await client.auth[fn]({ email: email.trim(), password });
-        if (error) return authProblem(error.message);
-        if (!data.session) return tr('注册好了，去邮箱点一下确认链接，再回来登录。');
-        await markStoredSession(true);
+        return { ok: true, value: await fn(current.token) };
+      } catch (e) {
+        const problem = authProblem(e);
+        if ((e as { status?: number }).status === 401) await forget(problem);
+        return { ok: false, problem };
+      }
+    },
+    [forget],
+  );
+
+  /** Stores what the server answered and starts the first sync of this sign-in. */
+  const enter = useCallback(
+    async (promise: Promise<Session>): Promise<string | null> => {
+      try {
+        const fresh = await promise;
+        await saveSession(fresh);
+        setSession(fresh);
+        setStatus(null);
+        setConflict(null);
+        void run(fresh);
         return null;
       } catch (e) {
-        return authProblem(e instanceof Error ? e.message : String(e));
+        return authProblem(e);
       }
-    };
-    return {
+    },
+    [run],
+  );
+
+  const refresh = useCallback(async () => {
+    const current = sessionRef.current;
+    if (!current) return;
+    try {
+      const profile = await fetchProfile(current.token);
+      const next: Session = { ...profile, token: current.token };
+      await saveSession(next);
+      setSession(next);
+    } catch (e) {
+      const problem = authProblem(e);
+      if ((e as { status?: number }).status === 401) await forget(problem);
+    }
+  }, [forget]);
+
+  /** A team change: report what went wrong, or re-read the account so the screens show the new team at once. */
+  const changeTeam = useCallback(
+    async (fn: (token: string) => Promise<unknown>): Promise<string | null> => {
+      const result = await guard(fn);
+      if (!result.ok) return result.problem;
+      await refresh();
+      return null;
+    },
+    [guard, refresh],
+  );
+
+  // Kept stable on purpose: a screen that loads the roster does so when the account changes, not when sync status does.
+  const createTeam = useCallback((name: string) => changeTeam((t) => apiCreateTeam(t, name)), [changeTeam]);
+  const joinTeam = useCallback((code: string) => changeTeam((t) => apiJoinTeam(t, code)), [changeTeam]);
+  const leaveTeam = useCallback((teamId: string) => changeTeam((t) => apiLeaveTeam(t, teamId)), [changeTeam]);
+  const rotateInvite = useCallback((teamId: string) => changeTeam((t) => apiRotateInvite(t, teamId)), [changeTeam]);
+
+  const roster = useCallback(async (): Promise<{ ok: true; athletes: AthleteSummary[] } | Problem> => {
+    const result = await guard((t) => apiListAthletes(t));
+    return result.ok ? { ok: true, athletes: result.value } : result;
+  }, [guard]);
+
+  const athleteBackup = useCallback(
+    async (accountId: string): Promise<{ ok: true; hash: string; updatedAt: string; data: unknown } | Problem> => {
+      const result = await guard((t) => apiAthleteBackup(t, accountId));
+      return result.ok ? { ok: true, ...result.value } : result;
+    },
+    [guard],
+  );
+
+  const signOut = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current) {
+      try {
+        await signOutAccount(current.token);
+      } catch (e) {
+        console.error('Sign out failed:', e);
+        const problem = authProblem(e);
+        setStatus(problem);
+        Alert.alert(tr('出错了'), problem);
+        return;
+      }
+    }
+    await clearSession();
+    setSession(null);
+    setStatus(null);
+    setConflict(null);
+  }, []);
+
+  const value = useMemo<SyncContextValue>(
+    () => ({
       configured,
-      email: session?.user.email ?? null,
+      email: session?.account.email ?? null,
+      account: session?.account ?? null,
+      teams: session?.teams ?? [],
+      devices: session?.devices ?? [],
       busy,
       status,
       conflict,
-      signIn: (email, password) => auth('signInWithPassword', email, password),
-      signUp: (email, password) => auth('signUp', email, password),
-      signOut: async () => {
-        try {
-          const client = supabaseRef.current ?? (configured ? await ensureClient() : null);
-          const res = await client?.auth.signOut();
-          if (res?.error) {
-            const problem = authProblem(res.error.message);
-            setStatus(problem);
-            Alert.alert(tr('出错了'), problem);
-            return;
-          }
-          await markStoredSession(false);
-          setStatus(null);
-          setConflict(null);
-        } catch (e) {
-          console.error('Sign out failed:', e);
-          const problem = authProblem(e instanceof Error ? e.message : String(e));
-          setStatus(problem);
-          Alert.alert(tr('出错了'), problem);
-        }
-      },
+      signIn: (email, password) => enter(signInWithPassword(email.trim(), password, device())),
+      signUp: (email, password, name) => enter(signUpAccount(email.trim(), password, name?.trim() ?? '', device())),
+      signOut,
       syncNow,
       dataReplaced,
       epoch,
-    };
-  }, [configured, ensureClient, session, busy, status, conflict, syncNow, dataReplaced, epoch]);
+      refresh,
+      createTeam,
+      joinTeam,
+      leaveTeam,
+      rotateInvite,
+      roster,
+      athleteBackup,
+    }),
+    [configured, session, busy, status, conflict, enter, signOut, syncNow, dataReplaced, epoch, refresh, createTeam, joinTeam, leaveTeam, rotateInvite, roster, athleteBackup],
+  );
 
   return (
     <SyncEpochContext.Provider value={epoch}>

@@ -1,5 +1,5 @@
 // The sync provider on a new phone: opening the app signed in restores the cloud backup, and a phone
-// with its own data asks first. Real in-memory database, fake Supabase auth and cloud.
+// with its own data asks first. Real in-memory database, fake server session and fake cloud.
 import { useEffect } from 'react';
 import { act, create } from 'react-test-renderer';
 import { Alert, AppState, type AlertButton } from 'react-native';
@@ -10,6 +10,7 @@ import { addTrial, createAthlete, ensureSession, listAthletes } from '@/db/repo'
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { backupHash as mockHash, type Backup } from '@/domain/backup';
 import type { CloudBackups } from '@/sync/cloud';
+import type { Session } from '@/sync/client';
 
 import { SyncProvider, useSync, useSyncEpoch } from '../sync';
 
@@ -24,30 +25,37 @@ jest.mock('expo-sqlite/kv-store', () => ({
 let mockCloudBackup: Backup | null = null;
 const mockUpload = jest.fn();
 jest.mock('@/sync/cloud', () => ({
-  supabaseBackups: (): CloudBackups => ({
+  apiBackups: (): CloudBackups => ({
     latest: async () => mockCloudBackup && { hash: mockHash(mockCloudBackup), updatedAt: '2026-10-27T20:00:00Z', device: 'iPhone' },
     download: async () => mockCloudBackup && { data: JSON.parse(JSON.stringify(mockCloudBackup)), hash: mockHash(mockCloudBackup) },
     upload: async (b) => void mockUpload(b),
   }),
 }));
-const mockAuth = {
-  onAuthStateChange: (cb: (event: string, s: unknown) => void) => {
-    cb('INITIAL_SESSION', { user: { id: 'u1', email: 'me@example.com' } });
-    return { data: { subscription: { unsubscribe: () => {} } } };
-  },
-  startAutoRefresh: jest.fn(),
-  stopAutoRefresh: jest.fn(),
-};
-const mockSupabase = { auth: mockAuth };
-let mockHasStoredSession = true;
-const mockGetClient = jest.fn(async () => mockSupabase);
-const mockMarkStoredSession = jest.fn(async (_signedIn: boolean) => {});
+
+const account = { id: 'u1', email: 'me@example.com', name: '我自己', createdAt: '2026-10-01T00:00:00Z' };
+const storedSession: Session = { token: 'token-1', account, teams: [], devices: [] };
+let mockStored: Session | null = storedSession;
+const mockSaveSession = jest.fn(async (_s: Session) => {});
+const mockClearSession = jest.fn(async () => {});
+const mockSignIn = jest.fn(async (email: string, _p: string, _d: string): Promise<Session> => ({ ...storedSession, account: { ...account, email } }));
+const mockSignUp = jest.fn(async (email: string, _p: string, _n: string, _d: string): Promise<Session> => ({ ...storedSession, account: { ...account, email } }));
+const mockSignOut = jest.fn(async (_token: string) => {});
 jest.mock('@/sync/client', () => ({
   isCloudConfigured: () => true,
-  hasStoredSession: async () => mockHasStoredSession,
-  markStoredSession: (signedIn: boolean) => mockMarkStoredSession(signedIn),
-  getClient: () => mockGetClient(),
-  authProblem: (m: string) => m,
+  readSession: async () => mockStored,
+  saveSession: (s: Session) => mockSaveSession(s),
+  clearSession: () => mockClearSession(),
+  signInWithPassword: (e: string, p: string, d: string) => mockSignIn(e, p, d),
+  signUpAccount: (e: string, p: string, n: string, d: string) => mockSignUp(e, p, n, d),
+  signOutAccount: (t: string) => mockSignOut(t),
+  fetchProfile: async () => ({ account, teams: [], devices: [] }),
+  createTeam: async () => ({ id: 'team1', name: '一队', role: 'coach', inviteCode: 'CODE' }),
+  joinTeam: async () => ({ id: 'team1', name: '一队', role: 'athlete', inviteCode: null }),
+  leaveTeam: async () => {},
+  rotateInvite: async () => 'NEWCODE',
+  listAthletes: async () => [],
+  athleteBackup: async () => ({ hash: 'h1', updatedAt: '2026-10-27T20:00:00Z', data: null }),
+  authProblem: (e: unknown) => (e instanceof Error ? e.message : String(e)),
 }));
 
 const probe: { seen: ReturnType<typeof useSync> | null; mounts: number } = { seen: null, mounts: 0 };
@@ -92,9 +100,12 @@ beforeEach(async () => {
   jest.spyOn(AppState, 'addEventListener').mockReturnValue({ remove: () => {} } as ReturnType<typeof AppState.addEventListener>);
   mockKv.clear();
   mockUpload.mockClear();
-  mockHasStoredSession = true;
-  mockGetClient.mockClear();
-  mockMarkStoredSession.mockClear();
+  mockStored = storedSession;
+  mockSaveSession.mockClear();
+  mockClearSession.mockClear();
+  mockSignIn.mockClear();
+  mockSignUp.mockClear();
+  mockSignOut.mockReset().mockResolvedValue(undefined);
   probe.mounts = 0;
   mockDb = openMemoryDb();
   await migrate(mockDb);
@@ -105,6 +116,7 @@ it('restores the cloud backup on a new phone as soon as the app opens signed in,
   await open();
   expect((await listAthletes(mockDb)).map((a) => a.name)).toEqual(['我自己', '队友']);
   expect(probe.seen?.email).toBe('me@example.com');
+  expect(probe.seen?.account?.id).toBe('u1');
   expect(probe.seen?.status).toMatch(/^已从云端恢复 · /);
   expect(probe.seen?.epoch).toBe(1);
   expect(probe.mounts).toBe(2); // remounted, so screens below read the restored data
@@ -203,8 +215,7 @@ it('releases the sync lock and reports an error when syncWithCloud throws, so a 
 it('catches signOut errors and shows an alert instead of rejecting unhandled', async () => {
   mockCloudBackup = null;
   mockDb = await phoneWithData();
-  const signOut = jest.fn().mockRejectedValueOnce(new Error('network down'));
-  (mockAuth as Record<string, unknown>).signOut = signOut;
+  mockSignOut.mockRejectedValueOnce(new Error('network down'));
   const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
   await open();
@@ -212,29 +223,54 @@ it('catches signOut errors and shows an alert instead of rejecting unhandled', a
     await probe.seen?.signOut();
   });
   expect(alerts.some((a) => a.title === '出错了')).toBe(true);
-  delete (mockAuth as Record<string, unknown>).signOut;
+  // The server never confirmed it, so the phone keeps its session rather than losing both.
+  expect(mockClearSession).not.toHaveBeenCalled();
+  expect(probe.seen?.email).toBe('me@example.com');
   errSpy.mockRestore();
 });
 
-it('skips loading the Supabase client on signed-out cold start and loads it lazily on signIn', async () => {
-  mockHasStoredSession = false;
-  const signInWithPassword = jest.fn(async () => ({ data: { session: { user: { id: 'u1', email: 'me@example.com' } } }, error: null }));
-  (mockAuth as Record<string, unknown>).signInWithPassword = signInWithPassword;
+it('ends the session on the server and on the phone when signing out', async () => {
+  mockCloudBackup = null;
+  await open();
+  await act(async () => {
+    await probe.seen?.signOut();
+  });
+  expect(mockSignOut).toHaveBeenCalledWith('token-1');
+  expect(mockClearSession).toHaveBeenCalledTimes(1);
+  expect(probe.seen?.email).toBeNull();
+  expect(probe.seen?.account).toBeNull();
+});
 
+it('stays signed out on a cold start with nothing stored, and signs in on demand', async () => {
+  mockStored = null;
+  mockCloudBackup = null;
+  mockDb = await phoneWithData();
   await open();
   expect(probe.seen?.configured).toBe(true);
   expect(probe.seen?.email).toBeNull();
-  expect(mockGetClient).not.toHaveBeenCalled();
+  expect(mockUpload).not.toHaveBeenCalled();
 
   await act(async () => {
-    const err = await probe.seen?.signIn('me@example.com', 'secret123');
-    expect(err).toBeNull();
+    const problem = await probe.seen?.signIn('me@example.com', 'secret123');
+    expect(problem).toBeNull();
   });
   await act(async () => {
     await new Promise((r) => setTimeout(r, 20));
   });
-  expect(mockGetClient).toHaveBeenCalledTimes(1);
-  expect(signInWithPassword).toHaveBeenCalledTimes(1);
-  expect(mockMarkStoredSession).toHaveBeenCalledWith(true);
-  delete (mockAuth as Record<string, unknown>).signInWithPassword;
+  expect(mockSignIn).toHaveBeenCalledWith('me@example.com', 'secret123', 'iPhone');
+  expect(mockSaveSession).toHaveBeenCalledTimes(1);
+  expect(probe.seen?.email).toBe('me@example.com');
+  expect(mockUpload).toHaveBeenCalledTimes(1); // signing in starts the first sync
+});
+
+it('reports a sign-in the server refused instead of signing the phone in', async () => {
+  mockStored = null;
+  mockCloudBackup = null;
+  mockSignIn.mockRejectedValueOnce(new Error('wrong email or password'));
+  await open();
+  await act(async () => {
+    expect(await probe.seen?.signIn('me@example.com', 'nope')).toBe('wrong email or password');
+  });
+  expect(probe.seen?.email).toBeNull();
+  expect(mockSaveSession).not.toHaveBeenCalled();
 });

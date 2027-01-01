@@ -1,55 +1,90 @@
-// Checks the requests the Supabase adapter sends, against supabase/backups.sql, without a network.
-import { createClient } from '@supabase/supabase-js';
-
+// The requests the app sends to this platform's own server, checked without a network: fetch is replaced and the
+// reply shapes come from server/test/api.test.ts (hash, updatedAt, device / hash, data / hash_conflict).
 import type { Backup } from '@/domain/backup';
 
-import { supabaseBackups } from '../cloud';
+import { API_URL } from '../config';
+import { ApiError } from '../http';
+import { apiBackups } from '../cloud';
 
-type Call = { method: string; url: URL; headers: Headers; body: unknown };
+type Call = { method: string; url: string; headers: Record<string, string>; body: Record<string, unknown> | null };
 
-function client(reply: unknown) {
+function stub(reply: unknown, status = 200) {
   const calls: Call[] = [];
-  const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    calls.push({ method: init?.method ?? 'GET', url: new URL(String(input)), headers: new Headers(init?.headers), body: init?.body ? JSON.parse(String(init.body)) : null });
-    return new Response(JSON.stringify(reply), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  };
-  const c = createClient('https://demo.supabase.co', 'sb_publishable_demo', { global: { fetch }, auth: { persistSession: false, autoRefreshToken: false } });
-  return { cloud: supabaseBackups(c, 'user-1'), calls };
+  const fetch = jest.fn(async (url: string, init: RequestInit = {}) => {
+    calls.push({
+      method: init.method ?? 'GET',
+      url,
+      headers: (init.headers ?? {}) as Record<string, string>,
+      body: init.body ? JSON.parse(String(init.body)) : null,
+    });
+    return new Response(JSON.stringify(reply), { status, headers: { 'Content-Type': 'application/json' } });
+  });
+  global.fetch = fetch as unknown as typeof global.fetch;
+  return calls;
 }
 
-const backup: Backup = { format: 'jump-attack-backup', schema_version: 7, exported_at: '2026-10-28T08:00:00Z', tables: { athlete: [{ id: 1, name: '我自己' }] } };
+const backup: Backup = { format: 'jump-attack-backup', schema_version: 17, exported_at: '2026-11-01T08:00:00Z', tables: { athlete: [{ id: 1, name: '我自己' }] } };
 
-it('asks only for the newest backup’s hash when checking, not its data', async () => {
-  const { cloud, calls } = client({ hash: 'h1', updated_at: '2026-10-28T08:00:00Z', device: 'iPhone' });
-  expect(await cloud.latest()).toEqual({ hash: 'h1', updatedAt: '2026-10-28T08:00:00Z', device: 'iPhone' });
-  const { url } = calls[0];
-  expect(url.pathname).toBe('/rest/v1/backups');
-  expect(url.searchParams.get('select')).toBe('hash,updated_at,device');
-  expect(url.searchParams.get('order')).toBe('updated_at.desc');
-  expect(url.searchParams.get('limit')).toBe('1');
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
-it('reads no backup as null', async () => {
-  const { cloud } = client(null);
-  expect(await cloud.latest()).toBeNull();
+it('asks only for the newest snapshot’s hash when checking, signed with the account’s token', async () => {
+  const calls = stub({ hash: 'h1', updatedAt: '2026-11-01T08:00:00Z', device: 'iPhone' });
+  const cloud = apiBackups('token-1');
+  expect(await cloud.latest()).toEqual({ hash: 'h1', updatedAt: '2026-11-01T08:00:00Z', device: 'iPhone' });
+  expect(calls[0].method).toBe('GET');
+  expect(calls[0].url).toBe(`${API_URL}/api/v1/backups/latest`);
+  expect(calls[0].headers.Authorization).toBe('Bearer token-1');
 });
 
-it('replaces the day’s row for this account on upload', async () => {
-  const { cloud, calls } = client(null);
-  await cloud.upload({ backup, hash: 'h2', device: 'iPhone', date: '2026-10-28' });
-  const { method, url, headers, body } = calls[0];
-  expect(method).toBe('POST');
-  expect(url.searchParams.get('on_conflict')).toBe('user_id,backup_date');
-  expect(headers.get('Prefer')).toContain('resolution=merge-duplicates');
-  expect(body).toMatchObject({ user_id: 'user-1', backup_date: '2026-10-28', device: 'iPhone', schema_version: 7, hash: 'h2', data: backup });
+it('reads no snapshot as null', async () => {
+  stub(null);
+  expect(await apiBackups('t').latest()).toBeNull();
 });
 
-it('turns a server error into a thrown error for sync to report', async () => {
-  const calls: unknown[] = [];
-  const fetch = async () => {
-    calls.push(1);
-    return new Response(JSON.stringify({ message: 'permission denied for table backups', code: '42501' }), { status: 403, headers: { 'Content-Type': 'application/json' } });
-  };
-  const c = createClient('https://demo.supabase.co', 'k', { global: { fetch }, auth: { persistSession: false, autoRefreshToken: false } });
-  await expect(supabaseBackups(c, 'u').latest()).rejects.toThrow('permission denied');
+it('downloads the newest snapshot’s data with the hash it was stored under', async () => {
+  const calls = stub({ hash: 'h1', updatedAt: '2026-11-01T08:00:00Z', schemaVersion: 17, data: backup });
+  expect(await apiBackups('t').download()).toEqual({ data: backup, hash: 'h1' });
+  expect(calls[0].url).toBe(`${API_URL}/api/v1/backups/latest/data`);
+});
+
+it('uploads the day’s snapshot against the hash this round compared with', async () => {
+  stub({ hash: 'h1', updatedAt: '2026-11-01T08:00:00Z', device: 'iPhone' });
+  const cloud = apiBackups('t');
+  await cloud.latest();
+  const uploadCalls = stub({ ok: true, hash: 'h2', updatedAt: '2026-11-01T09:00:00Z' });
+  await cloud.upload({ backup, hash: 'h2', device: 'iPhone', date: '2026-11-01' });
+  const upload = uploadCalls[0];
+  expect(upload.method).toBe('POST');
+  expect(upload.url).toBe(`${API_URL}/api/v1/backups`);
+  expect(upload.body).toMatchObject({ date: '2026-11-01', hash: 'h2', device: 'iPhone', schemaVersion: 17, data: backup, expectedHash: 'h1' });
+});
+
+it('uploads against nothing when the account has no snapshot yet', async () => {
+  stub(null);
+  const cloud = apiBackups('t');
+  await cloud.latest();
+  const calls = stub({ ok: true, hash: 'h1', updatedAt: '2026-11-01T09:00:00Z' });
+  await cloud.upload({ backup, hash: 'h1', device: 'iPhone', date: '2026-11-01' });
+  expect(calls[0].body?.expectedHash).toBeNull();
+});
+
+it('turns the server’s refusal into an error sync can report, keeping its code and the hash it holds', async () => {
+  stub({ error: { code: 'hash_conflict', message: 'the cloud holds a different snapshot', latestHash: 'h9' } }, 409);
+  const cloud = apiBackups('t');
+  const failed = await cloud.upload({ backup, hash: 'h2', device: 'iPhone', date: '2026-11-01' }).catch((e: unknown) => e);
+  expect(failed).toBeInstanceOf(ApiError);
+  expect((failed as ApiError).status).toBe(409);
+  expect((failed as ApiError).code).toBe('hash_conflict');
+  expect((failed as ApiError).details.latestHash).toBe('h9');
+});
+
+it('reports an unreachable server as a network problem rather than crashing', async () => {
+  global.fetch = jest.fn(async () => {
+    throw new TypeError('Network request failed');
+  }) as unknown as typeof global.fetch;
+  const failed = await apiBackups('t').latest().catch((e: unknown) => e);
+  expect((failed as ApiError).code).toBe('network');
+  expect((failed as ApiError).status).toBe(0);
 });
