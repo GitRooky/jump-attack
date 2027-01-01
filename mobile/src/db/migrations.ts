@@ -275,6 +275,12 @@ const MIGRATIONS: string[] = [
   );
   CREATE UNIQUE INDEX IF NOT EXISTS daily_load_athlete_date ON daily_load(athlete_id, date);
   `,
+  `
+  -- A day of several sessions gives each session its own session RPE and minutes; the day's load is their sum
+  -- (domain/load.ts, db/load.ts). Nulls on a session mean the day is still logged as one number.
+  ALTER TABLE day_session ADD COLUMN rpe REAL;
+  ALTER TABLE day_session ADD COLUMN minutes REAL;
+  `,
 ];
 
 /**

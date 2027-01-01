@@ -2,6 +2,36 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(load): 一天多节课时，每节各记 RPE × 时长，这天的负荷是各节相加
+
+一天可以排好几节课了，负荷不能再一天只有一个数：两节课各有各的 RPE 和分钟，这天的负荷（sRPE）是它们**相加**，
+负荷曲线、急性 / 慢性 EWMA、ACWR 和训练建议读的都是这个相加后的日负荷。
+
+- `db/migrations.ts` v27：`day_session.rpe`、`day_session.minutes`（每节课自己的整节 RPE 与时长）；只追加。
+- `domain/sessionPlan.ts`：`SessionDef` 带可选的 `rpe` / `minutes`（一天的课才有）。
+- `domain/load.ts`：新增 `loadOn(loads, date)`（把同一天的多条负荷相加，没有就是 null）与
+  `sessionLoads(sessions)`（一天各节各自的负荷，没记完的不算）。`ewma` / `acwrOn` / `loadSeries` / `loadNote` /
+  `createLoadIndex` 本来就是按天累加，这里补测试钉住。
+- `db/sessions.ts`：`listDaySessions` 连 `rpe`、`minutes` 一起读（改内容不会动它们）。
+- `db/load.ts`：
+  - `listSessionLoads` 改成**一节课一条**：一天的负荷来源只有一个，优先级为 ① 自排课各节 → ② 训练课整节 →
+    ③ 手记的 `daily_load`。同一天的两节课就是两条负荷，下游按天相加。
+  - 新增 `saveSessionLoad`：存某节课自己的 RPE 与时长；一旦按节记，那天的整天负荷（`workout` 上的与
+    `daily_load` 里的）会被清掉，不会重复计。
+  - `saveDailyLoad` / `dailyLoadOf` 不变，只用于没有自排课的日子。
+- `app/dailyload.tsx`：那天有自排课时，改成**每节一张**（每节 RPE 0–10 ＋ 时长）＋「这天的负荷 N（k 节相加）」，
+  一个「保存这天的负荷」一起存、一个「清除这天的负荷」一起清；没有自排课的日子还是原来那个整天编辑器。
+  最近 14 天的列表显示每天合计，多节课的显示「k 节相加」。
+- `app/(tabs)/train.tsx`：当天卡片上的负荷用 `loadOn` 求和（原来只取到第一节）。
+- `app/workout/[date].tsx`：那天排了多节课时，课后的「整节 RPE 和时长」换成「今天排了 n 节课：整节 RPE 和时长按
+  各节记 ›」，跳到「登记每日负荷」，避免整天一个数和各节两个数打架。
+- `i18n/en.ts`：新增词条配了英文。
+- 测试：`domain/__tests__/load.test.ts` 加 `loadOn` / `sessionLoads` 与「两节课相加后急慢性与 ACWR 和整天一个数
+  一样」；`db/__tests__/load.test.ts` 加「每节一条、清一节留一节」「压过整天负荷并把它清掉」「RPE 有、分钟没填
+  时整天不算」；`app/__tests__/dailyLoad.test.tsx` 加「两节课各记一次 → 500（2 节相加）」「训练页显示相加后的
+  500」；`migrations.test.ts` 版本钉 26 → 27、降级脚本与 `injury.test.ts` 补上新表的 DROP。
+- `docs/system-design.md` 数据模型补「每节 RPE 与时长」和来源优先级；`changelog.md` 本条。
+
 ## 2027-01-01 · feat(load): 登记每日负荷——任何一天都能记整节 RPE × 时长
 
 之前整节 RPE 和时长只能在「完成训练」后的卡片上填（`workout.session_rpe` / `duration_min`），没在 App 里开始过的

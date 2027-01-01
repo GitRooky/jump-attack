@@ -3,7 +3,8 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Text, TextInput } from 'react-native';
 
-import { listSessionLoads, saveDailyLoad } from '@/db/load';
+import { listSessionLoads, saveDailyLoad, saveSessionLoad } from '@/db/load';
+import { saveDaySession } from '@/db/sessions';
 import { migrate } from '@/db/migrations';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { startPlan } from '@/db/training';
@@ -132,5 +133,42 @@ it('shows a logged day’s load on the training tab, with a way back into it', a
   expect(texts(r.root)).toContain('这天的负荷 280（RPE × 分钟）· 改 ›');
   await act(async () => byLabel(r.root, '改这天的负荷').props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/dailyload', params: { date: today } });
+  await act(async () => r.unmount());
+});
+
+it('logs a day of two arranged sessions one by one, and adds them into the day', async () => {
+  const day = addDays(today, -3);
+  await saveDaySession(mockDb, 1, day, { name: '力量', focus: '下肢', items: [] });
+  await saveDaySession(mockDb, 1, day, { name: '田径', focus: '起跳', items: [] });
+  mockParams = { date: day };
+  const r = await render(<DailyLoad />);
+  expect(texts(r.root)).toContain('每节点一下 RPE、填上分钟，这天的负荷是各节相加。');
+
+  await act(async () => byLabel(r.root, '力量 多累（RPE） 8 分').props.onPress());
+  const minutes = (name: string) => r.root.findAllByType(TextInput).find((i) => i.props.accessibilityLabel === `${name} 的训练时长（分钟）`)!;
+  await act(async () => minutes('力量').props.onChangeText('40'));
+  await act(async () => byLabel(r.root, '田径 多累（RPE） 6 分').props.onPress());
+  await act(async () => minutes('田径').props.onChangeText('30'));
+  expect(texts(r.root)).toContain('这节 320');
+  expect(texts(r.root)).toContain('这天的负荷 500（2 节相加）');
+
+  await act(async () => pressableWithText(r.root, '保存这天的负荷').props.onPress());
+  await act(async () => {});
+  expect((await listSessionLoads(mockDb, 1)).filter((l) => l.date === day)).toEqual([
+    { date: day, rpe: 8, minutes: 40 },
+    { date: day, rpe: 6, minutes: 30 },
+  ]);
+  expect(texts(r.root)).toContain('2 节相加');
+  await act(async () => r.unmount());
+});
+
+it('shows the sum of the day’s sessions on the training tab, not one session’s load', async () => {
+  const morning = await saveDaySession(mockDb, 1, today, { name: '力量', focus: '', items: [] });
+  const afternoon = await saveDaySession(mockDb, 1, today, { name: '田径', focus: '', items: [] });
+  await saveSessionLoad(mockDb, 1, morning, { rpe: 8, minutes: 40 });
+  await saveSessionLoad(mockDb, 1, afternoon, { rpe: 6, minutes: 30 });
+  const r = await render(<Train />);
+  // 320 from 力量 + 180 from 田径 = 500, and the day-level 280 logged earlier is gone (per-session wins).
+  expect(texts(r.root)).toContain('这天的负荷 500（RPE × 分钟）· 改 ›');
   await act(async () => r.unmount());
 });

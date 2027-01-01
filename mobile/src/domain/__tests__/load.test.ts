@@ -1,5 +1,5 @@
 import { addDays } from '../dates';
-import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, clockMinutes, ewma, jumpLoads, loadNote, loadSeries, MIN_LOAD_DAYS, sessionLoad, workoutMinutes, type DailyLoad } from '../load';
+import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, clockMinutes, ewma, jumpLoads, loadNote, loadOn, loadSeries, MIN_LOAD_DAYS, sessionLoad, sessionLoads, workoutMinutes, type DailyLoad } from '../load';
 import { BLOCK_PLAN_CODE, exerciseIn } from '../templates';
 
 const start = '2026-10-01';
@@ -80,6 +80,35 @@ describe('sessionLoad', () => {
   it('is minutes × session RPE, in arbitrary units', () => {
     expect(sessionLoad(60, 7)).toBe(420);
     expect(sessionLoad(null, 7)).toBeNull();
+  });
+
+  it('adds up the sessions of one day: two sessions are one day’s load', () => {
+    const loads: DailyLoad[] = [
+      { date: '2026-11-02', load: 320 },
+      { date: '2026-11-02', load: 180 },
+      { date: '2026-11-03', load: 420 },
+    ];
+    expect(loadOn(loads, '2026-11-02')).toBe(500);
+    expect(loadOn(loads, '2026-11-03')).toBe(420);
+    expect(loadOn(loads, '2026-11-04')).toBeNull();
+  });
+
+  it('reads a day’s sessions into their own loads, leaving out the ones not logged yet', () => {
+    expect(sessionLoads([{ rpe: 8, minutes: 40 }, { rpe: null, minutes: 30 }, { rpe: 6, minutes: 30 }])).toEqual([
+      { rpe: 8, minutes: 40, load: 320 },
+      { rpe: 6, minutes: 30, load: 180 },
+    ]);
+  });
+
+  it('feeds the daily series the sum of a day’s sessions, so acute ÷ chronic reads the whole day', () => {
+    const single: DailyLoad[] = [{ date: '2026-11-02', load: 500 }];
+    const twoSessions: DailyLoad[] = [
+      { date: '2026-11-02', load: 320 },
+      { date: '2026-11-02', load: 180 },
+    ];
+    const series = (loads: DailyLoad[]) => loadSeries(loads, '2026-11-02', '2026-11-02')[0].load;
+    expect(series(twoSessions)).toBe(series(single));
+    expect(loadSeries(twoSessions, '2026-11-02', '2026-11-02')[0].acute).toBe(loadSeries(single, '2026-11-02', '2026-11-02')[0].acute);
   });
 
   it('takes the minutes from start to finish when they are believable', () => {

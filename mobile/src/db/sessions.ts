@@ -13,7 +13,7 @@ export type DaySessionRow = SessionDef & { id: number; date: ISODate; position: 
 /** One of the athlete's own templates: a session's content kept to use on any day. */
 export type SessionTemplateRow = { id: number; name: string; focus: string; items: Prescription[] };
 
-type DayRow = { id: number; date: string; position: number; name: string; focus: string; items: string };
+type DayRow = { id: number; date: string; position: number; name: string; focus: string; items: string; rpe: number | null; minutes: number | null };
 type TemplateRow = { id: number; name: string; focus: string; items: string };
 
 /** A cell that isn't a list of exercises is no list at all, so the session opens empty rather than not at all. */
@@ -30,12 +30,14 @@ const toDay = (r: DayRow): DaySessionRow => ({
   name: r.name,
   focus: r.focus ?? '',
   items: parseItems(r.items, 'day_session', r.id),
+  rpe: r.rpe ?? null,
+  minutes: r.minutes ?? null,
 });
 
-/** The sessions the athlete arranged for one day, in the order they were added. */
+/** The sessions the athlete arranged for one day, in the order they were added, each with its own load. */
 export async function listDaySessions(db: SQLiteDatabase, athleteId: number, date: ISODate): Promise<DaySessionRow[]> {
   const rows = await db.getAllAsync<DayRow>(
-    'SELECT id, date, position, name, focus, items FROM day_session WHERE athlete_id = ? AND date = ? ORDER BY position, id',
+    'SELECT id, date, position, name, focus, items, rpe, minutes FROM day_session WHERE athlete_id = ? AND date = ? ORDER BY position, id',
     athleteId,
     date,
   );
