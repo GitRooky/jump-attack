@@ -136,6 +136,7 @@ function RootStack() {
         <Stack.Screen name="recovery/index" options={{ title: tr('恢复') }} />
         <Stack.Screen name="recovery/health" options={{ title: tr('从苹果健康导入') }} />
         <Stack.Screen name="injury" options={{ title: tr('伤病记录') }} />
+        <Stack.Screen name="load" options={{ title: tr('负荷曲线') }} />
         <Stack.Screen name="vbt/index" options={{ title: tr('VBT 训练') }} />
         <Stack.Screen name="vbt/[lift]" options={{ title: '' }} />
         <Stack.Screen name="vbt/track" options={{ title: tr('录像测速') }} />

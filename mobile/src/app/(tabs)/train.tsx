@@ -461,11 +461,18 @@ function ReadinessCard({ readiness, loads }: { readiness: DayReadiness; loads: L
 
 /** Training load this week against usual (domain/load.ts); well above usual counts only with another signal. */
 function LoadLines({ loads }: { loads: LoadLine[] }) {
-  return loads.map((l) => (
-    <Text key={l.text} style={[text.caption, l.high && { color: colors.warn }]}>
-      {l.text}
-    </Text>
-  ));
+  return (
+    <>
+      {loads.map((l) => (
+        <Text key={l.text} style={[text.caption, l.high && { color: colors.warn }]}>
+          {l.text}
+        </Text>
+      ))}
+      <Pressable accessibilityRole="button" onPress={() => router.push('/load')}>
+        <Text style={styles.loadLink}>{tr('生成负荷曲线 ›')}</Text>
+      </Pressable>
+    </>
+  );
 }
 
 /** Today's recovery read (sleep hours and score), which also counts towards readiness. */
@@ -494,6 +501,7 @@ const styles = StyleSheet.create({
   weekChoice: { flexDirection: 'row', gap: 10 },
   weekBtn: { flex: 1 },
   injuryLink: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
+  loadLink: { color: colors.accent, fontSize: 13, paddingTop: 2 },
   cmj: { color: colors.text, fontFamily: fonts.numericBold, fontSize: 32 },
   cmjUnit: { color: colors.textMuted, fontSize: 14 },
 });

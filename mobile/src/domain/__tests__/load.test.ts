@@ -1,5 +1,5 @@
 import { addDays } from '../dates';
-import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, ewma, jumpLoads, loadNote, MIN_LOAD_DAYS, sessionLoad, workoutMinutes, type DailyLoad } from '../load';
+import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, ewma, jumpLoads, loadNote, loadSeries, MIN_LOAD_DAYS, sessionLoad, workoutMinutes, type DailyLoad } from '../load';
 import { BLOCK_PLAN_CODE, exerciseIn } from '../templates';
 
 const start = '2026-10-01';
@@ -14,6 +14,34 @@ describe('ewma (trackload: λ = 2 ÷ (N + 1), first day = its own load)', () => 
   it('carries each day forward: EWMA = load × λ + yesterday × (1 − λ)', () => {
     // 100, then 0.25 × 0 + 0.75 × 100 = 75, then 0.25 × 200 + 0.75 × 75 = 106.25.
     expect(ewma([100, 0, 200], ACUTE_LAMBDA)).toEqual([100, 75, 106.25]);
+  });
+});
+
+describe('loadSeries (the curves the 「生成负荷曲线」 screen draws)', () => {
+  // 30 days at 100, then a week at 300: the acute average climbs while the chronic one lags behind.
+  const history = days([...Array(30).fill(100), ...Array(7).fill(300)]);
+  const last = addDays(start, 36);
+
+  it('reads one point per day over the chosen range, with the averages built from the whole history', () => {
+    const series = loadSeries(history, addDays(last, -6), last);
+    expect(series).toHaveLength(7);
+    expect(series[6].date).toBe(last);
+    // Its ratio is the one acwrOn reads: same inputs, same number.
+    expect(series[6].acwr).toBeCloseTo(acwrOn(history, last)!, 10);
+    expect(series[0].acute).toBeLessThan(series[6].acute);
+    expect(series[6].acwr!).toBeGreaterThan(series[0].acwr!);
+  });
+
+  it('leaves the ratio out until 28 days of history are there', () => {
+    const short = days([100, 100, 100]);
+    const series = loadSeries(short, addDays(start, -1), addDays(start, 2));
+    expect(series.every((p) => p.acwr == null)).toBe(true);
+    expect(loadSeries(short, addDays(start, 1), addDays(start, 2)).map((p) => p.load)).toEqual([100, 100]);
+    expect(loadSeries(short, addDays(start, 5), addDays(start, 2))).toEqual([]);
+  });
+
+  it('has nothing to draw without any load', () => {
+    expect(loadSeries([], start, addDays(start, 6))).toEqual([]);
   });
 });
 

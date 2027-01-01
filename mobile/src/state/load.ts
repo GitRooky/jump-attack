@@ -1,8 +1,10 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { listLoggedSets, listSessionLoads, listTestJumpDays } from '@/db/load';
-import { toISODate } from '@/domain/dates';
-import { jumpLoads, sessionLoad, type DailyLoad } from '@/domain/load';
+import { listRecoveryDays } from '@/db/recovery';
+import { toISODate, type ISODate } from '@/domain/dates';
+import { jumpLoads, loadSeries, sessionLoad, type DailyLoad, type LoadPoint } from '@/domain/load';
+import type { RecoveryDay } from '@/domain/recovery';
 import { exerciseIn } from '@/domain/templates';
 import { tr } from '@/i18n';
 
@@ -16,4 +18,40 @@ export async function loadTrainingLoads(db: SQLiteDatabase, athleteId: number): 
     { name: tr('整体负荷'), entries: sessions.map((s) => ({ date: day(s.started_at), load: sessionLoad(s.minutes, s.rpe)! })) },
     { name: tr('跳跃负荷'), entries: jumpLoads(sets.map((s) => ({ date: day(s.started_at), reps: s.reps, exercise: exerciseIn(s.template_code, s.exercise_code) })), tests) },
   ];
+}
+
+export type LoadCurves = {
+  /** Day-by-day session load with its acute and chronic averages and their ratio, over the chosen days. */
+  load: LoadPoint[];
+  /** The daily log over the same days, gaps and all. */
+  sleep: { date: ISODate; sleep: number | null; sleepScore: number | null }[];
+  /** Days the chosen range covers, `from` and `to` included. */
+  from: ISODate;
+  to: ISODate;
+};
+
+/** The load and sleep curves of a chosen stretch of days, for the 「生成负荷曲线」 screen. */
+export async function loadCurves(db: SQLiteDatabase, athleteId: number, from: ISODate, to: ISODate): Promise<LoadCurves> {
+  const [sessions, days] = await Promise.all([listSessionLoads(db, athleteId), listRecoveryDays(db, athleteId)]);
+  const day = (iso: string) => toISODate(new Date(iso));
+  const loads: DailyLoad[] = sessions.map((s) => ({ date: day(s.started_at), load: sessionLoad(s.minutes, s.rpe)! }));
+  return {
+    from,
+    to,
+    load: loadSeries(loads, from, to),
+    sleep: sleepBetween(days, from, to),
+  };
+}
+
+/** One row per day from `from` to `to`, with what the daily log has for it (null when nothing was logged). */
+function sleepBetween(days: RecoveryDay[], from: ISODate, to: ISODate): LoadCurves['sleep'] {
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const out: LoadCurves['sleep'] = [];
+  const end = new Date(`${to}T00:00:00`);
+  for (let d = new Date(`${from}T00:00:00`); d <= end; d.setDate(d.getDate() + 1)) {
+    const date = toISODate(d);
+    const day = byDate.get(date);
+    out.push({ date, sleep: day?.sleep ?? null, sleepScore: day?.sleepScore ?? null });
+  }
+  return out;
 }
