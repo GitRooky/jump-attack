@@ -4,6 +4,7 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Text, TextInput } from 'react-native';
 
+import { saveInjury } from '@/db/injury';
 import { migrate } from '@/db/migrations';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import * as trainingDb from '@/db/training';
@@ -88,6 +89,8 @@ afterEach(() => {
 });
 
 it('updates sets and pain incrementally with zero DB read queries instead of full reload', async () => {
+  // Today’s injury is already logged, so the in-workout pain scale is on the summary to tap.
+  await saveInjury(mockDb, 1, { date: today, kind: 'session', site: 'knee', pain: 2, impact: 0, onset: 'overuse' });
   const r = await renderScreen();
 
   let readCount = 0;
@@ -143,7 +146,7 @@ it('updates sets and pain incrementally with zero DB read queries instead of ful
   expect(dataWriteCount).toBe(1);
   expect(readCount).toBe(0);
 
-  // Finish workout then record knee pain: recordPain does 1 data write, 0 reads.
+  // Finish workout then record the session’s worst pain: recordPain does 1 data write, 0 reads.
   jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => buttons?.find((b) => b.text === '结束')?.onPress?.());
   await act(async () => {
     await pressText(r.root, '完成训练').props.onPress();
@@ -153,7 +156,7 @@ it('updates sets and pain incrementally with zero DB read queries instead of ful
   dataWriteCount = 0;
   readCount = 0;
   await act(async () => {
-    await pressLabel(r.root, '训练中膝盖最疼几分 4 分').props.onPress();
+    await pressLabel(r.root, '训练中膝 / 髌腱最疼几分 4 分').props.onPress();
   });
   expect(dataWriteCount).toBe(1);
   expect(readCount).toBe(0);

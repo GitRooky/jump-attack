@@ -1,14 +1,13 @@
 /**
- * The app's languages. Chinese is the source: every text is written in Chinese in the code and that text is the key
- * of the English and German dictionaries (en.ts, de.ts), the way gettext and Qt's tr() work.
+ * The app's languages: Chinese and English. Chinese is the source: every text is written in Chinese in the code and
+ * that text is the key of the English dictionary (en.ts), the way gettext and Qt's tr() work.
  */
-export type Lang = 'zh' | 'en' | 'de';
+export type Lang = 'zh' | 'en';
 
 /** For the language picker, each name in its own language. */
 export const LANGS: { code: Lang; name: string }[] = [
   { code: 'zh', name: '中文' },
   { code: 'en', name: 'English' },
-  { code: 'de', name: 'Deutsch' },
 ];
 
 type DictLang = Exclude<Lang, 'zh'>;
@@ -19,8 +18,7 @@ function getDictionary(lang: DictLang): Record<string, string> {
   const cached = dictionaryCache[lang];
   if (cached) return cached;
   /* eslint-disable @typescript-eslint/no-require-imports */
-  const loaded: Record<string, string> =
-    lang === 'en' ? (require('./en') as { en: Record<string, string> }).en : (require('./de') as { de: Record<string, string> }).de;
+  const loaded: Record<string, string> = (require('./en') as { en: Record<string, string> }).en;
   /* eslint-enable @typescript-eslint/no-require-imports */
   dictionaryCache[lang] = loaded;
   return loaded;
@@ -39,11 +37,11 @@ export function setLang(lang: Lang): void {
 
 /** The voice for spoken cues (expo-speech), in the app's language. */
 export function speechLanguage(): string {
-  return { zh: 'zh-CN', en: 'en-US', de: 'de-DE' }[current];
+  return { zh: 'zh-CN', en: 'en-US' }[current];
 }
 
 export function isLang(s: unknown): s is Lang {
-  return s === 'zh' || s === 'en' || s === 'de';
+  return s === 'zh' || s === 'en';
 }
 
 /** The first of the phone's languages (BCP 47 tags, most preferred first) the app speaks; English for any other. */
@@ -66,18 +64,14 @@ export function tr(zh: string, params?: Record<string, unknown>): string {
   return text.replace(/\{(\w+)\}/g, (whole, name: string) => (name in params ? value(params[name]) : whole));
 }
 
-/** A number, or text that is only a number like "1.75", is written with a decimal comma in German. */
-const NUMBER_TEXT = /^[-+−]?\d+\.\d+$/;
-
+/** A placeholder value the way a template literal writes it. */
 function value(v: unknown): string {
-  const s = String(v);
-  return current === 'de' && (typeof v === 'number' || (typeof v === 'string' && NUMBER_TEXT.test(v))) ? s.replace('.', ',') : s;
+  return String(v);
 }
 
-/** `x.toFixed(digits)` with the decimal separator of the current language: 1.75 in Chinese and English, 1,75 in German. */
+/** `x.toFixed(digits)`: one way of writing a decimal in both languages the app speaks. */
 export function decimal(x: number, digits: number): string {
-  const s = x.toFixed(digits);
-  return current === 'de' ? s.replace('.', ',') : s;
+  return x.toFixed(digits);
 }
 
 /**

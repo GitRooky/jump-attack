@@ -1,0 +1,174 @@
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { PressScale } from '@/components/motion';
+import { TrendChart } from '@/components/TrendChart';
+import { Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
+import { addDays, shortDate, type ISODate } from '@/domain/dates';
+import { exerciseSeries, exerciseTotals, exerciseUses, firstExerciseDate, type ExerciseDay, type ExerciseSetRow } from '@/domain/exerciseLoad';
+import { decimal, tr } from '@/i18n';
+import { useAthlete } from '@/state/athlete';
+import { cachedExerciseSets } from '@/state/dbCache';
+import { useSyncEpoch } from '@/state/sync';
+import { todayISO } from '@/state/training';
+import { useAsyncLoad } from '@/state/useAsyncLoad';
+import { colors, text } from '@/theme';
+
+const RANGES: (number | 'all')[] = [30, 90, 180, 365, 'all'];
+const dayLabel = (date: ISODate) => shortDate(date).split(' ')[0];
+
+/** The three lines one exercise is read by: its heaviest set, the day's reps and the day's sets. */
+type Dimension = 'load' | 'reps' | 'sets';
+
+function points(days: ExerciseDay[], kind: Dimension) {
+  return days.flatMap((d) => {
+    const value = kind === 'load' ? d.loadKg : kind === 'reps' ? d.reps : d.sets;
+    if (value == null) return [];
+    return [{ label: dayLabel(d.date), value, display: kind === 'load' ? decimal(value, 1) : String(value) }];
+  });
+}
+
+/**
+ * 动作负荷: every exercise the athlete has ever logged, most recently used first, and the one picked read across a
+ * stretch of days on three lines — the heaviest set (kg), the day's reps and the day's sets. The sets themselves come
+ * from the workout log (`set_log`), so logging a set on the training tab is what feeds this screen.
+ */
+export default function ExerciseLoadScreen() {
+  const db = useSQLiteContext();
+  const { current } = useAthlete();
+  const syncEpoch = useSyncEpoch();
+  const today = todayISO();
+  const [days, setDays] = useState<number | 'all'>(90);
+  const [picked, setPicked] = useState<string | null>(null);
+
+  const load = useCallback(() => cachedExerciseSets(db, current!.id, syncEpoch), [db, current, syncEpoch]);
+  const { data, error, reload } = useAsyncLoad<ExerciseSetRow[]>({
+    enabled: current != null,
+    scopeKey: current?.id ?? null,
+    db,
+    syncEpoch,
+    load,
+  });
+
+  const rows = useMemo(() => data ?? [], [data]);
+  const uses = useMemo(() => exerciseUses(rows), [rows]);
+  const earliest = useMemo(() => firstExerciseDate(rows), [rows]);
+  const from: ISODate = days === 'all' ? (earliest ?? today) : addDays(today, 1 - days);
+  const selected = picked ?? uses[0]?.code ?? null;
+  const series = useMemo(() => (selected ? exerciseSeries(rows, selected, from, today) : []), [rows, selected, from, today]);
+  const totals = useMemo(() => (selected ? exerciseTotals(rows, selected, from, today) : null), [rows, selected, from, today]);
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <LoadFailed title={tr('动作负荷没加载出来')} error={error} onRetry={reload} />
+      </SafeAreaView>
+    );
+  }
+  if (!data) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <Loading />
+      </SafeAreaView>
+    );
+  }
+  if (uses.length === 0) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <Empty title={tr('还没有记过任何一组')} hint={tr('在训练页把每组的重量和次数记下来，这里就会列出练过的动作和它们的变化。')} />
+      </SafeAreaView>
+    );
+  }
+
+  const name = uses.find((u) => u.code === selected)?.name ?? selected;
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={text.muted}>{tr('选一个动作，看它在区间里的负重、次数和组数怎么变。')}</Text>
+
+        <Card style={{ gap: 10 }}>
+          <Text style={text.section}>{tr('区间')}</Text>
+          <View style={styles.chips}>
+            {RANGES.map((n) => (
+              <Chip key={String(n)} label={n === 'all' ? tr('全部') : tr('最近 {n} 天', { n })} selected={days === n} onPress={() => setDays(n)} color={colors.accent} />
+            ))}
+          </View>
+          <Text style={text.caption}>{tr('{from} – {to}', { from: shortDate(from), to: shortDate(today) })}</Text>
+        </Card>
+
+        <Card style={{ gap: 6 }}>
+          <Text style={text.section}>{tr('练过的动作（{n} 个）', { n: uses.length })}</Text>
+          <Text style={text.caption}>{tr('按最近一次练排；数字是记过的全部日子、组数和最重的一组。')}</Text>
+          {uses.map((u) => (
+            <PressScale
+              key={u.code}
+              accessibilityLabel={u.name}
+              accessibilityState={{ selected: u.code === selected }}
+              onPress={() => setPicked(u.code)}
+              style={[styles.useRow, u.code === selected && styles.useRowSelected]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.useName}>{u.name}</Text>
+                <Text style={text.caption}>
+                  {tr('{days} 天 · {sets} 组 · 最近 {date}', { days: u.days, sets: u.sets, date: shortDate(u.lastDate) })}
+                </Text>
+              </View>
+              <Text style={styles.useLoad}>{u.loadKg != null ? tr('最重 {v} kg', { v: decimal(u.loadKg, 1) }) : tr('自重')}</Text>
+            </PressScale>
+          ))}
+        </Card>
+
+        <Card style={{ gap: 10 }}>
+          <Text style={text.section}>{tr('{name} · 三个维度', { name })}</Text>
+          <Text style={text.caption}>{tr('{from} – {to}，共 {n} 天练了它。', { from: shortDate(from), to: shortDate(today), n: series.length })}</Text>
+
+          {series.length === 0 ? (
+            <Text style={text.muted}>{tr('这段区间里没有练过这个动作，换个大一点的区间。')}</Text>
+          ) : (
+            <>
+              {points(series, 'load').length > 0 ? (
+                <>
+                  <Text style={styles.dimension}>{tr('负重（当天最重的一组，kg）')}</Text>
+                  <TrendChart points={points(series, 'load')} color={colors.accent} height={170} />
+                </>
+              ) : (
+                <Text style={text.caption}>{tr('这个动作一直是自重，没有负重可画。')}</Text>
+              )}
+              <Text style={styles.dimension}>{tr('次数（当天合计）')}</Text>
+              <TrendChart points={points(series, 'reps')} color={colors.rim} height={170} />
+              <Text style={styles.dimension}>{tr('组数（当天）')}</Text>
+              <TrendChart points={points(series, 'sets')} color={colors.good} height={170} />
+            </>
+          )}
+        </Card>
+
+        {totals && totals.sessions > 0 && (
+          <Card style={{ gap: 6 }}>
+            <Text style={text.section}>{tr('区间合计')}</Text>
+            <Text style={text.body}>
+              {tr('{sessions} 天 · {sets} 组 · {reps} 次', { sessions: totals.sessions, sets: totals.sets, reps: totals.reps })}
+            </Text>
+            {totals.maxLoadKg != null && (
+              <Text style={text.muted}>{tr('最重的一组 {v} kg，总容量 {vol} kg（次数 × 重量）。', { v: decimal(totals.maxLoadKg, 1), vol: totals.volumeKg })}</Text>
+            )}
+          </Card>
+        )}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, gap: 12 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  useRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'transparent' },
+  useRowSelected: { borderColor: colors.accent, backgroundColor: colors.accentTile },
+  useName: { color: colors.text, fontSize: 15, fontWeight: '600' },
+  useLoad: { color: colors.textMuted, fontSize: 12, fontVariant: ['tabular-nums'] },
+  dimension: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
+});
+

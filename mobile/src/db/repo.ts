@@ -10,6 +10,8 @@ export type Athlete = {
   id: number;
   name: string;
   body_mass_kg: number | null;
+  /** Height in cm; its readings are kept as history (db/bodyMass.ts `recordBodyHeight`). */
+  height_cm?: number | null;
   standing_reach_cm: number | null;
   /** Greater trochanter to tiptoe with the ankle extended. */
   leg_length_cm: number | null;
@@ -21,6 +23,8 @@ export type Athlete = {
   dunk_clearance_cm: number | null;
   /** The dunk goal's date (YYYY-MM-DD), null until set. */
   goal_date?: string | null;
+  /** The touch height trained towards, cm; null stands for the dunk line (domain/goalLine.ts). */
+  target_touch_cm?: number | null;
   /** 1 for the sample athlete, which stays on this device and never enters a backup. */
   is_demo?: number;
 };
@@ -55,11 +59,11 @@ export function newSessionId(): string {
 }
 
 export async function listAthletes(db: SQLiteDatabase): Promise<Athlete[]> {
-  return db.getAllAsync<Athlete>('SELECT id, name, body_mass_kg, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, is_demo FROM athlete ORDER BY id');
+  return db.getAllAsync<Athlete>('SELECT id, name, body_mass_kg, height_cm, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo FROM athlete ORDER BY id');
 }
 
 export async function getAthlete(db: SQLiteDatabase, id: number): Promise<Athlete | null> {
-  return db.getFirstAsync<Athlete>('SELECT id, name, body_mass_kg, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, is_demo FROM athlete WHERE id = ?', id);
+  return db.getFirstAsync<Athlete>('SELECT id, name, body_mass_kg, height_cm, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo FROM athlete WHERE id = ?', id);
 }
 
 export async function createAthlete(db: SQLiteDatabase, name: string): Promise<number> {
@@ -72,15 +76,17 @@ export async function createAthlete(db: SQLiteDatabase, name: string): Promise<n
 export async function updateAthlete(db: SQLiteDatabase, a: Athlete): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync(
-      'UPDATE athlete SET name = ?, body_mass_kg = ?, standing_reach_cm = ?, leg_length_cm = ?, squat_height_cm = ?, rim_height_cm = ?, dunk_clearance_cm = ?, goal_date = ? WHERE id = ?',
+      'UPDATE athlete SET name = ?, body_mass_kg = ?, height_cm = ?, standing_reach_cm = ?, leg_length_cm = ?, squat_height_cm = ?, rim_height_cm = ?, dunk_clearance_cm = ?, goal_date = ?, target_touch_cm = ? WHERE id = ?',
       a.name,
       a.body_mass_kg,
+      a.height_cm ?? null,
       a.standing_reach_cm,
       a.leg_length_cm,
       a.squat_height_cm,
       a.rim_height_cm,
       a.dunk_clearance_cm,
       a.goal_date ?? null,
+      a.target_touch_cm ?? null,
       a.id,
     );
   });

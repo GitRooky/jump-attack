@@ -1,8 +1,8 @@
 import { createCmjIndex } from './assess';
 import { addDays, dateToDayNum, toISODate, type ISODate } from './dates';
 import { dayState, tolerance, WARMUP_MIN_SAMPLES, warmupState, worstState, type BlockType, type DayState } from './dunk';
+import { createInjuryIndex, injuryStatus, type InjuryEntry } from './injury';
 import { createLoadIndex, loadNote, type DailyLoad, type LoadIndex } from './load';
-import { createPainIndex, kneeStatus, type PainEntry } from './pain';
 import { dayReadiness } from './readiness';
 import { createRecoveryIndex, type RecoveryDay } from './recovery';
 import { roundLoad, STOP_LOSS, velocityLoss, type LvProfile } from './vbt';
@@ -11,7 +11,7 @@ import { decimal, localized, tr } from '@/i18n';
 
 /**
  * The day's pass line for strength work. A day is read from three signals and takes the worst of them:
- * recovery (HRV, resting HR, sleep), today's CMJ, and the warm-up set's bar speed. A fair day allows 5 %
+ * recovery (sleep hours and sleep score), today's CMJ, and the warm-up set's bar speed. A fair day allows 5 %
  * and a poor day 10 %, either on the load or on the velocity, as `tolerance` decides.
  */
 
@@ -76,8 +76,8 @@ export type DayInputs = {
   recovery: RecoveryDay[];
   /** Sets of the VBT lifts that serve as the warm-up (back squat). */
   warmups: VelocitySet[];
-  /** Knee pain: a red or stopped knee makes the day poor. */
-  pain?: PainEntry[];
+  /** Injury records: a red or stopped lower-limb site makes the day poor. */
+  injuries?: InjuryEntry[];
   /** Training loads (domain/load.ts): a week well above usual adds to another signal, never alone. */
   loads?: { name: string; entries: DailyLoad[] }[];
 };
@@ -96,10 +96,10 @@ export function readDay(inputs: DayInputs, date: ISODate, ignore?: 'cmj' | 'warm
   if (warmup && (warmup.state === 'fair' || warmup.state === 'poor')) {
     reasons.push(tr('热身 {load} kg 速度 {v} m/s，是 30 天均值的 {pct}%', { load: warmup.load, v: decimal(warmup.v, 2), pct: Math.round(warmup.pct * 100) }));
   }
-  const knee = kneeStatus(inputs.pain ?? [], date);
-  const kneeBad = knee?.light === 'red' || knee?.light === 'stop';
-  if (kneeBad) reasons.push(...knee.reasons);
-  const state = worstState(dayState(r), warmup?.state ?? 'unknown', kneeBad ? 'poor' : 'unknown');
+  const injury = injuryStatus(inputs.injuries ?? [], date);
+  const injuryBad = injury?.light === 'red' || injury?.light === 'stop';
+  if (injuryBad) reasons.push(...injury.reasons);
+  const state = worstState(dayState(r), warmup?.state ?? 'unknown', injuryBad ? 'poor' : 'unknown');
   if (state === 'fair' || state === 'poor') {
     // Load up to yesterday, so today's own session doesn't count against it.
     const yesterday = addDays(date, -1);
@@ -201,7 +201,7 @@ export function poorDays(inputs: DayInputs, dates: ISODate[], ignore?: 'cmj' | '
   const cmjIdx = ignore === 'cmj' ? null : createCmjIndex(inputs.cmj);
   const recIdx = createRecoveryIndex(inputs.recovery);
   const warmupIdx = ignore === 'warmup' ? null : createWarmupIndex(inputs.warmups);
-  const painIdx = createPainIndex(inputs.pain ?? []);
+  const injuryIdx = createInjuryIndex(inputs.injuries ?? []);
   const loads = inputs.loads ?? [];
   let loadIdxs: LoadIndex[] | null = null;
   let maxDay = -Infinity;
@@ -215,7 +215,7 @@ export function poorDays(inputs: DayInputs, dates: ISODate[], ignore?: 'cmj' | '
   for (let i = 0; i < uniqueDates.length; i++) {
     const dayNum = parsedDays[i];
     if (dayNum === -2147483648) continue;
-    if (painIdx.isBadOnDay(dayNum)) {
+    if (injuryIdx.isBadOnDay(dayNum)) {
       out.add(uniqueDates[i]);
       continue;
     }

@@ -33,21 +33,13 @@ export function validateGeminiKey(raw: string): ValidatedKey {
 const RECOVERY_SCHEMA = {
   type: 'object',
   properties: {
-    hrv_ms: {
-      type: 'number',
-      description: 'Heart rate variability (HRV / SDNN / RMSSD) in milliseconds, if shown on screen.',
-    },
-    rhr_bpm: {
-      type: 'number',
-      description: 'Resting heart rate (RHR) in beats per minute, if shown on screen.',
-    },
     sleep_hours: {
       type: 'number',
       description: 'Total actual sleep duration converted to decimal hours (e.g. 7h 30m -> 7.5), if shown on screen.',
     },
-    resp_rpm: {
+    sleep_score: {
       type: 'number',
-      description: 'Respiratory / breathing rate in breaths per minute, if shown on screen.',
+      description: 'Sleep score as the watch or phone shows it, a plain number with no unit (e.g. 82), if shown on screen.',
     },
   },
 } as const;
@@ -167,10 +159,8 @@ export type RecoveryVisionResult =
   | { ok: false; problem: string };
 
 const RECOVERY_FIELDS: [RecoveryKey, string][] = [
-  ['hrv', 'hrv_ms'],
-  ['rhr', 'rhr_bpm'],
   ['sleep', 'sleep_hours'],
-  ['resp', 'resp_rpm'],
+  ['sleepScore', 'sleep_score'],
 ];
 
 /** Validates and rounds recovery numbers extracted by Gemini against each metric's domain bounds. */
@@ -191,7 +181,7 @@ export function parseRecoveryVision(data: Record<string, unknown>): RecoveryVisi
   if (Object.keys(values).length === 0) {
     return {
       ok: false,
-      problem: problems[0] ?? tr('这张图里没认出恢复数据（HRV、静息心率、睡眠或呼吸频率）。'),
+      problem: problems[0] ?? tr('这张图里没认出恢复数据（睡眠或睡眠分数）。'),
     };
   }
   return { ok: true, values, problems };

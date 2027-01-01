@@ -13,11 +13,13 @@ import {
   planFinished,
   planPosition,
   planWeekOf,
+  plannedContacts,
   scaleSession,
   setProblem,
   summarizeWorkout,
   type PlanSettings,
   type SessionTemplate,
+  weekMark,
 } from '../plan';
 import { DUNK_TEST_SESSION, TAPER } from '../goal';
 import { BLOCK_PLAN_CODE, defaultWeekdays, getTemplate, TEMPLATES } from '../templates';
@@ -106,6 +108,34 @@ describe('inserted deload weeks', () => {
   });
 });
 
+describe('weeks the athlete marked as deload weeks', () => {
+  // Week 0 of the plan is Mon 2026-10-19 – Sun 10-25; the athlete answers it with "no", week 1 with "yes".
+  const marked: PlanSettings = { ...settings, weekMarks: [{ week: '2026-11-02', deload: true }, { week: '2026-10-19', deload: false }] };
+
+  it('reads the answer by calendar week, and says nothing for a week not answered yet', () => {
+    expect(weekMark(marked, '2026-11-04')).toBe(true);
+    expect(weekMark(marked, '2026-10-21')).toBe(false);
+    expect(weekMark(marked, '2026-11-11')).toBeUndefined();
+    expect(weekMark(settings, '2026-11-04')).toBeUndefined();
+  });
+
+  it('trains a marked week light without pushing the plan back', () => {
+    const asPlanned = planDay(fourPlusOne, settings, '2026-11-04')!;
+    const light = planDay(fourPlusOne, marked, '2026-11-04')!;
+    expect(light.phase).toBe('deload');
+    expect(light.inserted).toBeUndefined();
+    expect(light.week).toBe(asPlanned.week);
+    expect(light.session.items.some((p) => p.intense)).toBe(false);
+    expect(item(light.session, 'pogo')!.sets).toBeLessThan(item(asPlanned.session, 'pogo')!.sets);
+    // The rest of the plan still lines up with the calendar.
+    expect(planDay(fourPlusOne, marked, '2026-11-09')).toEqual(planDay(fourPlusOne, settings, '2026-11-09'));
+  });
+
+  it('leaves a week the athlete said no to exactly as planned', () => {
+    expect(planDay(fourPlusOne, marked, '2026-10-21')).toEqual(planDay(fourPlusOne, settings, '2026-10-21'));
+  });
+});
+
 describe('adjustForReadiness', () => {
   const b = planDay(fourPlusOne, settings, '2026-10-21')!.session;
   const a = planDay(fourPlusOne, settings, '2026-10-26')!.session;
@@ -143,6 +173,21 @@ describe('summarizeWorkout', () => {
       { exercise_code: 'calf_raise', set_no: 1, reps: 12, load_kg: null, rpe: null },
     ]);
     expect(s).toEqual({ setsDone: 4, setsPlanned: 13, jumps: 5, volumeKg: 1000 });
+  });
+
+  it('counts the foot contacts a session plans the same way, single-leg sets twice', () => {
+    const session: SessionTemplate = {
+      code: 'X',
+      name: 'x',
+      focus: 'x',
+      items: [
+        { code: 'pogo', name: 'pogo', kind: 'plyo', sets: 3, reps: 10 },
+        { code: 'single', name: 'single', kind: 'reactive', sets: 2, reps: 6, perSide: true },
+        { code: 'back_squat', name: '深蹲', kind: 'strength', sets: 4, reps: 5 },
+      ],
+    };
+    expect(plannedContacts(session)).toBe(3 * 10 + 2 * 6 * 2);
+    expect(plannedContacts({ ...session, items: [session.items[2]] })).toBe(0);
   });
 });
 

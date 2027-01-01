@@ -9,7 +9,7 @@ import { Icon } from '@/components/Icon';
 import { PressScale } from '@/components/motion';
 import { Button } from '@/components/ui';
 import { exportAthlete, findSameAthlete, importAthlete } from '@/db/athleteData';
-import { listBodyMass, recordBodyMass } from '@/db/bodyMass';
+import { listBodyHeight, listBodyMass, recordBodyHeight, recordBodyMass } from '@/db/bodyMass';
 import { LATEST_VERSION } from '@/db/migrations';
 import { clearSavedVideoUris, createAthlete, listVbtVideoUris, updateAthlete, type Athlete } from '@/db/repo';
 import { athleteName } from '@/domain/athletes';
@@ -296,11 +296,13 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
   const db = useSQLiteContext();
   const [name, setName] = useState(athleteName(athlete.name));
   const [mass, setMass] = useState(athlete.body_mass_kg?.toString() ?? '');
+  const [height, setHeight] = useState(athlete.height_cm?.toString() ?? '');
   const [reach, setReach] = useState(athlete.standing_reach_cm?.toString() ?? '');
   const [leg, setLeg] = useState(athlete.leg_length_cm?.toString() ?? '');
   const [squat, setSquat] = useState(athlete.squat_height_cm?.toString() ?? '');
   const [rim, setRim] = useState(athlete.rim_height_cm?.toString() ?? '');
   const [clearance, setClearance] = useState(athlete.dunk_clearance_cm?.toString() ?? '');
+  const [target, setTarget] = useState(athlete.target_touch_cm?.toString() ?? '');
   const [goal, setGoal] = useState(athlete.goal_date ?? '');
   const [saving, setSaving] = useState(false);
   const [edited, setEdited] = useState(false);
@@ -311,10 +313,12 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
     onEdit();
   };
   const goalDate = parseGoalDate(goal);
-  const profile = readProfile({ mass, reach, leg, squat, rim, clearance });
+  const profile = readProfile({ mass, height, reach, leg, squat, rim, clearance, target });
   const numbers = profile.ok ? profile.values : null;
   const legCm = numbers?.leg_length_cm ?? null;
   const squatCm = numbers?.squat_height_cm ?? null;
+  const targetCm = numbers?.target_touch_cm ?? null;
+  const dunk = dunkLine(numbers?.rim_height_cm, numbers?.dunk_clearance_cm);
   const hpo = legCm != null && squatCm != null ? pushOff(legCm, squatCm) : null;
 
   async function save() {
@@ -326,6 +330,11 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
       const kg = numbers.body_mass_kg;
       if (kg != null && (kg !== athlete.body_mass_kg || (await listBodyMass(db, athlete.id)).length === 0)) {
         await recordBodyMass(db, athlete.id, kg, toISODate(new Date()));
+      }
+      // Height is kept the same way: its readings are what the history tab draws.
+      const cm = numbers.height_cm;
+      if (cm != null && (cm !== athlete.height_cm || (await listBodyHeight(db, athlete.id)).length === 0)) {
+        await recordBodyHeight(db, athlete.id, cm, toISODate(new Date()));
       }
       const next = {
         ...athlete,
@@ -350,6 +359,7 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
       <Text style={text.section}>{tr('档案')}</Text>
       <Field label={tr('名字')} value={name} onChangeText={edit(setName)} />
       <Field label={tr('体重（kg）')} value={mass} onChangeText={edit(setMass)} keyboardType="decimal-pad" />
+      <Field label={tr('身高（cm）')} value={height} onChangeText={edit(setHeight)} keyboardType="decimal-pad" />
       <Field label={tr('站立摸高（cm）')} value={reach} onChangeText={edit(setReach)} keyboardType="decimal-pad" />
       <Field label={tr('腿长（cm）· 踮脚站立，大转子到脚尖')} value={leg} onChangeText={edit(setLeg)} keyboardType="decimal-pad" />
       <Field label={tr('90° 下蹲时大转子离地（cm）')} value={squat} onChangeText={edit(setSquat)} keyboardType="decimal-pad" />
@@ -361,9 +371,15 @@ function ProfileForm({ athlete, saved, onEdit, onSaved }: { athlete: Athlete; sa
             : tr('后两项用于力-速度曲线：大转子是大腿外侧最突出的骨点，下蹲到膝关节 90°、脚跟着地时量。')}
       </Text>
       <Text style={[text.section, { paddingTop: 8 }]}>{tr('扣篮目标')}</Text>
+      <Field label={tr('目标摸高（cm）· 主页那条线')} value={target} onChangeText={edit(setTarget)} keyboardType="decimal-pad" placeholder={String(dunk)} />
+      <Text style={styles.footnote}>
+        {targetCm != null
+          ? tr('主页按你设的目标 {target} cm 画那条线，还差多少、进度条都按它算。', { target: targetCm })
+          : tr('留空就用下面的扣篮线 {rim} cm 顶替。', { rim: dunk })}
+      </Text>
       <Field label={tr('篮筐高度（cm）')} value={rim} onChangeText={edit(setRim)} keyboardType="decimal-pad" placeholder={String(RIM_CM)} />
       <Field label={tr('过筐余量（cm）· 手要高出篮筐多少才扣得进')} value={clearance} onChangeText={edit(setClearance)} keyboardType="decimal-pad" placeholder={String(CLEARANCE_CM)} />
-      <Text style={styles.footnote}>{tr('扣篮线 {rim} cm。单手能抓住球约需高出篮筐 15 cm；手小要托球或想双手扣，余量再加大。', { rim: dunkLine(numbers?.rim_height_cm, numbers?.dunk_clearance_cm) })}</Text>
+      <Text style={styles.footnote}>{tr('扣篮线 {rim} cm。单手能抓住球约需高出篮筐 15 cm；手小要托球或想双手扣，余量再加大。', { rim: dunk })}</Text>
       <Field label={tr('目标日 · 哪天前要扣进')} value={goal} onChangeText={edit(setGoal)} placeholder="2026-12-01" autoCapitalize="none" autoCorrect={false} />
       <Text style={[styles.footnote, !goalDate.ok && { color: colors.warn }]}>
         {goalDate.ok ? tr('计划按它倒推：不到 6 周不再开力量块，最后 10 天量减半，当天测摸高、试扣。') : goalDate.problem}

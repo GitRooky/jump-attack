@@ -1,8 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { listInjuries } from '@/db/injury';
 import { listDropJumps } from '@/db/jumps';
 import { listCmjMeans, listVideoCmjSessions } from '@/db/load';
-import { listPain } from '@/db/pain';
 import { listRecoveryDays } from '@/db/recovery';
 import { getActivePlan, listWorkouts, startWorkout, type Plan, type Workout } from '@/db/training';
 import {
@@ -31,7 +31,7 @@ import {
   type Prescription,
   type SessionTemplate,
 } from '@/domain/plan';
-import { adjustForKnee, kneeStatus, type KneeLight, type PainEntry } from '@/domain/pain';
+import { adjustForInjury, injuryStatus, type InjuryEntry, type InjuryLight } from '@/domain/injury';
 import { dayReadiness, fatigueStreak, type DayReadiness } from '@/domain/readiness';
 import { poorDays, readDay, selfSignal, setTarget, type DayInputs, type DayReading, type SetTarget } from '@/domain/target';
 import { getTemplate } from '@/domain/templates';
@@ -79,7 +79,7 @@ export type LoadSuggestion = SetTarget & { oneRm: number; lift: string; source: 
 export type TrainingReadCache = {
   vbtSets: (lift: string) => Promise<VbtSet[]>;
   tested1rm: () => Promise<Tested1rm[]>;
-  pain: () => Promise<PainEntry[]>;
+  injuries: () => Promise<InjuryEntry[]>;
   latestOneRmFor: (lift: string) => Promise<LiftEstimate | null>;
 };
 
@@ -87,7 +87,7 @@ export function createTrainingReadCache(db: SQLiteDatabase, athleteId: number): 
   const vbt = new Map<string, Promise<VbtSet[]>>();
   const oneRm = new Map<string, Promise<LiftEstimate | null>>();
   let tested: Promise<Tested1rm[]> | null = null;
-  let pain: Promise<PainEntry[]> | null = null;
+  let injuries: Promise<InjuryEntry[]> | null = null;
   const vbtSets = (lift: string) => {
     let p = vbt.get(lift);
     if (!p) {
@@ -99,7 +99,7 @@ export function createTrainingReadCache(db: SQLiteDatabase, athleteId: number): 
   return {
     vbtSets,
     tested1rm: () => (tested ??= listTested1rm(db, athleteId)),
-    pain: () => (pain ??= listPain(db, athleteId)),
+    injuries: () => (injuries ??= listInjuries(db, athleteId)),
     latestOneRmFor: (lift: string) => {
       let p = oneRm.get(lift);
       if (!p) {
@@ -184,13 +184,13 @@ export const WARMUP_LIFTS = [...new Set(Object.values(LOAD_FROM_VBT))];
 
 export async function loadDayInputs(db: SQLiteDatabase, athleteId: number, cache?: TrainingReadCache): Promise<DayInputs> {
   const shared = cache ?? createTrainingReadCache(db, athleteId);
-  const [[cmj, recovery], warmups, pain, loads] = await Promise.all([
+  const [[cmj, recovery], warmups, injuries, loads] = await Promise.all([
     readinessInputs(db, athleteId),
     Promise.all(WARMUP_LIFTS.map((l) => shared.vbtSets(l))),
-    shared.pain(),
+    shared.injuries(),
     loadTrainingLoads(db, athleteId),
   ]);
-  return { cmj, recovery, warmups: warmups.flat(), pain, loads };
+  return { cmj, recovery, warmups: warmups.flat(), injuries, loads };
 }
 
 /**
@@ -223,9 +223,9 @@ export function loadPoorDaysOf(db: SQLiteDatabase, athleteId: number, metricCode
 /** Shown with a result from a poor day. */
 export const POOR_DAY_NOTE = '今天状态差（恢复、CMJ 或热身速度偏低），这次成绩不计入进步趋势，也不拉低基线。';
 
-/** The knee's light for training on `date` (domain/pain.ts). */
-export async function loadKnee(db: SQLiteDatabase, athleteId: number, date: ISODate) {
-  return kneeStatus(await listPain(db, athleteId), date);
+/** The injuries' light for training on `date` (domain/injury.ts). */
+export async function loadInjuryStatus(db: SQLiteDatabase, athleteId: number, date: ISODate) {
+  return injuryStatus(await listInjuries(db, athleteId), date);
 }
 
 /**
@@ -236,10 +236,10 @@ export function sessionFor(
   planned: PlannedSession,
   workout: Workout | null | undefined,
   readiness: Readiness | null,
-  knee?: KneeLight | null,
+  injury?: InjuryLight | null,
 ): { session: SessionTemplate; adjustments: Adjustment[] } {
   const r = adjustForReadiness(planned.session, workout?.readiness ?? readiness ?? 'unknown');
-  const k = adjustForKnee(r.session, knee);
+  const k = adjustForInjury(r.session, injury);
   return { session: k.session, adjustments: [...r.adjustments, ...k.adjustments] };
 }
 
@@ -252,10 +252,10 @@ export async function beginWorkout(db: SQLiteDatabase, data: TrainingData, date:
   if (!planned) return null;
   const r = date === todayISO() || makeUp ? await loadReadiness(db, data.plan.athleteId, todayISO()) : null;
   const readiness = r?.readiness ?? 'unknown';
-  const knee = await loadKnee(db, data.plan.athleteId, date);
-  const { adjustments } = sessionFor(planned, null, readiness, knee?.light);
-  const kneeCut = knee?.light === 'red' || knee?.light === 'stop';
-  const reasons = [...(r?.signals ?? []), ...(kneeCut ? knee.reasons : [])];
+  const injury = await loadInjuryStatus(db, data.plan.athleteId, date);
+  const { adjustments } = sessionFor(planned, null, readiness, injury?.light);
+  const injuryCut = injury?.light === 'red' || injury?.light === 'stop';
+  const reasons = [...(r?.signals ?? []), ...(injuryCut ? injury.reasons : [])];
   return startWorkout(db, {
     planId: data.plan.id,
     date,

@@ -8,7 +8,7 @@ import { addTrial, ensureSession, listSessionResults, listTrials } from '@/db/re
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { getActivePlan, getWorkout, listSets, startPlan } from '@/db/training';
 import { addVbtSet, listVbtSets } from '@/db/vbt';
-import { addDays, toISODate } from '@/domain/dates';
+import { addDays, mondayOf, toISODate } from '@/domain/dates';
 
 import Home from '../(tabs)/index';
 import Train from '../(tabs)/train';
@@ -87,6 +87,11 @@ async function type(root: ReactTestInstance, label: string, value: string) {
 async function press(root: ReactTestInstance, label: string) {
   await act(async () => pressable(root, label).props.onPress());
   await act(async () => {});
+}
+
+/** The training tab's start button (its label changes as the day goes on). */
+function startButton(r: ReactTestRenderer): ReactTestInstance {
+  return r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === '开始训练'));
 }
 
 const mounted: ReactTestRenderer[] = [];
@@ -284,50 +289,54 @@ describe('mobility', () => {
 
 describe('recovery and the training tab', () => {
   beforeAll(async () => {
-    // A steady week of HRV and resting heart rate, and a plan that trains today (Monday).
-    for (let i = 7; i >= 1; i--) await saveRecoveryDay(mockDb, 1, { date: addDays(today, -i), hrv: [62, 66, 70, 64, 68, 60, 65][7 - i], rhr: 52, sleep: 7.5, resp: null });
+    // A steady week of sleep (7.1–8.0 h, scores 72–82), and a plan that trains today (Monday).
+    const sleeps = [7.2, 7.9, 7.6, 7.4, 8, 7.1, 7.8];
+    const scores = [74, 80, 78, 76, 82, 72, 79];
+    for (let i = 7; i >= 1; i--) await saveRecoveryDay(mockDb, 1, { date: addDays(today, -i), sleep: sleeps[7 - i], sleepScore: scores[7 - i] });
     await startPlan(mockDb, 1, { templateCode: 'jump-4-1', startDate: today, weekdays: [1, 3, 5] });
   });
 
-  it('records today and reads fatigue from a low HRV', async () => {
+  it('records today and reads fatigue from a short night and a low score', async () => {
     const r = await render(<Recovery />);
-    await type(r.root, 'HRV (SDNN)（ms）', '48');
-    await type(r.root, '静息心率（bpm）', '58');
-    await type(r.root, '睡眠（h）', '6.5');
+    await type(r.root, '睡眠（h）', '5.5');
+    await type(r.root, '睡眠分数', '55');
     await press(r.root, '保存');
     const t = texts(r.root);
     expect(t).toContain('疲劳');
-    expect(t).toContain('HRV 48 ms，低于你 30 天基线');
-    expect((await listSessionResults(mockDb, 1, 'rec_hrv')).at(-1)?.best).toBe(48);
+    expect(t).toContain('昨晚睡了 5.5 小时，少于 6 小时');
+    expect((await listSessionResults(mockDb, 1, 'rec_sleep')).at(-1)?.best).toBe(5.5);
+    expect((await listSessionResults(mockDb, 1, 'rec_sleep_score')).at(-1)?.best).toBe(55);
   });
 
   it('cuts today’s session on the recovery signal without a CMJ test', async () => {
     const r = await render(<Train />);
     const t = texts(r.root);
     expect(t).toContain('疲劳信号');
-    expect(t).toContain('HRV 48 ms');
+    expect(t).toContain('昨晚睡了 5.5 小时');
     expect(t).toContain('已按疲劳信号减量');
     expect(t).toContain('杠铃后蹲：4 组 → 3 组');
   });
 
-  it('suggests a deload week after three fatigued readings and inserts it', async () => {
-    await saveRecoveryDay(mockDb, 1, { date: addDays(today, -1), hrv: 47, rhr: 58, sleep: 6, resp: null });
-    await saveRecoveryDay(mockDb, 1, { date: addDays(today, -2), hrv: 49, rhr: 57, sleep: 6, resp: null });
+  it('asks whether the week is a deload week, and suggests one after three fatigued readings', async () => {
+    await saveRecoveryDay(mockDb, 1, { date: addDays(today, -1), sleep: 5.2, sleepScore: 56 });
+    await saveRecoveryDay(mockDb, 1, { date: addDays(today, -2), sleep: 5.1, sleepScore: 57 });
     const r = await render(<Train />);
-    expect(texts(r.root)).toContain('建议插入一周减量');
-    // It moves every later week back and there is no taking it out again, so it asks first.
-    const alert = jest.spyOn(Alert, 'alert');
-    const answer = (text: string) => alert.mockImplementationOnce((_t, _m, buttons) => buttons?.find((b) => b.text === text)?.onPress?.());
-    answer('取消');
-    await press(r.root, '从今天开始减量周');
-    expect((await getActivePlan(mockDb, 1))!.deloads).toEqual([]);
-    answer('开始减量周');
-    await press(r.root, '从今天开始减量周');
-    expect((await getActivePlan(mockDb, 1))!.deloads).toEqual([today]);
-    alert.mockRestore();
-    const t = texts(r.root);
-    expect(t).toContain('插入的减量周');
-    expect(t).not.toContain('建议插入一周减量');
+    // Nothing is assumed: the week is asked, and the session waits for the answer.
+    expect(texts(r.root)).toContain('这周是减载周吗？');
+    expect(texts(r.root)).toContain('建议把这周当减载周');
+    expect(startButton(r).props.disabled).toBe(true);
+
+    // Answering "no" keeps the week as planned, and the question does not come back.
+    await press(r.root, '不，照计划');
+    expect((await getActivePlan(mockDb, 1))!.weekMarks).toEqual([{ week: mondayOf(today), deload: false }]);
+    expect(texts(r.root)).not.toContain('这周是减载周吗？');
+    expect(startButton(r).props.disabled).toBe(false);
+
+    // The suggested deload sets the week's answer to yes, and the week then trains light.
+    await press(r.root, '把本周设为减载周');
+    expect((await getActivePlan(mockDb, 1))!.weekMarks).toEqual([{ week: mondayOf(today), deload: true }]);
+    expect(texts(r.root)).toContain('减量期');
+    expect(texts(r.root)).not.toContain('建议把这周当减载周');
   });
 });
 
@@ -449,12 +458,12 @@ describe('Apple Health import', () => {
   });
 
   it('asks for consent first and imports nothing without it', async () => {
-    mockClipboard = 'HRV: 71 毫秒\n静息心率: 50 次/分\n睡眠: 8小时6分钟';
+    mockClipboard = '睡眠: 8小时6分钟\n睡眠分数: 82';
     answer = '不同意';
     const r = await render(<Recovery />);
     await press(r.root, '从苹果健康导入');
     expect(alerts.map((a) => a.title)).toEqual(['读取健康数据']);
-    expect(input(r.root, 'HRV (SDNN)（ms）').props.value).not.toBe('71');
+    expect(input(r.root, '睡眠（h）').props.value).not.toBe('8.1');
     expect(mockKv.size).toBe(0);
   });
 
@@ -462,18 +471,17 @@ describe('Apple Health import', () => {
     answer = '同意并导入';
     const r = await render(<Recovery />);
     await press(r.root, '从苹果健康导入');
-    expect(input(r.root, 'HRV (SDNN)（ms）').props.value).toBe('71');
-    expect(input(r.root, '静息心率（bpm）').props.value).toBe('50');
     expect(input(r.root, '睡眠（h）').props.value).toBe('8.1');
-    expect(texts(r.root)).toContain('已从健康导入HRV、静息心率、睡眠，核对后点保存。');
-    await type(r.root, '静息心率（bpm）', '51'); // typed over
+    expect(input(r.root, '睡眠分数').props.value).toBe('82');
+    expect(texts(r.root)).toContain('已从健康导入睡眠、睡眠分数，核对后点保存。');
+    await type(r.root, '睡眠分数', '81'); // typed over
     await press(r.root, '保存');
     const rows = await mockDb.getAllAsync<{ code: string; value: number; detail: string }>(
       `SELECT s.metric_code AS code, t.value, t.detail FROM test_session s JOIN trial t ON t.session_id = s.id WHERE s.id LIKE ?`,
       `day-1-%-${today}`,
     );
     const source = Object.fromEntries(rows.map((x) => [x.code, [x.value, JSON.parse(x.detail).source]]));
-    expect(source).toMatchObject({ rec_hrv: [71, 'health'], rec_rhr: [51, 'manual'], rec_sleep: [8.1, 'health'] });
+    expect(source).toMatchObject({ rec_sleep: [8.1, 'health'], rec_sleep_score: [81, 'manual'] });
   });
 
   it('does not ask again, and points to the setup when the clipboard has no Health data', async () => {
@@ -493,7 +501,7 @@ describe('Apple Health import', () => {
     expect(mockKv.size).toBe(0);
     expect(texts(r.root)).toContain('第一次导入时会先问你');
     await press(r.root, '复制示例试一下');
-    expect(mockClipboard).toContain('HRV: 58');
+    expect(mockClipboard).toContain('睡眠: 7小时24分钟');
   });
 });
 
@@ -504,7 +512,7 @@ describe('the recovery form', () => {
   it('has nothing to save until a value changes, then says it was saved', async () => {
     const r = await render(<Recovery />);
     expect(save(r).props.disabled).toBe(true);
-    await type(r.root, '呼吸频率（次/分）', '14');
+    await type(r.root, '睡眠分数', '84');
     expect(save(r).props.disabled).toBe(false);
     await act(async () => save(r).props.onPress());
     await act(async () => {});
@@ -513,15 +521,15 @@ describe('the recovery form', () => {
   });
 
   it('asks before a save that empties the whole day, and keeps it when the answer is no', async () => {
-    const before = (await listSessionResults(mockDb, 1, 'rec_hrv')).at(-1)?.best;
+    const before = (await listSessionResults(mockDb, 1, 'rec_sleep')).at(-1)?.best;
     expect(before).toBeDefined();
     const r = await render(<Recovery />);
-    for (const label of ['HRV (SDNN)（ms）', '静息心率（bpm）', '睡眠（h）', '呼吸频率（次/分）']) await type(r.root, label, '');
+    for (const label of ['睡眠（h）', '睡眠分数']) await type(r.root, label, '');
     const alert = jest.spyOn(Alert, 'alert').mockImplementationOnce((_t, _m, buttons) => buttons?.find((b) => b.style === 'cancel')?.onPress?.());
     await act(async () => save(r).props.onPress());
     await act(async () => {});
     expect(alert).toHaveBeenCalledWith(expect.stringContaining('清空'), expect.any(String), expect.any(Array));
-    expect((await listSessionResults(mockDb, 1, 'rec_hrv')).at(-1)?.best).toBe(before);
+    expect((await listSessionResults(mockDb, 1, 'rec_sleep')).at(-1)?.best).toBe(before);
     alert.mockRestore();
   });
 

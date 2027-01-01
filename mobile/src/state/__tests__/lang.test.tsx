@@ -17,7 +17,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
     removeItemSync: (k: string) => mockKv.delete(k),
   },
 }));
-let mockLocales = ['de-DE', 'en-US'];
+let mockLocales = ['en-US', 'zh-CN'];
 jest.mock('expo-localization', () => ({ getLocales: () => mockLocales.map((languageTag) => ({ languageTag })) }));
 
 let probe!: ReturnType<typeof useLang>;
@@ -36,7 +36,7 @@ function Probe() {
 
 beforeEach(() => {
   mockKv.clear();
-  mockLocales = ['de-DE', 'en-US'];
+  mockLocales = ['en-US', 'zh-CN'];
   mounts = 0;
 });
 afterEach(() => setLang('zh'));
@@ -55,7 +55,7 @@ async function render(): Promise<ReactTestRenderer> {
 
 it('starts in the phone’s language until the user picks one', () => {
   initLanguage();
-  expect(getLang()).toBe('de');
+  expect(getLang()).toBe('en');
   mockLocales = ['fr-FR'];
   initLanguage();
   expect(getLang()).toBe('en');
@@ -67,17 +67,17 @@ it('starts in the phone’s language until the user picks one', () => {
 it('switches the whole app to a picked language and remembers it over the phone’s', async () => {
   initLanguage();
   const r = await render();
-  expect(r.root.findByType(Text).props.children).toBe('Ich');
+  expect(r.root.findByType(Text).props.children).toBe('Me');
   expect(probe.choice).toBe('system');
 
-  await act(async () => probe.choose('en'));
-  expect(r.root.findByType(Text).props.children).toBe('Me');
+  await act(async () => probe.choose('zh'));
+  expect(r.root.findByType(Text).props.children).toBe('我的');
   expect(mounts).toBe(2);
-  expect(probe).toMatchObject({ lang: 'en', choice: 'en' });
+  expect(probe).toMatchObject({ lang: 'zh', choice: 'zh' });
 
-  // Next launch: the phone is still German, the app stays English.
+  // Next launch: the phone is still English, the app stays Chinese.
   initLanguage();
-  expect(getLang()).toBe('en');
+  expect(getLang()).toBe('zh');
 });
 
 it('goes back to following the phone', async () => {
@@ -86,22 +86,22 @@ it('goes back to following the phone', async () => {
   const r = await render();
   expect(probe.choice).toBe('zh');
   await act(async () => probe.choose('system'));
-  expect(r.root.findByType(Text).props.children).toBe('Ich');
+  expect(r.root.findByType(Text).props.children).toBe('Me');
   expect(mockKv.has('language')).toBe(false);
 });
 
 it('still starts when the stored choice can’t be read', () => {
   mockKv.set('language', 'fr');
   initLanguage();
-  expect(getLang()).toBe('de');
+  expect(getLang()).toBe('en');
 });
 
 it('can start in the phone’s language without reading the stored choice, for a web page still waiting for the database', () => {
-  mockKv.set('language', 'en');
+  mockKv.set('language', 'zh');
   const kv = jest.requireMock('expo-sqlite/kv-store').default;
   const read = jest.spyOn(kv, 'getItemSync');
   initLanguage(false);
-  expect(getLang()).toBe('de');
+  expect(getLang()).toBe('en');
   expect(read).not.toHaveBeenCalled();
   read.mockRestore();
   mockKv.delete('language');

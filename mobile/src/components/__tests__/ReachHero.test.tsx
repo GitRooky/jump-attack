@@ -6,6 +6,7 @@ import { diagnose, type DunkInput } from '@/domain/dunk';
 import { ReachHero } from '../ReachHero';
 
 const mockOpen = jest.fn();
+const mockEdit = jest.fn();
 jest.mock('@/components/dunkTests', () => ({ openDunkTest: (k: string) => mockOpen(k) }));
 
 const base: DunkInput = { bodyMassKg: 75, standingReachCm: 240, cmj: [], sj: [], approachTouch: [], squat1rm: [], dropJumps: [], fvPct: [] };
@@ -17,10 +18,19 @@ function texts(root: ReactTestInstance): string {
     .join('\n');
 }
 
-async function render(input: DunkInput): Promise<ReactTestRenderer> {
+async function render(input: DunkInput, targetTouchCm: number | null = null): Promise<ReactTestRenderer> {
   let r!: ReactTestRenderer;
   await act(async () => {
-    r = create(<ReachHero diagnosis={diagnose(input)} standingReach={input.standingReachCm} name="Minglu" onSwitchAthlete={() => {}} />);
+    r = create(
+      <ReachHero
+        diagnosis={diagnose(input)}
+        standingReach={input.standingReachCm}
+        name="Minglu"
+        targetTouchCm={targetTouchCm}
+        onSwitchAthlete={() => {}}
+        onEditLine={mockEdit}
+      />,
+    );
   });
   return r;
 }
@@ -55,6 +65,43 @@ it('asks for a first touch when there is none', async () => {
   expect(t).toContain('还不知道离扣篮多远');
   expect(t).toContain('测一次助跑摸高');
   await act(async () => r.unmount());
+});
+
+it('draws the target the athlete set as the line, keeping the dunk line as the smaller mark', async () => {
+  const r = await render({ ...base, approachTouch: [312, 318] }, 330);
+  const t = texts(r.root);
+  expect(t).toContain('离目标还差');
+  expect(t).toContain('12.0');
+  expect(t).toContain('目标 330');
+  expect(t).toContain('扣篮线 320');
+  expect(r.root.findByProps({ accessibilityRole: 'image' }).props.accessibilityLabel).toBe('摸高器：助跑摸高 318 cm，目标 330 cm，还差 12.0 cm');
+  // Tapping the line opens 我的, where the target is typed.
+  await act(async () => r.root.find((n) => n.props.accessibilityLabel === '改目标摸高' && typeof n.props.onPress === 'function').props.onPress());
+  expect(mockEdit).toHaveBeenCalled();
+  await act(async () => r.unmount());
+});
+
+it('says the target is reached once the touch clears it', async () => {
+  const r = await render({ ...base, approachTouch: [332] }, 330);
+  const t = texts(r.root);
+  expect(t).toContain('过了目标');
+  expect(t).toContain('目标到了：把目标线往上调，或者去试扣。');
+  // The dunk line stays on the pole as the smaller mark, since it is below the target.
+  expect(t).toContain('扣篮线 320');
+  await act(async () => r.unmount());
+});
+
+it('opens the target from the dunk line when none is set, and leaves the dunk line alone when it is the same height', async () => {
+  const r = await render({ ...base, approachTouch: [318] });
+  await act(async () => r.root.find((n) => n.props.accessibilityLabel === '设目标摸高' && typeof n.props.onPress === 'function').props.onPress());
+  expect(mockEdit).toHaveBeenCalled();
+  await act(async () => r.unmount());
+  // A target at the dunk line is one mark, not two.
+  const same = await render({ ...base, approachTouch: [318] }, 320);
+  const t = texts(same.root);
+  expect(t).toContain('目标 320');
+  expect(t.match(/扣篮线 320/g) ?? []).toHaveLength(0);
+  await act(async () => same.unmount());
 });
 
 it('rolls the touch up in steady digit slots, keeping its decimal at whole numbers on the way', async () => {

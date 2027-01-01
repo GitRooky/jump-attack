@@ -64,14 +64,14 @@ export const CATEGORIES: CategoryDef[] = [
   { key: 'speed', name: '速度训练', color: '#0B6F6E', tile: '#DCEEEC', subtitle: '10 m · 30 m · 50 m · 100 m 冲刺', icon: 'speed', href: '/speed' },
   { key: 'vbt', name: 'VBT 训练', color: '#D9541E', tile: '#F8E3D8', subtitle: '深蹲 · 高翻 · 高拉 · 深蹲跳 · 药球下砸', icon: 'vbt', href: '/vbt' },
   { key: 'mobility', name: '灵活度', color: '#6A46BE', tile: '#ECE5F7', subtitle: '踝 · 髋 · 腘绳肌 · 胸椎 · 肩', icon: 'mobility', href: '/mobility' },
-  { key: 'recovery', name: '恢复', color: '#1A6E3D', tile: '#DFEEE4', subtitle: 'HRV · 静息心率 · 睡眠 · 呼吸频率', icon: 'recovery', href: '/recovery' },
+  { key: 'recovery', name: '恢复', color: '#1A6E3D', tile: '#DFEEE4', subtitle: '睡眠时长 · 睡眠分数', icon: 'recovery', href: '/recovery' },
 ];
 
 export function getCategory(key: Category): CategoryDef {
   return CATEGORIES.find((c) => c.key === key)!;
 }
 
-/** Modules that add little to the jump itself; home keeps them folded under 辅助 (their screens and data stay). */
+/** Modules that add little to the jump itself; the tests page keeps them at the bottom under 辅助. */
 export const SUPPORT_CATEGORIES: Category[] = ['conditioning', 'mobility'];
 
 /**
@@ -325,16 +325,27 @@ export const MOBILITY_TESTS: MetricDef[] = [
   ...sides('mob_shoulder', '肩屈曲', '°', 0, '过顶动作', [90, 200]),
 ];
 
-/** Daily values, typed in or read from Apple Health. */
+/** What the daily log asks for each morning: last night's sleep hours, and the sleep score the watch gives that night. */
 export const RECOVERY_METRICS: MetricDef[] = [
-  { code: 'rec_hrv', name: 'HRV (SDNN)', short: 'HRV', category: 'recovery', unit: 'ms', decimals: 0, capture: ['manual'], range: [5, 300] },
-  { code: 'rec_rhr', name: '静息心率', category: 'recovery', unit: 'bpm', decimals: 0, lowerIsBetter: true, capture: ['manual'], range: [25, 150] },
-  { code: 'rec_sleep', name: '睡眠', category: 'recovery', unit: 'h', decimals: 1, capture: ['manual'], range: [0, 16] },
-  { code: 'rec_resp', name: '呼吸频率', category: 'recovery', unit: '次/分', decimals: 1, neutral: true, capture: ['manual'], range: [5, 40] },
+  { code: 'rec_sleep', name: '睡眠', short: '睡眠', category: 'recovery', unit: 'h', decimals: 1, capture: ['manual'], range: [0, 16], use: '昨晚实际睡着的时间' },
+  { code: 'rec_sleep_score', name: '睡眠分数', category: 'recovery', unit: '', decimals: 0, capture: ['manual'], range: [0, 100], use: 'Apple Watch 和 iPhone 算出来的睡眠分数，无量纲' },
+];
+
+/**
+ * Recovery metrics the daily log no longer asks for. They stay in the registry so the records already kept can still
+ * be read in the history (CLAUDE.md: history never disappears), and no screen offers to record them again.
+ */
+export const RETIRED_RECOVERY_METRICS: MetricDef[] = [
+  { code: 'rec_hrv', name: 'HRV (SDNN)', short: 'HRV', category: 'recovery', unit: 'ms', decimals: 0, capture: ['manual'], range: [5, 300], use: '已停用，只保留历史记录' },
+  { code: 'rec_rhr', name: '静息心率', category: 'recovery', unit: 'bpm', decimals: 0, lowerIsBetter: true, capture: ['manual'], range: [25, 150], use: '已停用，只保留历史记录' },
+  { code: 'rec_resp', name: '呼吸频率', category: 'recovery', unit: '次/分', decimals: 1, neutral: true, capture: ['manual'], range: [5, 40], use: '已停用，只保留历史记录' },
 ];
 
 /** Weigh-ins, kept as history so a squat or a jump test is read against the mass of its own week. */
 export const BODY_MASS: MetricDef = { code: 'body_mass', name: '体重', category: 'recovery', unit: 'kg', decimals: 1, neutral: true, capture: ['manual'], range: [30, 200] };
+
+/** Height, recorded the same way as a weigh-in (db/bodyMass.ts): it is typed in 我的 and its readings are the trend. */
+export const HEIGHT: MetricDef = { code: 'height', name: '身高', category: 'recovery', unit: 'cm', decimals: 1, neutral: true, capture: ['manual'], range: [120, 230] };
 
 export const METRICS: MetricDef[] = [
   APPROACH_TOUCH,
@@ -350,7 +361,9 @@ export const METRICS: MetricDef[] = [
   SQUAT_1RM,
   ...MOBILITY_TESTS,
   ...RECOVERY_METRICS,
+  ...RETIRED_RECOVERY_METRICS,
   BODY_MASS,
+  HEIGHT,
 ];
 
 // Names, hints and units are shown in the current language (i18n).

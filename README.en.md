@@ -1,6 +1,6 @@
 <div align="center">
 
-<sub><a href="README.md">中文</a> · <b>English</b> · <a href="README.de.md">Deutsch</a></sub>
+<sub><a href="README.md">中文</a> · <b>English</b></sub>
 
 <img src="docs/assets/banner.en.png" alt="Jump Attack · Vertical jump training: find the gap to the dunk line, fix the weakness, dunk" width="880">
 
@@ -16,7 +16,7 @@
 <table>
 <tr>
 <td align="center" width="25%"><h3>320 cm</h3>Dunk line<br><sub>Rim 305 + 15 above it, adjustable</sub></td>
-<td align="center" width="25%"><h3>4 core sections</h3>Jump · Speed · VBT · Recovery<br><sub>Mobility and conditioning live under “Support”</sub></td>
+<td align="center" width="25%"><h3>4 core sections</h3>Jump · Speed · VBT · Recovery<br><sub>all on the Tests page, apart from training</sub></td>
 <td align="center" width="25%"><h3>3 block types</h3>Strength · Reactive · Transfer<br><sub>Chosen by diagnosis, 4 weeks each</sub></td>
 <td align="center" width="25%"><h3>0 third parties</h3>No analytics, no tracking<br><sub>Cloud backup goes to your own account only</sub></td>
 </tr>
@@ -32,7 +32,7 @@
   <img src="docs/assets/showcase.en.png" width="880" alt="Three phone screenshots: the home screen shows 12.8 cm below the dunk line with reactivity as the current weakness; the history screen shows the reach curve and tiles for strength, reactivity and speed; the training screen shows today’s session in week 2 of the reactive block">
 </p>
 
-<p align="center"><sub>Screens show a demo athlete. The app follows the phone’s language (Chinese, English or German); change it under Me → Language.</sub></p>
+<p align="center"><sub>Screens show a demo athlete. The app follows the phone’s language (Chinese or English); change it under Me → Language.</sub></p>
 
 ## Why
 
@@ -106,16 +106,18 @@ Each entry point keeps separate local data. To bring records from Expo Go or the
 
 | Section | What it measures | How |
 |---|---|---|
-| 🏀 **Dunk diagnosis** | Centimetres to the dunk line, current weakness, projected date you clear it, real dunk attempts | Top of the home screen, rolling up every test below; set a target date under Me and the plan tapers back from it; at the rim, tap made, touched the rim or short for each attempt |
+| 🏀 **Dunk diagnosis** | Centimetres to the dunk line, current weakness, projected date you clear it, real dunk attempts | Top of the home screen, rolling up every test below; set a target date under Me and the plan tapers back from it; set a **target touch** too and the home tester, the touch curve and the forecast all read against that line (empty keeps the dunk line, and the tester still draws the dunk line when the two differ); at the rim, tap made, touched the rim or short for each attempt |
 | ⬆️ **Jump tests** | CMJ, SJ, single-leg CMJ, running reach, best drop jump box height, 10/5 rebound test, force-velocity profile | The test-day guide walks through CMJ → drop jump → running reach, picking several videos from the camera roll at once; trim the clip, tap the athlete, and every jump is found automatically, with jump height, contact time, RSI, RSR, DRI and consistency, each with its error; invalid jumps are rejected with filming tips; replay and export a portrait video with the numbers; or type them in |
 | ⏱ **Speed** | 10 / 30 / 50 / 100 m sprints | Frame by frame from slow motion, or typed in from timing gates or a stopwatch (compared separately) |
 | 🏋️ **VBT** | Bar speed for squat, power clean, high pull and squat jump | Type in readings from a velocity device, read a screenshot with Gemini, or film the lift to get bar travel; estimates squat 1RM |
-| 💚 **Recovery** | HRV, resting heart rate, sleep, breathing rate | Type them in, read a health/watch screenshot with Gemini, or import from Apple Health with a Shortcut |
-| 🗓 **Training** | 4-week blocks, today’s session, session reports, jump count and knee pain, training load, exercise demos | Three CMJs before training, averaged, and a bad day is eased off automatically; tap a session RPE afterwards to see how this week’s load compares with usual; rate your knees after training, and sore knees mean fewer jumps next time; missed sessions can be made up on rest days; every exercise has a diagram and cues, or your own video |
-| 📈 **History** | Reach curve first, trends and full logs for every other metric | Only changes above the smallest meaningful change count as progress; mistakes can be edited or deleted |
+| 📋 **Body-test log** | 1RM lifts (back squat, power clean, bench), the force plate (CMJ with and without arm swing, SJ, DJ 30·45·60 RSI, contact time, hop-test RSI, IMTP peak and 200 ms force, EUR, DSI) and Keiser (squat and calf peak power) | Type the numbers in day by day (metrics of your own too: a name, a unit, higher or lower is better), on the Tests page, apart from training; **the curves are in History** — one row per body-test metric with a reading, and tapping it shows its own trend (a stretch of days, first → latest, how much it moved, the percentage, the best reading, every recording) |
+| 🏋 **Exercise load** | Every exercise trained: weight (the day’s heaviest set), reps and sets | Read from the sets logged in the workouts — nothing extra to type; lists everything ever trained (days, sets, last time, heaviest set), and picking one and a stretch of days draws three lines for weight, reps and sets, with the range total under them (days / sets / reps, heaviest set, volume) |
+| 💚 **Recovery** | Sleep hours, sleep score (height and weight sit here too: typed in Me, a reading is kept each time the value changes) | Type them in, read a health/watch screenshot with Gemini, or import from Apple Health with a Shortcut |
+| 🗓 **Training** | Blocks, today’s session, hand-picked exercises, session reports, injury log, load and sleep curves | Pick today’s exercises yourself (strength and track-and-field, alphabetical, numbered by group); say each week whether it is a deload week; three CMJs before training, averaged, with session advice drawn from a local rule library (sleep, load, injuries, the depth-jump strength gate, touch baselines: 19 rules, each with its condition and its source, see [docs/advice-rules.md](docs/advice-rules.md)); log the start time with the session’s touch heights if you measured any (standing, one, two, three steps, cm), then the session RPE and minutes, prefilled from the start time, and draw the load and sleep curves over any range; log an injury per session (site, pain 0–10, impact on training) and a red light cuts the jumps; missed sessions can be made up on rest days |
+| 📈 **History** | Reach curve first, trends and full logs for every other metric, height and weight and the body tests included | Only changes above the smallest meaningful change count as progress; mistakes can be edited or deleted |
 | ☁️ **Backup** | The whole database, backed up to your own cloud account | Syncs automatically after email sign-in; backup files can be exported and imported too |
 
-Two sections that matter little for jump height itself live under “Support” on the home screen: 🧘 **Mobility** (ankle, hip, hamstrings, thoracic spine, shoulder, with the phone as a goniometer) and 🔁 **Conditioning** (Yo-Yo IR1, Cooper, RSA 6×(20+20 m), with audio cues from the app).
+Two sections that matter little for jump height itself sit at the bottom of the Tests page under “Support”: 🧘 **Mobility** (ankle, hip, hamstrings, thoracic spine, shoulder, with the phone as a goniometer) and 🔁 **Conditioning** (Yo-Yo IR1, Cooper, RSA 6×(20+20 m), with audio cues from the app).
 
 ## Project structure
 
@@ -124,7 +126,7 @@ jump-attack/
 ├── mobile/                 The app (Expo + React Native); run every command here
 │   ├── src/
 │   │   ├── app/            Screens (expo-router): home, training, history, me, and each test section
-│   │   ├── domain/         Pure calculations: jump height, RSI, force-velocity, 1RM, diagnosis, blocks, readiness
+│   │   ├── domain/         Pure calculations: jump height, RSI, force-velocity, 1RM, diagnosis, blocks, readiness, the advice rule library
 │   │   ├── db/             SQLite reads, writes and migrations (append-only, never edited)
 │   │   ├── sync/           Cloud backup and sync (Supabase)
 │   │   ├── components/     Reach tester, charts, diagnosis card, video frame marking and more
@@ -134,7 +136,7 @@ jump-attack/
 ├── site/                   Product page (plain HTML, published to /intro/ on the web app)
 ├── .github/workflows/      Publish the web app and cloud build after merges into main
 ├── design/                 UI design sources and icons
-└── docs/                   System design, privacy notes, README images
+└── docs/                   System design, the advice rule library, privacy notes, README images
 ```
 
 ```mermaid

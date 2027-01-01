@@ -13,7 +13,7 @@ import { parseRecoveryVision } from '@/domain/geminiVision';
 import { parseHealthImport } from '@/domain/healthImport';
 import { formatValue, getCategory, getMetric } from '@/domain/metrics';
 import { readRecovery, RECOVERY_CODES, STATUS_TEXT, type RecoveryDay, type RecoveryKey } from '@/domain/recovery';
-import { localized, tr } from '@/i18n';
+import { decimal, localized, tr } from '@/i18n';
 import { pickAndReadScreenshot } from '@/media/visionImport';
 import { useAthlete } from '@/state/athlete';
 import { bumpDbVersion, cachedRecoveryDays } from '@/state/dbCache';
@@ -28,10 +28,8 @@ const EMPTY_DAYS: RecoveryDay[] = [];
 const COLOR = getCategory('recovery').color;
 const KEYS = Object.keys(RECOVERY_CODES) as RecoveryKey[];
 const HINT: Record<RecoveryKey, string> = localized({
-  hrv: '早上醒来，「健康」App → 浏览 → 心脏 → 心率变异性',
-  rhr: '「健康」App → 心脏 → 静息心率，或手表上的晨起心率',
-  sleep: '昨晚实际睡着的时间',
-  resp: '「健康」App → 呼吸 → 呼吸速率（可不填）',
+  sleep: '昨晚实际睡着的时间，「健康」App → 睡眠里能看到',
+  sleepScore: '手表或手机给出的睡眠分数，只填数字',
 });
 const STATUS_COLOR = { good: colors.good, fair: colors.warn, poor: colors.record, unknown: colors.textMuted };
 
@@ -51,7 +49,7 @@ function askConsent(): Promise<boolean> {
 const toForm = (d: RecoveryDay | undefined): Form =>
   Object.fromEntries(KEYS.map((k) => [k, d?.[k] != null ? String(d[k]) : ''])) as Form;
 
-/** Today's recovery read and the daily log of HRV, resting heart rate, sleep and breathing rate. */
+/** Today's recovery read and the daily log of sleep hours and sleep score. */
 export default function Recovery() {
   const db = useSQLiteContext();
   const { current } = useAthlete();
@@ -233,17 +231,14 @@ export default function Recovery() {
           {KEYS.map((k) => {
             const def = getMetric(RECOVERY_CODES[k])!;
             const v = todayRow?.[k];
-            const base = k === 'hrv' ? read.hrv : k === 'rhr' ? read.rhr : null;
+            const base = k === 'sleep' ? read.sleep : read.sleepScore;
+            const digits = def.decimals;
             const cmp =
               v == null
                 ? tr('今天还没记')
                 : !base
-                  ? k === 'hrv' || k === 'rhr'
-                    ? tr('记满 3 天后显示基线')
-                    : ''
-                  : k === 'hrv'
-                    ? tr('基线 {low}–{high}', { low: Math.round(base.low), high: Math.round(base.high) })
-                    : tr('比 7 天平均 {p}{v}', { p: v - base.mean >= 0 ? '+' : '−', v: Math.abs(Math.round(v - base.mean)) });
+                  ? tr('记满 3 天后显示你平时的范围')
+                  : tr('平时 {low}–{high}', { low: decimal(base.low, digits), high: decimal(base.high, digits) });
             return (
               <View key={k} style={styles.tile}>
                 <Text style={text.caption}>{def.name}</Text>
@@ -286,7 +281,7 @@ export default function Recovery() {
                     placeholder="—"
                     placeholderTextColor={colors.textFaint}
                     style={styles.input}
-                    accessibilityLabel={tr('{name}（{unit}）', { name: def.name, unit: def.unit })}
+                    accessibilityLabel={def.unit ? tr('{name}（{unit}）', { name: def.name, unit: def.unit }) : def.name}
                   />
                   <Text style={styles.unit}>{def.unit}</Text>
                 </View>
@@ -302,8 +297,8 @@ export default function Recovery() {
           <Button label={!dirty && savedOn === date ? tr('已保存') : tr('保存')} onPress={save} busy={saving} disabled={!dirty || problems.length > 0} />
         </Card>
 
-        <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/history/[metric]', params: { metric: RECOVERY_CODES.hrv } })}>
-          <Text style={styles.link}>{tr('在「历史」查看 HRV 与心率趋势')}</Text>
+        <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/history/[metric]', params: { metric: RECOVERY_CODES.sleep } })}>
+          <Text style={styles.link}>{tr('在「历史」查看睡眠趋势')}</Text>
         </Pressable>
       </ScrollView>
     </SafeAreaView>

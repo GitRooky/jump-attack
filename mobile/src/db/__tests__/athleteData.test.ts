@@ -3,7 +3,7 @@ import { exportBackup } from '../backup';
 import { listBodyMass, recordBodyMass } from '../bodyMass';
 import { addDunkAttempt, listDunkAttempts } from '../dunkAttempts';
 import { migrate } from '../migrations';
-import { listPain, setPain } from '../pain';
+import { listInjuries, saveInjury } from '../injury';
 import { addTrial, createAthlete, ensureSession, getAthlete, listAthletes, listSessionResults, updateAthlete } from '../repo';
 import { listRecoveryDays, saveRecoveryDay } from '../recovery';
 import { openMemoryDb } from '../testing/memoryDb';
@@ -33,14 +33,14 @@ async function coachPhone() {
   await ensureSession(db, 'mate-touch', mate, 'approach_touch');
   for (const value of [312, 314, 313]) await addTrial(db, { session_id: 'mate-touch', value });
   await recordBodyMass(db, mate, 72, '2026-10-27');
-  await saveRecoveryDay(db, mate, { date: '2026-10-27', hrv: 70, rhr: 48, sleep: null, resp: null });
+  await saveRecoveryDay(db, mate, { date: '2026-10-27', sleep: 7.5, sleepScore: 80 });
   const planId = await startPlan(db, mate, { templateCode: 'dunk', startDate: '2026-10-26', weekdays: [1, 3, 5] });
   const workout = await startWorkout(db, { planId, date: '2026-10-26', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
   await logSet(db, workout.id, { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 90, rpe: 8 });
   await ensureSession(db, `warmup-${workout.id}-back_squat`, mate, 'vbt_back_squat');
   await addTrial(db, { session_id: `warmup-${workout.id}-back_squat`, value: 0.82, load_kg: 60 });
   await addDunkAttempt(db, mate, { rimCm: 305, ball: 'volleyball', outcome: 'rim', at: '2026-10-27T18:00:00Z' });
-  await setPain(db, mate, { date: '2026-10-27', kind: 'morning', score: 2 });
+  await saveInjury(db, mate, { date: '2026-10-27', kind: 'morning', site: 'knee', pain: 2, impact: 0, onset: 'overuse' });
   return { db, mate, planId, workoutId: workout.id };
 }
 
@@ -57,7 +57,7 @@ async function records(db: Awaited<ReturnType<typeof setup>>, athleteId: number)
     sets: await Promise.all(workouts.map(async (w) => listSets(db, w.id))),
     warmups: await db.getAllAsync('SELECT t.value, t.load_kg FROM trial t JOIN test_session s ON s.id = t.session_id WHERE s.athlete_id = ? AND s.id LIKE ?', athleteId, 'warmup-%'),
     attempts: (await listDunkAttempts(db, athleteId)).map(({ id: _id, ...a }) => a),
-    pain: await listPain(db, athleteId),
+    injuries: await listInjuries(db, athleteId),
   };
 }
 
@@ -69,11 +69,11 @@ describe('exportAthlete', () => {
     expect(file.tables.athlete.map((a) => a.name)).toEqual(['小明']);
     expect(file.tables.test_session.every((s) => s.athlete_id === mate)).toBe(true);
     expect(file.tables.test_session.map((s) => s.id)).not.toContain('own-cmj');
-    // Three touches, the weigh-in, two recovery values (HRV, resting HR) and the warm-up set.
+    // Three touches, the weigh-in, two recovery values (sleep hours, sleep score) and the warm-up set.
     expect(file.tables.trial).toHaveLength(7);
     expect(file.tables.set_log).toHaveLength(1);
     expect(file.tables.dunk_attempt).toHaveLength(1);
-    expect(file.tables.knee_pain).toHaveLength(1);
+    expect(file.tables.injury).toHaveLength(1);
   });
 
   it('follows the links between tables by itself, so tables added later come along', async () => {
@@ -230,7 +230,7 @@ describe('importAthlete', () => {
       }),
     ).toEqual(refused);
     // The same id written as text, which SQLite would turn back into the number.
-    expect(await planted((f) => f.tables.knee_pain.push({ id: 9002, athlete_id: '1', date: '2026-11-01', kind: 'session', score: 9 }))).toEqual(refused);
+    expect(await planted((f) => f.tables.injury.push({ id: 9002, athlete_id: '1', date: '2026-11-01', kind: 'session', site: 'knee', pain: 9, impact: 0, onset: 'overuse' }))).toEqual(refused);
     // A dunk attempt claiming a take-off analysis that is on the phone, not in the file.
     expect(await planted((f) => (f.tables.dunk_attempt[0] = { ...f.tables.dunk_attempt[0], trial_id: 1 }))).toEqual(refused);
     expect((await exportBackup(db)).tables).toEqual(before);

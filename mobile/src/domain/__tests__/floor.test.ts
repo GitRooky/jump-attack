@@ -92,7 +92,7 @@ describe('adjustment badge', () => {
       adjustmentBadge({
         change: '4 组 → 3 组',
         reason: 'CMJ 比近期均值低 8%；训练中膝盖 6 分',
-        kneeReasons: ['训练中膝盖 6 分'],
+        injuryReasons: ['训练中膝盖 6 分'],
         eased: false,
         stateLabel: '差',
       }),
@@ -101,20 +101,20 @@ describe('adjustment badge', () => {
     expect(
       adjustmentBadge({
         change: '今天取消',
-        cause: 'knee',
+        cause: 'injury',
         reason: null,
-        kneeReasons: ['训练中膝盖 6 分，超过 5 分：这次跳跃减半'],
+        injuryReasons: ['训练中膝盖 6 分，超过 5 分：这次跳跃减半'],
         eased: true,
         stateLabel: '差',
       }),
     ).toBe('今天取消，训练中膝盖 6 分，超过 5 分');
 
-    expect(adjustmentBadge({ change: '4 组 → 3 组', reason: null, kneeReasons: [], eased: false, stateLabel: null })).toBe('4 组 → 3 组');
+    expect(adjustmentBadge({ change: '4 组 → 3 组', reason: null, injuryReasons: [], eased: false, stateLabel: null })).toBe('4 组 → 3 组');
   });
 
   it('says the day eased the bar only when nothing else already cut the exercise', () => {
-    expect(adjustmentBadge({ change: null, reason: null, kneeReasons: [], eased: true, stateLabel: '一般' })).toBe('今天状态一般，负荷下调');
-    expect(adjustmentBadge({ change: null, reason: null, kneeReasons: [], eased: false, stateLabel: '好' })).toBeNull();
-    expect(adjustmentBadge({ change: null, reason: null, kneeReasons: [], eased: true, stateLabel: null })).toBeNull();
+    expect(adjustmentBadge({ change: null, reason: null, injuryReasons: [], eased: true, stateLabel: '一般' })).toBe('今天状态一般，负荷下调');
+    expect(adjustmentBadge({ change: null, reason: null, injuryReasons: [], eased: false, stateLabel: '好' })).toBeNull();
+    expect(adjustmentBadge({ change: null, reason: null, injuryReasons: [], eased: true, stateLabel: null })).toBeNull();
   });
 });

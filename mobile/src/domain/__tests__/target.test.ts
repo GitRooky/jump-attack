@@ -1,5 +1,6 @@
 import { onPoorDay, trendBaseline } from '../assess';
 import { addDays } from '../dates';
+import type { InjuryEntry } from '../injury';
 import type { RecoveryDay } from '../recovery';
 import { allowanceText, checkSet, poorDays, readDay, selfSignal, setTarget, usualWarmupLoad, warmupOn, type DayInputs, type VelocitySet } from '../target';
 
@@ -42,9 +43,9 @@ describe('warm-up', () => {
   });
 });
 
-const recovery = (sleepToday: number | null, hrvToday = 65): RecoveryDay[] => [
-  ...[1, 2, 3, 4, 5].map((i) => ({ date: addDays(today, -i), hrv: 64 + (i % 3), rhr: 52, sleep: 7.5, resp: null })),
-  { date: today, hrv: hrvToday, rhr: 52, sleep: sleepToday, resp: null },
+const recovery = (sleepToday: number | null, scoreToday = 78): RecoveryDay[] => [
+  ...[1, 2, 3, 4, 5].map((i) => ({ date: addDays(today, -i), sleep: 7.5, sleepScore: 78 })),
+  { date: today, sleep: sleepToday, sleepScore: scoreToday },
 ];
 const cmj = (todayCm: number) => [
   ...[3, 2, 1].map((i) => ({ started_at: at(addDays(today, -i)), best: 40 })),
@@ -57,7 +58,7 @@ describe('the day’s state', () => {
     expect(readDay(base, today).state).toBe('good');
 
     const shortNight = { ...base, recovery: recovery(5.5) };
-    expect(readDay(shortNight, today)).toMatchObject({ state: 'fair', reasons: ['睡眠只有 5.5 小时'] });
+    expect(readDay(shortNight, today)).toMatchObject({ state: 'fair', reasons: ['昨晚睡了 5.5 小时，少于 6 小时'] });
 
     const slowWarmup = { ...shortNight, warmups: [...history, set(0, 60, 0.85)] };
     const r = readDay(slowWarmup, today);
@@ -72,10 +73,10 @@ describe('the day’s state', () => {
 
   it('counts a red knee as a poor day, a yellow one not', () => {
     const base: DayInputs = { cmj: cmj(40), recovery: recovery(7.5), warmups: history };
-    const red = readDay({ ...base, pain: [{ date: addDays(today, -1), kind: 'session', score: 6 }] }, today);
+    const red = readDay({ ...base, injuries: [{ date: addDays(today, -1), kind: 'session', site: 'knee', pain: 6, impact: 0, onset: 'overuse' }] }, today);
     expect(red.state).toBe('poor');
-    expect(red.reasons).toContain('训练中膝盖 6 分，超过 5 分：这次跳跃减半，不做跳深');
-    expect(readDay({ ...base, pain: [{ date: addDays(today, -1), kind: 'session', score: 4 }] }, today).state).toBe('good');
+    expect(red.reasons).toContain('膝 / 髌腱：6 分，不影响训练；这次跳跃减半，不做跳深');
+    expect(readDay({ ...base, injuries: [{ date: addDays(today, -1), kind: 'session', site: 'knee', pain: 4, impact: 0, onset: 'overuse' }] }, today).state).toBe('good');
   });
 
   it('counts a load well above usual only together with another signal', () => {
@@ -85,11 +86,11 @@ describe('the day’s state', () => {
     expect(readDay(base, today)).toMatchObject({ state: 'good', reasons: [] });
     const tired = readDay({ ...base, recovery: recovery(5.5) }, today);
     expect(tired.state).toBe('poor');
-    expect(tired.reasons).toEqual(['睡眠只有 5.5 小时', expect.stringMatching(/^整体负荷：这周比你习惯的高 \d+%$/)]);
+    expect(tired.reasons).toEqual(['昨晚睡了 5.5 小时，少于 6 小时', expect.stringMatching(/^整体负荷：这周比你习惯的高 \d+%$/)]);
   });
 
   it('lists the poor days among the given dates', () => {
-    const inputs: DayInputs = { cmj: [], recovery: recovery(7.5, 40), warmups: [] };
+    const inputs: DayInputs = { cmj: [], recovery: recovery(5.5, 40), warmups: [] };
     expect([...poorDays(inputs, [today, addDays(today, -1), today])]).toEqual([today]);
   });
 
@@ -104,10 +105,8 @@ describe('the day’s state', () => {
       }));
     const recRows: RecoveryDay[] = dates.map((d, i) => ({
       date: d,
-      hrv: i === 40 || i === 41 || i === 75 || i === 77 ? 42 : 65 + (i % 5),
-      rhr: i % 17 === 0 ? 60 : 52 + (i % 3),
       sleep: i % 13 === 0 ? 5.2 : 7.5,
-      resp: null,
+      sleepScore: i % 13 === 0 ? 55 : 78 + (i % 5),
     }));
     const warmupRows: VelocitySet[] = [];
     for (let i = 0; i < dates.length; i += 3) {
@@ -115,19 +114,19 @@ describe('the day’s state', () => {
       warmupRows.push({ started_at: at(d), load: 60 + (i % 2) * 0.004, v: i % 15 === 0 ? 0.82 : 1.0 });
       if (i % 6 === 0) warmupRows.push({ started_at: at(d), load: 80, v: i % 18 === 0 ? 0.65 : 0.8 });
     }
-    const painRows = [
-      { date: dates[25], kind: 'morning' as const, score: 1 },
-      { date: dates[26], kind: 'session' as const, score: 4 },
-      { date: dates[27], kind: 'morning' as const, score: 3 },
-      { date: dates[50], kind: 'session' as const, score: 6 },
-      { date: dates[90], kind: 'morning' as const, score: 7 },
+    const injuryRows: InjuryEntry[] = [
+      { date: dates[25], kind: 'morning', site: 'knee', pain: 1, impact: 0, onset: 'overuse' },
+      { date: dates[26], kind: 'session', site: 'knee', pain: 4, impact: 0, onset: 'overuse' },
+      { date: dates[27], kind: 'morning', site: 'knee', pain: 3, impact: 0, onset: 'overuse' },
+      { date: dates[50], kind: 'session', site: 'knee', pain: 6, impact: 0, onset: 'overuse' },
+      { date: dates[90], kind: 'morning', site: 'knee', pain: 7, impact: 0, onset: 'overuse' },
     ];
     const loadEntries = dates.map((d, i) => ({ date: d, load: i >= 60 && i < 70 ? 320 : 100 }));
     const inputs: DayInputs = {
       cmj: cmjRows,
       recovery: recRows,
       warmups: warmupRows,
-      pain: painRows,
+      injuries: injuryRows,
       loads: [{ name: '整体负荷', entries: loadEntries }],
     };
 

@@ -10,16 +10,18 @@ import { Icon } from '@/components/Icon';
 import { cheer, ease, FadeIn, impact, nextLayout, PressScale, Swap, tick, usePressScale, useReduceMotion, warn } from '@/components/motion';
 import { ScoreScale } from '@/components/ScoreScale';
 import { AdjustmentNote } from '@/components/training';
-import { Button, Card, Empty, LoadFailed, Loading } from '@/components/ui';
-import { listTestJumps, setPain } from '@/db/pain';
-import { applyExerciseSwap, finishWorkout, getWorkout, lastLoads, lastPerformed, listSets, logSet, setSessionLoad, unlogSet, type LastPerformance, type Workout } from '@/db/training';
+import { Button, Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
+import { listTestJumps, saveInjury } from '@/db/injury';
+import { applyExerciseSwap, finishWorkout, getWorkout, lastLoads, lastPerformed, listSets, logSet, setSessionLoad, setWorkoutReach, setWorkoutStartTime, unlogSet, type LastPerformance, type Workout } from '@/db/training';
 import { addVbtSet } from '@/db/vbt';
-import { shortDate, toISODate } from '@/domain/dates';
+import { parseClock, shortDate, toClock, toISODate, type ISODate } from '@/domain/dates';
 import { demoFor } from '@/domain/demos';
 import { parseNumber } from '@/domain/entry';
 import { adjustmentBadge, BACKUPS, canSwap, formatClock, lastPrefill, loadFamily, originCode, restRemaining, restSeconds, UNDO_MS, withSwaps } from '@/domain/floor';
-import { sessionLoad, workoutMinutes } from '@/domain/load';
-import { jumpVolumeNote, kneeStatus, PAIN_HINT, PAIN_LIMIT, type PainEntry } from '@/domain/pain';
+import { roundTo } from '@/domain/interval';
+import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
+import { REACH_TESTS, reachNote, reachProblem, type Reach, type ReachKey } from '@/domain/reach';
+import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
 import { formatPrescription, formatRpe, isLoaded, personalNote, planDay, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
 import { allowanceText, checkSet, setTarget, STATE_LABEL, usualWarmupLoad, type DayReading } from '@/domain/target';
 import { LOAD_FROM_VBT } from '@/domain/vbt';
@@ -40,10 +42,10 @@ type LoadedData = {
   /** Usual warm-up load per VBT lift. */
   warmupKg: Record<string, number | null>;
   personal: PersonalNumbers;
-  painEntries: PainEntry[];
-  knee: ReturnType<typeof kneeStatus>;
-  /** The worst knee pain during this day's training, once given. */
-  pain: number | null;
+  injuries: InjuryEntry[];
+  injury: ReturnType<typeof injuryStatus>;
+  /** Today's session record for the first injury logged today, once given. */
+  todayInjury: InjuryEntry | null;
   /** Jump-test attempts the same day, which count towards the day's jumps. */
   testJumps: number;
 };
@@ -81,8 +83,8 @@ function removeLocalSet(sets: LoggedSet[], code: string, setNo: number): LoggedS
   return sets.filter((s) => !(s.exercise_code === code && s.set_no === setNo));
 }
 
-function upsertLocalPain(entries: PainEntry[], entry: PainEntry): PainEntry[] {
-  const idx = entries.findIndex((e) => e.date === entry.date && e.kind === entry.kind);
+function upsertLocalInjury(entries: InjuryEntry[], entry: InjuryEntry): InjuryEntry[] {
+  const idx = entries.findIndex((e) => e.date === entry.date && e.kind === entry.kind && e.site === entry.site);
   if (idx >= 0) {
     const copy = entries.slice();
     copy[idx] = entry;
@@ -90,6 +92,10 @@ function upsertLocalPain(entries: PainEntry[], entry: PainEntry): PainEntry[] {
   }
   return [...entries, entry].sort((a, b) => a.date.localeCompare(b.date) || b.kind.localeCompare(a.kind));
 }
+
+/** Today's own record for a site, the one the in-workout pain score updates. */
+const todayRecord = (entries: InjuryEntry[], date: string): InjuryEntry | null =>
+  entries.find((e) => e.date === date && e.kind === 'session') ?? null;
 
 export default function WorkoutScreen() {
   const { date } = useLocalSearchParams<{ date: string }>();
@@ -135,8 +141,8 @@ export default function WorkoutScreen() {
     if (!data || !workout) return setLoaded('none');
     const planned = planDay(data.template, data.plan, date);
     const shared = createTrainingReadCache(db, current.id);
-    const [painEntries, day, sets, loads, performed, personal, testJumps] = await Promise.all([
-      shared.pain(),
+    const [injuries, day, sets, loads, performed, personal, testJumps] = await Promise.all([
+      shared.injuries(),
       loadDay(db, data.plan, date, workout, shared),
       listSets(db, workout.id),
       lastLoads(db, current.id),
@@ -144,8 +150,8 @@ export default function WorkoutScreen() {
       loadPersonalNumbers(db, current.id, date, shared),
       listTestJumps(db, current.id, date),
     ]);
-    const knee = kneeStatus(painEntries, date);
-    const swapped = planned ? withSwaps(sessionFor(planned, workout, null, knee?.light).session.items, workout.swaps) : [];
+    const injury = injuryStatus(injuries, date);
+    const swapped = planned ? withSwaps(sessionFor(planned, workout, null, injury?.light).session.items, workout.swaps) : [];
     // Smith squats use the back squat's 1RM. The displayed code stays on the card.
     const items = swapped.map((p) => (loadFamily(p.code) === p.code ? p : { ...p, code: loadFamily(p.code) }));
     const lifts = [...new Set(items.map((p) => LOAD_FROM_VBT[p.code]).filter((l): l is string => l != null))];
@@ -154,8 +160,8 @@ export default function WorkoutScreen() {
       Promise.all(lifts.map(async (l) => [l, usualWarmupLoad(await shared.vbtSets(l), date)] as const)),
     ]);
     if (seq !== reloadSeq.current) return;
-    const pain = painEntries.find((e) => e.date === date && e.kind === 'session')?.score ?? null;
-    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, painEntries, knee, pain, testJumps });
+    const todayInjury = todayRecord(injuries, date);
+    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, injuries, injury, todayInjury, testJumps });
   }, [db, current, date]);
 
   const open = useCallback(() => {
@@ -169,7 +175,7 @@ export default function WorkoutScreen() {
   const loadedData = loaded && loaded !== 'none' ? loaded : null;
   const loadedTraining = loadedData?.data ?? null;
   const loadedWorkout = loadedData?.workout ?? null;
-  const loadedKneeLight = loadedData?.knee?.light ?? null;
+  const loadedKneeLight = loadedData?.injury?.light ?? null;
   const loadedSets = loadedData?.sets ?? null;
   const planned = useMemo(
     () => (loadedTraining ? planDay(loadedTraining.template, loadedTraining.plan, date) : null),
@@ -180,7 +186,14 @@ export default function WorkoutScreen() {
     [planned, loadedWorkout, loadedKneeLight],
   );
   const session = useMemo(
-    () => (plannedSession && loadedWorkout ? { ...plannedSession.session, items: withSwaps(plannedSession.session.items, loadedWorkout.swaps) } : null),
+    () =>
+      plannedSession && loadedWorkout
+        ? {
+            ...plannedSession.session,
+            // The exercises the athlete picked by hand replace the plan's list; swaps apply to the plan's own items.
+            items: loadedWorkout.items?.length ? loadedWorkout.items : withSwaps(plannedSession.session.items, loadedWorkout.swaps),
+          }
+        : null,
     [plannedSession, loadedWorkout],
   );
   const setIndex = useMemo(() => {
@@ -370,25 +383,26 @@ export default function WorkoutScreen() {
   const recordPain = useCallback(
     async (score: number) => {
       if (!current) return;
-      const lock = 'pain';
-      if (inFlight.current.has(lock)) return;
+      const lock = 'injury';
+      const today = loadedData?.todayInjury;
+      if (inFlight.current.has(lock) || !today) return;
       inFlight.current.add(lock);
       try {
-        const entry: PainEntry = { date, kind: 'session', score };
-        await setPain(db, current.id, entry);
+        const entry: InjuryEntry = { ...today, pain: score };
+        await saveInjury(db, current.id, entry);
         setLoaded((prev) => {
           if (!prev || prev === 'none') return prev;
-          const painEntries = upsertLocalPain(prev.painEntries, entry);
-          return { ...prev, painEntries, knee: kneeStatus(painEntries, date), pain: score };
+          const injuries = upsertLocalInjury(prev.injuries, entry);
+          return { ...prev, injuries, injury: injuryStatus(injuries, date), todayInjury: entry };
         });
       } catch (e) {
-        console.error('Could not save knee pain:', e);
+        console.error('Could not save the injury record:', e);
         Alert.alert(tr('保存失败'), e instanceof Error ? e.message : String(e));
       } finally {
         inFlight.current.delete(lock);
       }
     },
-    [db, current, date],
+    [db, current, date, loadedData?.todayInjury],
   );
 
   const saveSessionLoad = useCallback(
@@ -423,6 +437,56 @@ export default function WorkoutScreen() {
     (workoutId: number, v: { rpe: number | null; minutes: number | null }) => {
       setSessionLoad(db, workoutId, v).catch((e) => {
         console.error('Could not flush session load on unmount:', e);
+      });
+    },
+    [db],
+  );
+
+  const saveStartTime = useCallback(
+    async (clock: string | null) => {
+      const cur = loadedRef.current;
+      if (!cur || cur === 'none') return;
+      const lock = 'startTime';
+      if (inFlight.current.has(lock)) return;
+      inFlight.current.add(lock);
+      try {
+        await setWorkoutStartTime(db, cur.workout.id, clock);
+        setLoaded((prev) => (prev && prev !== 'none' ? { ...prev, workout: { ...prev.workout, startTime: clock } } : prev));
+      } catch (e) {
+        console.error('Could not save the start time:', e);
+        Alert.alert(tr('保存失败'), e instanceof Error ? e.message : String(e));
+      } finally {
+        inFlight.current.delete(lock);
+      }
+    },
+    [db],
+  );
+
+  const saveReach = useCallback(
+    async (reach: Reach | null) => {
+      const cur = loadedRef.current;
+      if (!cur || cur === 'none') return;
+      const lock = 'reach';
+      if (inFlight.current.has(lock)) return;
+      inFlight.current.add(lock);
+      try {
+        const clean = reach && Object.keys(reach).length ? reach : null;
+        await setWorkoutReach(db, cur.workout.id, clean);
+        setLoaded((prev) => (prev && prev !== 'none' ? { ...prev, workout: { ...prev.workout, reach: clean } } : prev));
+      } catch (e) {
+        console.error('Could not save the touch heights:', e);
+        Alert.alert(tr('保存失败'), e instanceof Error ? e.message : String(e));
+      } finally {
+        inFlight.current.delete(lock);
+      }
+    },
+    [db],
+  );
+
+  const flushReach = useCallback(
+    (workoutId: number, reach: Reach | null) => {
+      setWorkoutReach(db, workoutId, reach).catch((e) => {
+        console.error('Could not flush the touch heights on unmount:', e);
       });
     },
     [db],
@@ -472,9 +536,11 @@ export default function WorkoutScreen() {
     );
   }
 
-  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, knee, pain, testJumps } = loadedData;
+  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, injury, todayInjury, testJumps } = loadedData;
   // A session made up (or logged) on a later day than planned.
   const startedOn = toISODate(new Date(workout.startedAt));
+  // When the session started: the clock the athlete typed, else the moment the app started it.
+  const startClock = workout.startTime ?? toClock(new Date(workout.startedAt));
   const adjustments = plannedSession.adjustments;
   const summary = summarizeWorkout(session, sets);
   const volume = jumpVolumeNote(summary.jumps + testJumps);
@@ -524,9 +590,15 @@ export default function WorkoutScreen() {
       <Stack.Screen options={{ title: `${session.code} · ${session.name}` }} />
       <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Text style={text.muted}>
-          {shortDate(date)} · {session.focus}
+          {shortDate(date)} · {session.focus} · {tr('{clock} 开始', { clock: startClock })}
         </Text>
         {startedOn > date && <Text style={styles.suggest}>{tr('{p}补上这节课', { p: startedOn === toISODate(new Date()) ? tr('今天') : shortDate(startedOn) })}</Text>}
+
+        {!done && (
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/workout/items', params: { date } })}>
+            <Text style={styles.pickItems}>{tr('选今天的训练项 ›')}</Text>
+          </Pressable>
+        )}
 
         {done && (
           <Card style={{ gap: 10 }}>
@@ -538,12 +610,29 @@ export default function WorkoutScreen() {
             </View>
             {workout.adjustments.length === 0 && <Text style={text.caption}>{workout.readiness === 'ready' ? tr('准备度正常，按计划完成。') : tr('没测 CMJ，按原计划完成。')}</Text>}
             {summary.jumps + testJumps > 0 && <Text style={[text.caption, volume.warn && { color: colors.warn }]}>{volume.text}</Text>}
-            <SessionLoad workout={workout} onSave={saveSessionLoad} onFlush={flushSessionLoad} />
-            <ScoreScale label={tr('训练中膝盖最疼几分')} value={pain} onPick={recordPain} hint={tr(PAIN_HINT)} warnAbove={PAIN_LIMIT} />
+            <StartTimeRow workout={workout} onSave={saveStartTime} />
+            <SessionLoad date={date} workout={workout} onSave={saveSessionLoad} onFlush={flushSessionLoad} />
+            <ReachEntry workout={workout} onSave={saveReach} onFlush={flushReach} />
+            {todayInjury ? (
+              <>
+                <ScoreScale
+                  label={tr('训练中{site}最疼几分', { site: siteName(todayInjury.site) })}
+                  value={todayInjury.pain}
+                  onPick={recordPain}
+                  hint={tr(PAIN_HINT)}
+                  warnAbove={PAIN_LIMIT}
+                />
+                <Text style={text.caption}>
+                  {tr('记下了：{site} {pain} 分，{impact}。这一条从明天的训练开始算。', { site: siteName(todayInjury.site), pain: todayInjury.pain, impact: IMPACT_NAMES[todayInjury.impact] })}
+                </Text>
+              </>
+            ) : (
+              <Button label={tr('记录今天的伤病')} variant="secondary" onPress={() => router.push({ pathname: '/injury', params: { date } })} />
+            )}
           </Card>
         )}
 
-        <AdjustmentNote adjustments={workout.adjustments} reason={workout.reason} dropPct={workout.cmjDrop} kneeReasons={knee?.reasons} />
+        <AdjustmentNote adjustments={workout.adjustments} reason={workout.reason} dropPct={workout.cmjDrop} injuryReasons={injury?.reasons} />
 
         {(day.state === 'fair' || day.state === 'poor') && (
           <View style={[styles.dayNote, day.state === 'poor' && { borderColor: colors.warn }]}>
@@ -571,7 +660,7 @@ export default function WorkoutScreen() {
             change: adj?.change ?? null,
             cause: adj?.cause,
             reason: workout.reason,
-            kneeReasons: knee?.reasons ?? [],
+            injuryReasons: injury?.reasons ?? [],
             eased: (suggestion?.loadFactor ?? eased?.loadFactor ?? 1) < 1,
             stateLabel: STATE_LABEL[day.state],
           });
@@ -1034,17 +1123,24 @@ function Stat({ label, value, unit }: { label: string; value: string; unit?: str
   );
 }
 
-/** How hard the whole session was and how long it took: session RPE × minutes is the training load (domain/load.ts). */
+/**
+ * How hard the whole session was and how long it took: session RPE × minutes is the training load (domain/load.ts).
+ * The minutes are prefilled from the start time the athlete typed when there is one, else from the moment the app
+ * started the session.
+ */
 function SessionLoad({
+  date,
   workout,
   onSave,
   onFlush,
 }: {
+  date: ISODate;
   workout: Workout;
   onSave: (v: { rpe: number | null; minutes: number | null }) => void;
   onFlush: (workoutId: number, v: { rpe: number | null; minutes: number | null }) => void;
 }) {
-  const [minutes, setMinutes] = useState(String(workout.durationMin ?? workoutMinutes(workout.startedAt, workout.finishedAt) ?? ''));
+  const fromClock = workout.startTime ? clockMinutes(date, workout.startTime, workout.finishedAt) : null;
+  const [minutes, setMinutes] = useState(String(workout.durationMin ?? fromClock ?? workoutMinutes(workout.startedAt, workout.finishedAt) ?? ''));
   const rpe = workout.sessionRpe ?? null;
   const typed = parseNumber(minutes);
   // The number pad has no return key, so the box may never lose focus before the page is left: minutes typed and not
@@ -1095,10 +1191,189 @@ function SessionLoad({
   );
 }
 
+/**
+ * The session's touch heights by run-up (domain/reach.ts). Off unless the athlete opens it: most sessions don't
+ * measure one, and an empty record is no record. While it is open, each height saves when its box loses focus, and
+ * turning it off again asks first, since that clears what was typed.
+ */
+function ReachEntry({
+  workout,
+  onSave,
+  onFlush,
+}: {
+  workout: Workout;
+  onSave: (reach: Reach | null) => void;
+  onFlush: (workoutId: number, reach: Reach | null) => void;
+}) {
+  const [on, setOn] = useState(workout.reach != null);
+  const [draft, setDraft] = useState<Record<ReachKey, string>>(() => draftOf(workout.reach));
+  const [problems, setProblems] = useState<Partial<Record<ReachKey, string>>>({});
+  // The decimal pad has no return key, so a box may never lose focus before the page is left: a height typed and not
+  // yet saved is flushed straight to the DB on unmount, the way the minutes are.
+  const unsaved = useRef<Reach | null | undefined>(undefined);
+  const workoutIdRef = useRef(workout.id);
+  const flush = useRef(onFlush);
+  useEffect(() => {
+    workoutIdRef.current = workout.id;
+  }, [workout.id]);
+  useEffect(() => {
+    flush.current = onFlush;
+  }, [onFlush]);
+  useEffect(
+    () => () => {
+      if (unsaved.current !== undefined) flush.current(workoutIdRef.current, unsaved.current);
+    },
+    [],
+  );
+  const note = reachNote(reachFromDraft(draft));
+
+  function commit(key: ReachKey, raw: string) {
+    const v = parseNumber(raw);
+    const problem = v == null ? null : reachProblem(v);
+    setProblems((prev) => ({ ...prev, [key]: problem ?? undefined }));
+    // A height nobody reaches stays in the box with its reason, and nothing is saved.
+    if (problem) return;
+    unsaved.current = undefined;
+    onSave(reachFromDraft(draft));
+  }
+
+  function toggle() {
+    if (!on) {
+      setOn(true);
+      return;
+    }
+    if (workout.reach == null && Object.keys(reachFromDraft(draft)).length === 0) {
+      setOn(false);
+      return;
+    }
+    Alert.alert(tr('不再录摸高？'), tr('关掉「录摸高」会清掉这节课填的摸高。'), [
+      { text: tr('取消'), style: 'cancel' },
+      {
+        text: tr('清空'),
+        style: 'destructive',
+        onPress: () => {
+          unsaved.current = undefined;
+          setDraft(draftOf(null));
+          setProblems({});
+          setOn(false);
+          onSave(null);
+        },
+      },
+    ]);
+  }
+
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.minutes}>
+        <Text style={styles.minutesLabel}>{tr('摸高')}</Text>
+        <Chip label={tr('录摸高')} selected={on} onPress={toggle} />
+      </View>
+      {on ? (
+        <>
+          {REACH_TESTS.map((t) => (
+            <View key={t.key} style={{ gap: 2 }}>
+              <View style={styles.minutes}>
+                <Text style={styles.minutesLabel}>{t.name}</Text>
+                <TextInput
+                  value={draft[t.key]}
+                  onChangeText={(v) => {
+                    setDraft((prev) => ({ ...prev, [t.key]: v }));
+                    setProblems((prev) => ({ ...prev, [t.key]: undefined }));
+                    unsaved.current = reachFromDraft({ ...draft, [t.key]: v });
+                  }}
+                  onBlur={() => commit(t.key, draft[t.key])}
+                  keyboardType="decimal-pad"
+                  placeholder="cm"
+                  placeholderTextColor={colors.textMuted}
+                  accessibilityLabel={tr('{name}（cm）', { name: t.name })}
+                  style={styles.minutesInput}
+                />
+                <Text style={text.caption}>cm</Text>
+              </View>
+              {problems[t.key] ? <Text style={styles.problem}>{problems[t.key]}</Text> : null}
+            </View>
+          ))}
+          <Text style={text.caption}>{tr('只填测了的，留空的跳过。')}</Text>
+          {note && <Text style={text.caption}>{note}</Text>}
+        </>
+      ) : (
+        <Text style={text.caption}>{tr('这节课测了摸高就点「录摸高」，原地到三步助跑，单位 cm。')}</Text>
+      )}
+    </View>
+  );
+}
+
+/**
+ * The clock time the session started. The app knows when its own start was pressed, which isn't the same thing as
+ * walking in the door; the athlete types the real one here, and the header shows it either way. Left empty, and when
+ * it matches the app's own start, the column stays null.
+ */
+function StartTimeRow({ workout, onSave }: { workout: Workout; onSave: (clock: string | null) => void }) {
+  const seen = toClock(new Date(workout.startedAt));
+  const [text, setText] = useState(workout.startTime ?? seen);
+  const [problem, setProblem] = useState<string | null>(null);
+  function commit() {
+    if (text.trim() === '') {
+      setText(seen);
+      setProblem(null);
+      onSave(null);
+      return;
+    }
+    const parsed = parseClock(text);
+    if (!parsed.ok) {
+      setProblem(parsed.problem);
+      return;
+    }
+    setText(parsed.clock);
+    setProblem(null);
+    onSave(parsed.clock === seen ? null : parsed.clock);
+  }
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={styles.minutes}>
+        <Text style={styles.minutesLabel}>{tr('开始时间')}</Text>
+        <TextInput
+          value={text}
+          onChangeText={(t) => {
+            setText(t);
+            setProblem(null);
+          }}
+          onBlur={commit}
+          keyboardType="numbers-and-punctuation"
+          accessibilityLabel={tr('开始时间（时:分）')}
+          style={styles.minutesInput}
+        />
+      </View>
+      {problem ? <Text style={styles.problem}>{problem}</Text> : null}
+    </View>
+  );
+}
+
+/** The heights typed for a session as a record: blanks and numbers no one reaches are left out. */
+function reachFromDraft(draft: Record<ReachKey, string>): Reach {
+  const out: Reach = {};
+  for (const t of REACH_TESTS) {
+    const v = parseNumber(draft[t.key]);
+    if (v != null && reachProblem(v) == null) out[t.key] = roundTo(v, 1);
+  }
+  return out;
+}
+
+/** What the boxes start with: the heights already recorded, in cm. */
+function draftOf(reach: Reach | null): Record<ReachKey, string> {
+  const out = {} as Record<ReachKey, string>;
+  for (const t of REACH_TESTS) {
+    const v = reach?.[t.key];
+    out[t.key] = v != null ? String(v) : '';
+  }
+  return out;
+}
+
 const styles = StyleSheet.create({
   minutes: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   minutesLabel: { flex: 1, color: colors.text, fontSize: 14, fontWeight: '600' },
   minutesInput: { width: 72, height: 40, borderRadius: 10, backgroundColor: colors.surfaceRaised, color: colors.text, fontFamily: fonts.numeric, fontSize: 18, textAlign: 'center' },
+  problem: { color: colors.warn, fontSize: 12 },
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
   exHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
@@ -1107,6 +1382,7 @@ const styles = StyleSheet.create({
   badge: { flexGrow: 1, flexShrink: 1, color: colors.warn, fontSize: 12, fontWeight: '700' },
   demoLink: { color: colors.accent, fontSize: 13, fontWeight: '700' },
   suggest: { color: colors.warn, fontSize: 12 },
+  pickItems: { color: colors.accent, fontSize: 14, paddingVertical: 2 },
   dayNote: { borderRadius: radius.row, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 4 },
   dayTitle: { color: colors.text, fontSize: 13, fontWeight: '700' },
   dayLine: { color: colors.textSoft, fontSize: 12, lineHeight: 18 },

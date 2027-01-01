@@ -1,8 +1,8 @@
-import { listCmjMeans, listSessionLoads, listTestJumpDays, listVideoCmjSessions } from '../load';
+import { listCmjMeans, listExerciseSets, listSessionLoads, listTestJumpDays, listVideoCmjSessions } from '../load';
 import { migrate } from '../migrations';
 import { addTrial, ensureSession } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
-import { getWorkout, setSessionLoad, startPlan, startWorkout } from '../training';
+import { getWorkout, logSet, setSessionLoad, startPlan, startWorkout } from '../training';
 
 async function setup() {
   const db = openMemoryDb();
@@ -46,6 +46,22 @@ it('counts jump-test attempts per local day', async () => {
   expect(await listTestJumpDays(db, 1)).toEqual([
     { date: '2026-11-02', jumps: 3 },
     { date: '2026-11-03', jumps: 3 },
+  ]);
+});
+
+it('lists every logged set with its day, template, load and reps', async () => {
+  const db = await setup();
+  const planId = await startPlan(db, 1, { templateCode: 'jump-4-1', startDate: '2026-11-02', weekdays: [1, 3, 5] });
+  const first = await startWorkout(db, { planId, date: '2026-11-02', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
+  await logSet(db, first.id, { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 100, rpe: 8 });
+  await logSet(db, first.id, { exercise_code: 'squat_jump', set_no: 1, reps: 3, load_kg: null, rpe: null });
+  const second = await startWorkout(db, { planId, date: '2026-11-04', sessionCode: 'B', readiness: 'ready', cmjDrop: null, adjustments: [] });
+  await logSet(db, second.id, { exercise_code: 'back_squat', set_no: 1, reps: 3, load_kg: 110, rpe: 8 });
+
+  expect(await listExerciseSets(db, 1)).toEqual([
+    { date: '2026-11-02', template_code: 'jump-4-1', exercise_code: 'back_squat', reps: 5, load_kg: 100 },
+    { date: '2026-11-02', template_code: 'jump-4-1', exercise_code: 'squat_jump', reps: 3, load_kg: null },
+    { date: '2026-11-04', template_code: 'jump-4-1', exercise_code: 'back_squat', reps: 3, load_kg: 110 },
   ]);
 });
 

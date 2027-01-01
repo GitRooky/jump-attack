@@ -1,6 +1,6 @@
 import { RIM_RANGE_CM } from './dunkAttempts';
 import { parseNumber } from './entry';
-import { BODY_MASS } from './metrics';
+import { APPROACH_TOUCH, BODY_MASS, HEIGHT } from './metrics';
 
 import { tr } from '@/i18n';
 
@@ -9,23 +9,30 @@ export const STANDING_REACH_RANGE_CM: [number, number] = [150, 300];
 /** How far above the rim the hand reaches to dunk, cm: 0 (a hand at rim height) to two hands well over it. */
 export const CLEARANCE_RANGE_CM: [number, number] = [0, 50];
 
-export type ProfileText = { mass: string; reach: string; leg: string; squat: string; rim: string; clearance: string };
+export type ProfileText = { mass: string; height: string; reach: string; leg: string; squat: string; rim: string; clearance: string; target: string };
 export type ProfileNumbers = {
   body_mass_kg: number | null;
+  /** Height in cm; its readings are kept as history (db/bodyMass.ts `recordBodyHeight`). */
+  height_cm: number | null;
   standing_reach_cm: number | null;
   leg_length_cm: number | null;
   squat_height_cm: number | null;
   rim_height_cm: number | null;
   dunk_clearance_cm: number | null;
+  /** The touch height trained towards, cm; null stands for the dunk line (domain/goalLine.ts). */
+  target_touch_cm: number | null;
 };
 
 const RANGES: { key: keyof ProfileText; name: string; unit: string; range?: [number, number] }[] = [
   { key: 'mass', name: '体重', unit: 'kg', range: BODY_MASS.range },
+  { key: 'height', name: '身高', unit: 'cm', range: HEIGHT.range },
   { key: 'reach', name: '站立摸高', unit: 'cm', range: STANDING_REACH_RANGE_CM },
   { key: 'leg', name: '腿长', unit: 'cm' },
   { key: 'squat', name: '下蹲高度', unit: 'cm' },
   { key: 'rim', name: '篮筐高度', unit: 'cm', range: RIM_RANGE_CM },
   { key: 'clearance', name: '过筐余量', unit: 'cm', range: CLEARANCE_RANGE_CM },
+  // A target touch is read on the same ruler as the approach touch test.
+  { key: 'target', name: '目标摸高', unit: 'cm', range: APPROACH_TOUCH.range },
 ];
 
 /**
@@ -52,11 +59,13 @@ export function readProfile(t: ProfileText): { ok: true; values: ProfileNumbers 
     ok: true,
     values: {
       body_mass_kg: out.mass ?? null,
+      height_cm: out.height ?? null,
       standing_reach_cm: out.reach ?? null,
       leg_length_cm: out.leg ?? null,
       squat_height_cm: out.squat ?? null,
       rim_height_cm: out.rim ?? null,
       dunk_clearance_cm: out.clearance ?? null,
+      target_touch_cm: out.target ?? null,
     },
   };
 }

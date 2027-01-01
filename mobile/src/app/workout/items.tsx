@@ -1,0 +1,208 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSQLiteContext } from 'expo-sqlite';
+import { useCallback, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Button, Card, LoadFailed, Loading } from '@/components/ui';
+import { getWorkout, setWorkoutItems } from '@/db/training';
+import { parseNumber } from '@/domain/entry';
+import { EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
+import { formatPrescription, KIND_NAMES, planDay, type Prescription } from '@/domain/plan';
+import { tr } from '@/i18n';
+import { useAthlete } from '@/state/athlete';
+import { bumpDbVersion } from '@/state/dbCache';
+import { loadTraining } from '@/state/training';
+import { useAsyncLoad } from '@/state/useAsyncLoad';
+import { colors, radius, text } from '@/theme';
+
+/**
+ * The session's exercises, picked by hand: any strength lift or track-and-field exercise in the library, the athlete's
+ * own sets and reps, bodyweight unless the exercise takes a bar, numbered A1, A2, B1 … like their paper log.
+ */
+export default function WorkoutItems() {
+  const { date } = useLocalSearchParams<{ date: string }>();
+  const db = useSQLiteContext();
+  const { current } = useAthlete();
+  const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState('');
+
+  /** The workout's own list, or the plan's session as it stands. */
+  const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
+    if (!current) return { items: [], workoutId: null };
+    const data = await loadTraining(db, current.id);
+    if (!data) return { items: [], workoutId: null };
+    const workout = await getWorkout(db, data.plan.id, date);
+    if (workout?.items?.length) return { items: workout.items, workoutId: workout.id };
+    const planned = planDay(data.template, data.plan, date);
+    return { items: planned ? planned.session.items.map(({ group: _g, ...p }) => p) : [], workoutId: workout?.id ?? null };
+  }, [db, current, date]);
+
+  const { data: loaded, error, reload } = useAsyncLoad<{ items: Prescription[]; workoutId: number | null }>({
+    enabled: current != null,
+    scopeKey: current ? `${current.id}:${date}` : null,
+    db,
+    load,
+  });
+  const [edited, setEdited] = useState<Prescription[] | null>(null);
+
+  if (error) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <LoadFailed title={tr('训练项没加载出来')} error={error} onRetry={reload} />
+      </SafeAreaView>
+    );
+  }
+  if (!loaded) {
+    return (
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <Loading />
+      </SafeAreaView>
+    );
+  }
+
+  const workoutId = loaded.workoutId;
+  // The list being edited starts from what was loaded; every tap below keeps its own copy.
+  const items = edited ?? loaded.items;
+  const setItems = (next: (cur: Prescription[]) => Prescription[]) => setEdited(next(items));
+
+  const chosen = items;
+
+  function setField(index: number, field: 'sets' | 'reps', value: string) {
+    const n = parseNumber(value);
+    setItems((cur) => (cur ? cur.map((p, i) => (i === index ? { ...p, [field]: n == null ? 0 : Math.round(n) } : p)) : cur));
+  }
+
+  function add(def: ExerciseDef) {
+    const preset = fromLibrary(def.code);
+    if (!preset) return;
+    setItems((cur) => {
+      const list = cur ?? [];
+      // The same exercise twice would share one set log (the code is its key), so it is only added once.
+      if (list.some((p) => p.code === def.code)) return list;
+      return [...list, { ...preset, group: groupLetter(list.length) }];
+    });
+  }
+
+  async function save() {
+    if (!workoutId) {
+      Alert.alert(tr('这节课还没开始'), tr('先在训练页点「开始训练」，再改训练项。'));
+      return;
+    }
+    const usable = chosen.filter((p) => p.sets > 0 && p.reps > 0);
+    setSaving(true);
+    try {
+      await setWorkoutItems(db, workoutId, usable.length ? usable.map((p, i) => ({ ...p, group: groupLetter(i) })) : null);
+      bumpDbVersion(db);
+      router.back();
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const needle = query.trim().toLowerCase();
+  const matches = EXERCISES.filter((e) => !needle || e.name.toLowerCase().includes(needle) || e.code.includes(needle));
+
+
+  return (
+    <SafeAreaView style={styles.screen} edges={['bottom']}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+        <Card style={{ gap: 10 }}>
+          <Text style={text.section}>{tr('今天的训练项')}</Text>
+          <Text style={text.caption}>{tr('组数、次数自己填；负重动作在记录时填重量，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。')}</Text>
+          {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
+          {chosen.map((p, i) => (
+            <View key={p.code} style={styles.row}>
+              <Text style={styles.tag}>
+                {groupLetter(i)}
+                {i + 1}
+              </Text>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.name}>{p.name}</Text>
+                <Text style={text.caption}>
+                  {KIND_NAMES[p.kind]}
+                  {p.perSide ? tr(' · 每侧') : ''} · {p.loaded ? tr('负重') : tr('自重 bw')}
+                </Text>
+              </View>
+              <TextInput
+                value={String(p.sets)}
+                onChangeText={(t) => setField(i, 'sets', t)}
+                keyboardType="number-pad"
+                accessibilityLabel={tr('{name} 组数', { name: p.name })}
+                style={styles.num}
+              />
+              <Text style={styles.x}>×</Text>
+              <TextInput
+                value={String(p.reps)}
+                onChangeText={(t) => setField(i, 'reps', t)}
+                keyboardType="number-pad"
+                accessibilityLabel={tr('{name} 次数', { name: p.name })}
+                style={styles.num}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tr('去掉 {name}', { name: p.name })}
+                onPress={() => setItems((cur) => (cur ?? []).filter((_, j) => j !== i))}
+              >
+                <Text style={styles.remove}>✕</Text>
+              </Pressable>
+            </View>
+          ))}
+          <Button label={saving ? tr('保存中') : tr('保存训练项')} onPress={save} busy={saving} disabled={!workoutId} />
+        </Card>
+
+        <Card style={{ gap: 8 }}>
+          <Text style={text.section}>{tr('动作库')}</Text>
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={tr('搜动作名，按字母序排')}
+            placeholderTextColor={colors.textFaint}
+            accessibilityLabel={tr('搜动作')}
+            style={styles.search}
+          />
+          {matches.map((def) => {
+            const added = chosen.some((p) => p.code === def.code);
+            return (
+              <Pressable
+                key={def.code}
+                accessibilityRole="button"
+                accessibilityLabel={tr('加入 {name}', { name: def.name })}
+                accessibilityState={{ selected: added }}
+                onPress={() => add(def)}
+                style={[styles.lib, added && styles.libOn]}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.name}>{def.name}</Text>
+                  <Text style={text.caption}>
+                    {KIND_NAMES[def.kind]}
+                    {def.perSide ? tr(' · 每侧') : ''} · {def.loaded ? tr('负重') : tr('自重 bw')} · {formatPrescription(def)}
+                  </Text>
+                </View>
+                <Text style={[styles.plus, added && { color: colors.good }]}>{added ? '✓' : '＋'}</Text>
+              </Pressable>
+            );
+          })}
+        </Card>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, gap: 12 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
+  tag: { color: colors.textMuted, fontSize: 12, width: 26 },
+  name: { color: colors.text, fontSize: 14, fontWeight: '600' },
+  num: { width: 44, height: 38, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, textAlign: 'center' },
+  x: { color: colors.textMuted, fontSize: 14 },
+  remove: { color: colors.textMuted, fontSize: 16, paddingHorizontal: 6 },
+  search: { height: 40, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: 12 },
+  lib: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
+  libOn: { opacity: 0.6 },
+  plus: { color: colors.accent, fontSize: 18, width: 22, textAlign: 'center' },
+});
+

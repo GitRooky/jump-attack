@@ -1,4 +1,4 @@
-import { addDays, daysBetween, mondayOf, shortDate, toISODate, weekday } from '../dates';
+import { addDays, atClock, daysBetween, mondayOf, parseClock, shortDate, toClock, toISODate, weekday } from '../dates';
 
 describe('dates', () => {
   it('formats the local calendar day', () => {
@@ -25,6 +25,24 @@ describe('dates', () => {
 
   it('writes short Chinese dates', () => {
     expect(shortDate('2026-10-21')).toBe('10/21 周三');
+  });
+
+  it('reads and writes the clock time a session started at', () => {
+    expect(toClock(new Date(2026, 9, 19, 18, 5))).toBe('18:05');
+    expect(toClock(new Date(Number.NaN))).toBe('');
+    expect(parseClock('18:30')).toEqual({ ok: true, clock: '18:30' });
+    // Typed in a hurry: no leading zero, spaces, a full-width colon, a dot or no separator at all.
+    expect(parseClock(' 9:05 ')).toEqual({ ok: true, clock: '09:05' });
+    expect(parseClock('18：30')).toEqual({ ok: true, clock: '18:30' });
+    expect(parseClock('18.30')).toEqual({ ok: true, clock: '18:30' });
+    expect(parseClock('1830')).toEqual({ ok: true, clock: '18:30' });
+    expect(parseClock('0:00')).toEqual({ ok: true, clock: '00:00' });
+    for (const bad of ['', '18', '24:00', '18:60', '18:3', '18300', '晚上六点']) {
+      expect(parseClock(bad)).toEqual({ ok: false, problem: '开始时间按 18:30 这样填' });
+    }
+    expect(atClock('2026-10-19', '18:30').getTime()).toBe(new Date(2026, 9, 19, 18, 30).getTime());
+    expect(Number.isNaN(atClock('2026-10-19', 'nope').getTime())).toBe(true);
+    expect(Number.isNaN(atClock('nope', '18:30').getTime())).toBe(true);
   });
 
   it('guards against non-finite and out-of-range offsets without throwing RangeError', () => {

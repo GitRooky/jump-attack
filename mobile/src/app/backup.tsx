@@ -196,7 +196,7 @@ function CloudCard() {
   return (
     <Card style={{ gap: 10 }}>
       <Text style={text.body}>{tr('登录后，手机上的全部数据会自动备份到你自己的云端账号。换手机、换电脑启动 Expo Go，或用网页版时，登录同一个邮箱就能恢复。')}</Text>
-      <Text style={text.caption}>{tr('备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的 HRV、睡眠等），存在这个平台自己的服务器上，只有你登录后能读。录像文件不上传。')}</Text>
+      <Text style={text.caption}>{tr('备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的睡眠等），存在这个平台自己的服务器上，只有你登录后能读。录像文件不上传。')}</Text>
       <TextInput accessibilityLabel={tr('邮箱')} value={email} onChangeText={setEmail} placeholder={tr('邮箱')} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoComplete="email" keyboardType="email-address" style={styles.input} />
       <TextInput accessibilityLabel={tr('密码')} value={password} onChangeText={setPassword} placeholder={tr('密码（至少 6 位）')} placeholderTextColor={colors.textFaint} secureTextEntry autoComplete="password" style={styles.input} />
       {problem && <Text style={styles.problem}>{problem}</Text>}

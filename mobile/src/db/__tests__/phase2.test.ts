@@ -4,7 +4,7 @@ import { exportAthlete, importAthlete } from '../athleteData';
 import { exportBackup, restoreBackup } from '../backup';
 import { loadDunkInputs } from '../dunk';
 import { LATEST_VERSION, migrate } from '../migrations';
-import { listTestJumps } from '../pain';
+import { listTestJumps } from '../injury';
 import { addTrial, deleteTrial, ensureSession, getAthlete, latestResults, listTrials, updateAthlete } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
 import { addVbtSet, getVbtTrial, latestEstimate, latestOneRm, listVbtSets, sessionEstimates } from '../vbt';

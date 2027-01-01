@@ -1,4 +1,4 @@
-import { compareISODate, dateToDayNum, type ISODate } from './dates';
+import { atClock, compareISODate, dateToDayNum, dayNumToDate, type ISODate } from './dates';
 import { isJump, type Prescription } from './plan';
 
 import { tr } from '@/i18n';
@@ -13,6 +13,9 @@ import { tr } from '@/i18n';
  */
 
 export type DailyLoad = { date: ISODate; load: number };
+
+/** The two loads kept apart: the session (RPE × minutes) and jump contacts for the knees. */
+export type LoadKey = 'session' | 'jump';
 
 /** λ = 2 ÷ (N + 1): 7 days acute, 28 days chronic. */
 export const ACUTE_LAMBDA = 2 / (7 + 1);
@@ -132,6 +135,45 @@ export function sessionLoad(minutes: number | null, rpe: number | null): number 
   return minutes != null && rpe != null ? minutes * rpe : null;
 }
 
+export type LoadPoint = {
+  date: ISODate;
+  /** That day's load: sRPE × minutes. */
+  load: number;
+  /** 7-day exponentially weighted average. */
+  acute: number;
+  /** 28-day exponentially weighted average. */
+  chronic: number;
+  /** acute ÷ chronic, null before {@link MIN_LOAD_DAYS} days of history or with no chronic load. */
+  acwr: number | null;
+};
+
+/**
+ * Day-by-day load with its acute and chronic averages and their ratio, from the first recorded day through `to`, and
+ * then the days from `from` on (trackload's method, the same numbers `acwrOn` reads). The averages are always built
+ * from the whole history, so a short window still shows the ratio the athlete is actually at.
+ */
+export function loadSeries(loads: DailyLoad[], from: ISODate, to: ISODate): LoadPoint[] {
+  const series = daily(loads, to);
+  if (series.length === 0) return [];
+  const endDay = dateToDayNum(to);
+  const budget = endDay - dateToDayNum(from);
+  if (!Number.isFinite(budget) || budget < 0) return [];
+  const firstDay = endDay - series.length + 1;
+  const acute = ewma(series, ACUTE_LAMBDA);
+  const chronic = ewma(series, CHRONIC_LAMBDA);
+  const out: LoadPoint[] = [];
+  for (let i = Math.max(0, series.length - 1 - budget); i < series.length; i++) {
+    out.push({
+      date: dayNumToDate(firstDay + i),
+      load: series[i],
+      acute: acute[i],
+      chronic: chronic[i],
+      acwr: i + 1 >= MIN_LOAD_DAYS && chronic[i] > 0 ? acute[i] / chronic[i] : null,
+    });
+  }
+  return out;
+}
+
 /** Longer than this between start and finish means the workout was closed later, not trained that long. */
 const MAX_MINUTES = 240;
 
@@ -139,6 +181,19 @@ const MAX_MINUTES = 240;
 export function workoutMinutes(startedAt: string, finishedAt: string | null): number | null {
   if (!finishedAt) return null;
   const m = Math.round((Date.parse(finishedAt) - Date.parse(startedAt)) / 60000);
+  return m >= 1 && m <= MAX_MINUTES ? m : null;
+}
+
+/**
+ * The same minutes measured from the start time the athlete typed (dates.atClock) instead of the moment the app
+ * was opened: a session started late, or logged afterwards, still counts the time actually trained. Null without a
+ * start time, a finish, or a believable span.
+ */
+export function clockMinutes(date: ISODate, clock: string, finishedAt: string | null): number | null {
+  if (!finishedAt) return null;
+  const start = atClock(date, clock).getTime();
+  if (!Number.isFinite(start)) return null;
+  const m = Math.round((Date.parse(finishedAt) - start) / 60000);
   return m >= 1 && m <= MAX_MINUTES ? m : null;
 }
 

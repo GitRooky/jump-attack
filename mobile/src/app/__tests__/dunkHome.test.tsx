@@ -4,12 +4,15 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { Text } from 'react-native';
 
 import { migrate } from '@/db/migrations';
+import { recordBodyHeight, recordBodyMass } from '@/db/bodyMass';
+import { saveBodyTestDay } from '@/db/bodyTest';
 import { saveRecoveryDay } from '@/db/recovery';
 import { addTrial, ensureSession, getAthlete, updateAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { addVbtSet } from '@/db/vbt';
 import { addDays, toISODate } from '@/domain/dates';
 import { TouchChart } from '@/components/TouchChart';
+import { TrendChart } from '@/components/TrendChart';
 
 import Home from '../(tabs)/index';
 import History from '../(tabs)/history';
@@ -49,6 +52,15 @@ async function press(root: ReactTestInstance, label: string) {
   await act(async () => root.find((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label).props.onPress());
 }
 
+/** Presses the node showing `label` as its text: chips and the history rows carry no accessibility label. */
+async function pressText(root: ReactTestInstance, label: string) {
+  await act(async () =>
+    root
+      .find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === label))
+      .props.onPress(),
+  );
+}
+
 async function render(el: React.ReactElement): Promise<ReactTestRenderer> {
   let r!: ReactTestRenderer;
   await act(async () => {
@@ -82,19 +94,18 @@ describe('before any test', () => {
   it('asks for a CMJ or recovery data to judge today, at the top of the training modules', async () => {
     const r = await render(<Home />);
     const t = texts(r.root);
-    expect(t).toContain('训练和测试\n测一次 CMJ 或记录恢复数据，判断今天的状态');
+    expect(t).toContain('训练\n测一次 CMJ 或记录恢复数据，判断今天的状态');
   });
 
-  it('folds mobility and conditioning under 辅助, since they add little to the jump itself', async () => {
+  it('keeps training and tests apart: training on the home screen, every test behind one row', async () => {
     const r = await render(<Home />);
+    const t = texts(r.root);
     const shown = (name: string) => r.root.findAll((n) => n.props.accessibilityLabel === name).length > 0;
-    for (const name of ['跳跃测试', '速度训练', 'VBT 训练', '恢复', '辅助']) expect(shown(name)).toBe(true);
-    expect(shown('灵活度')).toBe(false);
-    expect(shown('体能耐力')).toBe(false);
-
-    await press(r.root, '辅助');
-    expect(shown('灵活度')).toBe(true);
-    expect(shown('体能耐力')).toBe(true);
+    // 训练: the day's state row and 动作负荷.
+    expect(t).toContain('动作负荷');
+    expect(shown('测试与体测')).toBe(true);
+    expect(t).toContain('跳跃 · 速度 · VBT · 恢复 · 体测记录与指标曲线');
+    for (const name of ['跳跃测试', '速度训练', 'VBT 训练', '恢复', '体测数据记录', '辅助']) expect(shown(name)).toBe(false);
   });
 
   it('keeps the history tab empty but tells how to get a touch curve', async () => {
@@ -122,9 +133,9 @@ describe('with results', () => {
   });
 
   it('says how far a poor day relaxes the strength targets, and opens today’s training', async () => {
-    // HRV well under a steady week: a poor day.
-    for (let i = 5; i >= 1; i--) await saveRecoveryDay(mockDb, 1, { date: addDays(today, -i), hrv: 65, rhr: 52, sleep: 7.5, resp: null });
-    await saveRecoveryDay(mockDb, 1, { date: today, hrv: 45, rhr: 52, sleep: 7.5, resp: null });
+    // A short night with a low sleep score: a poor day.
+    for (let i = 5; i >= 1; i--) await saveRecoveryDay(mockDb, 1, { date: addDays(today, -i), sleep: 7.5, sleepScore: 78 });
+    await saveRecoveryDay(mockDb, 1, { date: today, sleep: 5, sleepScore: 55 });
 
     const r = await render(<Home />);
     expect(texts(r.root)).toContain('今天状态差 · 力量达标线放宽 10%');
@@ -160,6 +171,27 @@ describe('with results', () => {
     expect(texts(r.root)).toContain('最好 2 跳均值');
     expect(texts(r.root)).toContain('扣篮线 325');
   });
+
+  it('reads the home tester and the touch curve against the target the athlete set', async () => {
+    await setAthlete({ dunk_clearance_cm: null, target_touch_cm: 330 });
+    // The average touch is 290 cm: 330 − 320 below the target, with the dunk line kept as the smaller mark.
+    const home = texts((await render(<Home />)).root);
+    expect(home).toContain('目标 330');
+    expect(home).toContain('离目标还差');
+    expect(home).toContain('扣篮线 320');
+
+    const history = await render(<History />);
+    expect(texts(history.root)).toContain('离目标还差 40.0 cm');
+    expect(history.root.findByProps({ accessibilityRole: 'image' }).props.accessibilityLabel).toBe('摸高趋势，助跑实测 1 次，原地估算 2 次，目标 330 cm');
+
+    mockParams = { metric: 'approach_touch' };
+    const metric = texts((await render(<MetricHistory />)).root);
+    expect(metric).toContain('离目标 330 cm 还差 40.0 cm');
+    expect(metric).toContain('目标 330');
+
+    await setAthlete({ target_touch_cm: null });
+    expect(texts((await render(<History />)).root)).toContain('离扣篮线还差 30.0 cm');
+  });
 });
 
 describe('after a wall-reading calibration', () => {
@@ -185,5 +217,119 @@ describe('a sprint timed another way', () => {
     expect(t).toContain('1.60 s');
     expect(t).not.toContain('10 m 冲刺 · −0.18 s');
     expect(t).toContain('10 m 冲刺 · 秒表计时');
+  });
+});
+
+describe('without a profile yet', () => {
+  it('shows the body row empty and points at 我的', async () => {
+    const r = await render(<Home />);
+    const t = texts(r.root);
+    expect(r.root.findAll((n) => n.props.accessibilityLabel === '身高、体重和站立摸高').length).toBeGreaterThan(0);
+    expect(t).toContain('还没有填的，在「我的」里补上。');
+  });
+});
+
+describe('the body row on the home screen', () => {
+  beforeAll(async () => {
+    await setAthlete({ height_cm: 178, body_mass_kg: 80, standing_reach_cm: 240 });
+  });
+
+  it('shows the height, weight and standing reach the app is reading from', async () => {
+    const r = await render(<Home />);
+    const t = texts(r.root);
+    // 身高, 体重, 站立摸高 in one row: 178 cm, 80 kg, 240 cm.
+    expect(t).toContain('身高\n178\ncm');
+    expect(t).toContain('体重\n80\nkg');
+    expect(t).toContain('站立摸高\n240\ncm');
+    expect(t).not.toContain('还没有填的，在「我的」里补上。');
+  });
+});
+
+describe('身高 and 体重 in the history tab', () => {
+  beforeAll(async () => {
+    await recordBodyMass(mockDb, 1, 79.5, addDays(today, -30));
+    await recordBodyMass(mockDb, 1, 78, today);
+    await recordBodyHeight(mockDb, 1, 178, addDays(today, -30));
+    await recordBodyHeight(mockDb, 1, 179, today);
+  });
+
+  it('lists both with their latest reading, and opens the same metric page', async () => {
+    const r = await render(<History />);
+    const t = texts(r.root);
+    expect(t).toContain('身高');
+    expect(t).toContain('179.0');
+    expect(t).toContain('体重');
+    expect(t).toContain('78.0');
+    await pressText(r.root, '身高');
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'height' } });
+  });
+
+  it('draws each trend on its own metric page', async () => {
+    mockParams = { metric: 'height' };
+    const r = await render(<MetricHistory />);
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([178, 179]);
+    await act(async () => r.unmount());
+
+    mockParams = { metric: 'body_mass' };
+    const w = await render(<MetricHistory />);
+    expect(w.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([79.5, 78]);
+    await act(async () => w.unmount());
+  });
+});
+
+describe('体测 numbers in the history tab', () => {
+  beforeAll(async () => {
+    await saveBodyTestDay(mockDb, 1, addDays(today, -60), { bt_squat_1rm: 140 });
+    await saveBodyTestDay(mockDb, 1, addDays(today, -25), { bt_squat_1rm: 142.5, bt_cmj_free: 50.5 });
+    await saveBodyTestDay(mockDb, 1, today, { bt_squat_1rm: 145, bt_cmj_free: 55 });
+  });
+
+  it('lists every body-test metric with its latest reading, and opens the same metric page', async () => {
+    const r = await render(<History />);
+    const t = texts(r.root);
+    expect(t).toContain('体测');
+    expect(t).toContain('全蹲 1RM');
+    expect(t).toContain('3 次记录');
+    expect(t).toContain('CMJ 无摆臂跳高');
+    expect(t).toContain('2 次记录');
+    await press(r.root, '全蹲 1RM');
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'bt_squat_1rm' } });
+  });
+
+  it('draws the metric’s own numbers on its page, with the change and every reading listed', async () => {
+    mockParams = { metric: 'bt_squat_1rm' };
+    const r = await render(<MetricHistory />);
+    const chart = r.root.findByType(TrendChart);
+    expect(chart.props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
+    const t = texts(r.root);
+    expect(t).toContain('3 次记录');
+    expect(t).toContain('140.0 kg → 145.0 kg');
+    expect(t).toContain('多了 5.0 kg');
+    expect(t).toContain('相对第一次 3.6%');
+    expect(t).toContain('最好的一次 145.0 kg。');
+    // Newest first: today's 145 (+2.5 on 142.5), then 142.5 (+2.5 on 140), then 140 with nothing before it.
+    expect(t).toContain('145.0 kg');
+    expect(t).toContain('+2.5');
+    await act(async () => r.unmount());
+  });
+
+  it('narrows to the chosen stretch of days, and says so when nothing is inside it', async () => {
+    mockParams = { metric: 'bt_squat_1rm' };
+    const r = await render(<MetricHistory />);
+    // 最近 30 天: the reading 60 days ago drops out.
+    await pressText(r.root, '最近 30 天');
+    expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([142.5, 145]);
+    mockParams = { metric: 'bt_keiser_squat_power' };
+    const empty = await render(<MetricHistory />);
+    expect(texts(empty.root)).toContain('这段区间里没有记录');
+    await act(async () => r.unmount());
+    await act(async () => empty.unmount());
+  });
+
+  it('still says 找不到这个指标 for a code that is neither a metric nor a body test', async () => {
+    mockParams = { metric: 'not_a_metric' };
+    const r = await render(<MetricHistory />);
+    expect(texts(r.root)).toContain('找不到这个指标');
+    await act(async () => r.unmount());
   });
 });

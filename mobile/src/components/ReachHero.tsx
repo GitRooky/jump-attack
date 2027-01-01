@@ -9,6 +9,7 @@ import { Digits } from '@/components/ui';
 import { greeting } from '@/domain/athletes';
 import { RIM_CM, reachRuler, type DunkDiagnosis } from '@/domain/dunk';
 import { gapHeading, touchSpread } from '@/domain/dunkSummary';
+import { goalLine } from '@/domain/goalLine';
 import { reachVanes, type Vane } from '@/domain/vanes';
 import { decimal, tr } from '@/i18n';
 import { colors, fonts, motion, text } from '@/theme';
@@ -30,25 +31,40 @@ const cm = (v: number) => (Number.isInteger(v) ? String(v) : decimal(v, 1));
  * The top of the home screen: a jump-and-reach tester (Vertec) drawn faintly behind the numbers. On opening, the vanes
  * under the athlete's best touch swing aside bottom to top and the marker rises up the pole to the touch: it shows
  * where the touch is, once, then the picture stays still.
+ *
+ * The line across the pole is the goal the athlete set in 我的 (domain/goalLine.ts); with no target set it is the
+ * dunk line, and a target that differs from it leaves the dunk line on the pole as the smaller mark.
  */
 export const ReachHero = memo(function ReachHero({
   diagnosis: d,
   standingReach,
   name,
+  targetTouchCm = null,
   onSwitchAthlete,
+  onEditLine,
 }: {
   diagnosis: DunkDiagnosis;
   standingReach: number | null;
   name: string;
+  /** The touch height set in 我的, cm; null stands for the dunk line. */
+  targetTouchCm?: number | null;
   onSwitchAthlete: () => void;
+  /** Opens the place the target is set (我的), from the line itself. */
+  onEditLine: () => void;
 }) {
   const touch = d.touch.value;
-  const layout = useMemo(() => reachVanes(touch, d.line, RIM_CM), [touch, d.line]);
-  const ruler = useMemo(() => reachRuler(touch, standingReach, d.line), [touch, standingReach, d.line]);
+  const goal = useMemo(() => goalLine(targetTouchCm, d.line), [targetTouchCm, d.line]);
+  const line = goal.line;
+  const layout = useMemo(() => reachVanes(touch, line, RIM_CM), [touch, line]);
+  const ruler = useMemo(() => reachRuler(touch, standingReach, line), [touch, standingReach, line]);
   const y = (f: number) => V_TOP + f * V_SPAN;
   const markerY = layout.touchY == null ? null : y(layout.touchY);
   const lineY = y(layout.lineY);
   const rimY = layout.rimY >= 0 && layout.rimY <= 1 ? y(layout.rimY) : null;
+  // A target that differs from the dunk line leaves the dunk line on the pole as the smaller mark.
+  const dunkF = goal.dunk == null ? null : layout.cmY(goal.dunk);
+  const dunkY = dunkF != null && dunkF >= 0 && dunkF <= 1 ? y(dunkF) : null;
+  const gapCm = touch == null ? null : Math.round((line - touch) * 10) / 10;
 
   const reduce = useReduceMotion();
   const [sweep] = useState(() => new Animated.Value(0));
@@ -83,17 +99,27 @@ export const ReachHero = memo(function ReachHero({
   }, [reduce, sweep, markerPos, markerY]);
 
   const swept = useMemo(() => layout.vanes.filter((v) => v.state === 'swept').length, [layout.vanes]);
-  const known = d.gapCm != null;
+  const known = gapCm != null;
   const touchLabel = d.touch.source === 'approach' ? tr('助跑摸高') : tr('原地估算');
+  const target = goal.source === 'target';
+  const head = target
+    ? {
+        label: gapCm! > 0 ? tr('离目标还差') : tr('过了目标'),
+        hint: gapCm! > 0 ? null : tr('目标到了：把目标线往上调，或者去试扣。'),
+      }
+    : gapHeading(d);
+  const gapText = known ? (gapCm! > 0 ? tr('还差 {gapCm} cm', { gapCm: decimal(gapCm!, 1) }) : tr('已过 {gapCm} cm', { gapCm: decimal(-gapCm!, 1) })) : '';
+  const heroLabel = target
+    ? known
+      ? tr('摸高器：{touchLabel} {touch} cm，目标 {line} cm，{p}', { touchLabel, touch: cm(touch!), line, p: gapText })
+      : tr('摸高器：目标 {line} cm，还没有摸高', { line })
+    : known
+      ? tr('摸高器：{touchLabel} {touch} cm，扣篮线 {line} cm，{p}', { touchLabel, touch: cm(touch!), line, p: gapText })
+      : tr('摸高器：扣篮线 {line} cm，还没有摸高', { line });
 
   return (
     <View style={styles.hero}>
-      <View
-        style={StyleSheet.absoluteFill}
-        accessible
-        accessibilityRole="image"
-        accessibilityLabel={known ? tr('摸高器：{touchLabel} {touch} cm，扣篮线 {line} cm，{p}', { touchLabel, touch: cm(touch!), line: d.line, p: d.gapCm! > 0 ? tr('还差 {gapCm} cm', { gapCm: decimal(d.gapCm!, 1) }) : tr('已过 {gapCm} cm', { gapCm: decimal((-d.gapCm!), 1) }) }) : tr('摸高器：扣篮线 {line} cm，还没有摸高', { line: d.line })}
-      >
+      <View style={StyleSheet.absoluteFill} accessible accessibilityRole="image" accessibilityLabel={heroLabel}>
         {layout.vanes.map((v, i) => (
           <VaneBar key={v.cm} v={v} top={y(v.y) - 2} sweep={sweep} order={layout.vanes.length - 1 - i} swept={swept} />
         ))}
@@ -109,12 +135,23 @@ export const ReachHero = memo(function ReachHero({
         </Svg>
         <View style={styles.pole} />
 
+        {/* With a target set the dunk line stays on the pole as the smaller mark, when the two differ. */}
+        {dunkY != null && (
+          <>
+            <View style={[styles.dunkBox, { top: dunkY - 1 }]}>
+              <Svg width={VANE_SHORT} height={2}>
+                <Line x1={0} x2={VANE_SHORT} y1={1} y2={1} stroke={colors.textSoft} strokeWidth={2} strokeDasharray="3 5" />
+              </Svg>
+            </View>
+            <Text style={[styles.markSmall, { top: dunkY - 17 }]}>{tr('扣篮线 {line}', { line: goal.dunk })}</Text>
+          </>
+        )}
+
         <View style={[styles.lineBox, { top: lineY - 1 }]}>
           <Svg width={VANE_LONG} height={2}>
             <Line x1={0} x2={VANE_LONG} y1={1} y2={1} stroke={colors.accent} strokeWidth={2} strokeDasharray="5 4" />
           </Svg>
         </View>
-        <Text style={[styles.mark, { top: lineY - 19, color: colors.accent }]}>{tr('扣篮线 {line}', { line: d.line })}</Text>
 
         {rimY != null && (
           <>
@@ -154,11 +191,11 @@ export const ReachHero = memo(function ReachHero({
 
         {known ? (
           <>
-            <Text style={[text.muted, styles.gapLabel]}>{gapHeading(d).label}</Text>
+            <Text style={[text.muted, styles.gapLabel]}>{head.label}</Text>
             <View style={styles.gapRow}>
               <CountUp
-                value={d.gapCm!}
-                from={d.gapCm!}
+                value={gapCm!}
+                from={gapCm!}
                 format={(v) => (v > 0 ? decimal(v, 1) : `+${decimal(-v, 1)}`)}
                 style={styles.gap}
               />
@@ -168,7 +205,7 @@ export const ReachHero = memo(function ReachHero({
               style={styles.touchRow}
               accessible
               accessibilityRole="progressbar"
-              accessibilityLabel={tr('离扣篮线的进度')}
+              accessibilityLabel={target ? tr('离目标线的进度') : tr('离扣篮线的进度')}
               accessibilityValue={ruler ? { min: 0, max: 100, now: Math.round(ruler.progress * 100) } : undefined}
             >
               <Text style={text.muted}>{touchLabel}</Text>
@@ -182,12 +219,14 @@ export const ReachHero = memo(function ReachHero({
               <Text style={text.muted}>cm</Text>
             </View>
             {touchSpread(d) && <Text style={text.caption}>{touchSpread(d)}</Text>}
-            {gapHeading(d).hint && <Text style={styles.hint}>{gapHeading(d).hint}</Text>}
+            {head.hint && <Text style={styles.hint}>{head.hint}</Text>}
           </>
         ) : (
           <>
-            <Text style={[text.muted, styles.gapLabel]}>{tr('扣篮线 {line} cm', { line: d.line })}</Text>
-            <Text style={styles.unknown}>{tr('还不知道离扣篮多远')}</Text>
+            <Text style={[text.muted, styles.gapLabel]}>
+              {target ? tr('目标 {line} cm', { line }) : tr('扣篮线 {line} cm', { line })}
+            </Text>
+            <Text style={styles.unknown}>{target ? tr('还不知道离目标多远') : tr('还不知道离扣篮多远')}</Text>
             <Text style={styles.hint}>{tr('测一次助跑摸高，或者在「我的」填站立摸高、再测一次 CMJ。')}</Text>
           </>
         )}
@@ -198,6 +237,17 @@ export const ReachHero = memo(function ReachHero({
           </PressScale>
         )}
       </View>
+
+      {/* The line's own label sets it: outside the image so VoiceOver can reach it, and it opens 我的. */}
+      <PressScale
+        scale={0.95}
+        accessibilityLabel={target ? tr('改目标摸高') : tr('设目标摸高')}
+        hitSlop={8}
+        onPress={onEditLine}
+        style={[styles.markHit, { top: lineY - 22 }]}
+      >
+        <Text style={[styles.markText, { color: colors.accent }]}>{target ? tr('目标 {line}', { line }) : tr('扣篮线 {line}', { line })}</Text>
+      </PressScale>
     </View>
   );
 });
@@ -225,7 +275,12 @@ const styles = StyleSheet.create({
   vane: { position: 'absolute', right: POLE + 6, height: 3.5, borderTopLeftRadius: 2, borderBottomLeftRadius: 2, transformOrigin: 'right' },
   pole: { position: 'absolute', right: POLE, top: 0, bottom: 4, width: 6, borderRadius: 3, backgroundColor: colors.pole },
   lineBox: { position: 'absolute', right: POLE + 6, width: VANE_LONG, height: 2 },
+  dunkBox: { position: 'absolute', right: POLE + 6, width: VANE_SHORT, height: 2 },
   mark: { position: 'absolute', right: POLE + 12, fontFamily: fonts.numeric, fontSize: 14 },
+  // The line's own label is the way to set it: it opens 我的, where the target is typed.
+  markHit: { position: 'absolute', right: POLE + 12, minHeight: 24, justifyContent: 'center' },
+  markText: { fontFamily: fonts.numeric, fontSize: 14 },
+  markSmall: { position: 'absolute', right: POLE + 12, fontFamily: fonts.numeric, fontSize: 12, color: colors.textSoft },
   rim: { position: 'absolute', right: POLE + 6, width: 122, height: 5, borderTopLeftRadius: 3, borderBottomLeftRadius: 3, backgroundColor: colors.rim },
   net: { position: 'absolute', right: POLE + 36, transformOrigin: 'top' },
   trail: { position: 'absolute', right: POLE + 1, width: 4, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.3, transformOrigin: 'bottom' },

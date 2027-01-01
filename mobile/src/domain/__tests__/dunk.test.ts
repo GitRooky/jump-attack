@@ -165,7 +165,7 @@ describe('tolerance', () => {
 
 describe('day state', () => {
   const day = (readiness: DayReadiness['readiness'], status: DayReadiness['recovery']['status']) =>
-    ({ today: null, readiness, dropPct: 0, recovery: { status, reasons: [], warnings: [], hrv: null, rhr: null }, signals: [] }) as DayReadiness;
+    ({ today: null, readiness, dropPct: 0, recovery: { status, reasons: [], warnings: [], sleep: null, sleepScore: null }, signals: [] }) as DayReadiness;
 
   it('reads recovery and the CMJ check', () => {
     expect(dayState(day('fatigued', 'good'))).toBe('poor');

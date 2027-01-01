@@ -1,0 +1,138 @@
+// Drives the 体测数据记录 screen against an in-memory database: type numbers, save, clear, add a metric of one's own.
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { Alert, Text, TextInput, type AlertButton } from 'react-native';
+
+import { listBodyTestRows, listCustomMetrics } from '@/db/bodyTest';
+import { migrate } from '@/db/migrations';
+import { getAthlete, type Athlete } from '@/db/repo';
+import { openMemoryDb } from '@/db/testing/memoryDb';
+import type { ISODate } from '@/domain/dates';
+import { todayISO } from '@/state/training';
+
+import BodyTest from '../bodytest/index';
+
+const mockDb = openMemoryDb();
+const mockRouter = { push: jest.fn() };
+const mockAthlete: { current: Athlete | null } = { current: null };
+
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
+jest.mock('@/state/athlete', () => ({ useAthlete: () => mockAthlete }));
+jest.mock('react-native-safe-area-context', () => jest.requireActual('react-native-safe-area-context/jest/mock').default);
+jest.mock('expo-router', () => {
+  const React = jest.requireActual('react');
+  return {
+    get router() {
+      return mockRouter;
+    },
+    useFocusEffect: (cb: () => void) => React.useEffect(cb, [cb]),
+  };
+});
+
+const today: ISODate = todayISO();
+
+function texts(root: ReactTestInstance): string {
+  return root
+    .findAllByType(Text)
+    .map((t) => [t.props.children].flat(Infinity).filter((c) => typeof c === 'string' || typeof c === 'number').join(''))
+    .join('\n');
+}
+
+const field = (root: ReactTestInstance, label: string) => root.findAll((n) => n.type === TextInput && n.props.accessibilityLabel === label)[0];
+
+const pressable = (root: ReactTestInstance, label: string) =>
+  root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().join('') === label));
+
+async function type(root: ReactTestInstance, label: string, value: string) {
+  await act(async () => field(root, label).props.onChangeText(value));
+}
+
+async function press(root: ReactTestInstance, label: string) {
+  await act(async () => pressable(root, label).props.onPress());
+}
+
+async function render(el: React.ReactElement): Promise<ReactTestRenderer> {
+  let r!: ReactTestRenderer;
+  await act(async () => {
+    r = create(el);
+  });
+  await act(async () => {});
+  return r;
+}
+
+beforeAll(async () => {
+  await migrate(mockDb);
+  mockAthlete.current = await getAthlete(mockDb, 1);
+});
+
+beforeEach(() => {
+  mockRouter.push.mockClear();
+});
+
+it('saves a day’s numbers, replaces them, and clears one by emptying it', async () => {
+  const r = await render(<BodyTest />);
+  await type(r.root, '全蹲 1RM', '145');
+  await type(r.root, 'CMJ 无摆臂跳高', '50,5');
+  await press(r.root, '保存今天的数字');
+
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([
+    { date: today, metric: 'bt_cmj_free', value: 50.5 },
+    { date: today, metric: 'bt_squat_1rm', value: 145 },
+  ]);
+  // The card under the form lists what was just saved.
+  expect(texts(r.root)).toContain('全蹲 1RM 145.0 kg · CMJ 无摆臂跳高 50.5 cm');
+
+  await type(r.root, 'CMJ 无摆臂跳高', '');
+  await press(r.root, '保存今天的数字');
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
+});
+
+it('keeps what was typed with the day it was typed for', async () => {
+  const r = await render(<BodyTest />);
+  await type(r.root, '全蹲 1RM', '150');
+  // Yesterday is read from file: the unsaved 150 doesn't leak onto it.
+  await act(async () => r.root.find((n) => n.props.accessibilityLabel === '前一天' && typeof n.props.onPress === 'function').props.onPress());
+  expect(field(r.root, '全蹲 1RM').props.value).toBe('');
+  // Back on the day it was typed for, the unsaved value is still there.
+  await act(async () => r.root.find((n) => n.props.accessibilityLabel === '后一天' && typeof n.props.onPress === 'function').props.onPress());
+  expect(field(r.root, '全蹲 1RM').props.value).toBe('150');
+});
+
+it('refuses a number no body test could be, and keeps the value on file until it is fixed', async () => {
+  const r = await render(<BodyTest />);
+  await type(r.root, 'DJ 触地时间', '0');
+  await press(r.root, '保存今天的数字');
+  expect(texts(r.root)).toContain('DJ 触地时间要在 0–10000 ms 之间，检查一下输入');
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
+});
+
+it('adds a metric of the athlete’s own, refuses a duplicate, and deletes it with its numbers', async () => {
+  const r = await render(<BodyTest />);
+  await type(r.root, '指标名字', '深蹲跳峰值功率');
+  await type(r.root, '单位', 'W');
+  await press(r.root, '添加指标');
+  expect(await listCustomMetrics(mockDb, 1)).toEqual([expect.objectContaining({ name: '深蹲跳峰值功率', unit: 'W', lowerIsBetter: false })]);
+  // It joins the form as a field of its own.
+  await type(r.root, '深蹲跳峰值功率', '5100');
+  await press(r.root, '保存今天的数字');
+  expect(await listBodyTestRows(mockDb, 1)).toContainEqual({ date: today, metric: 'custom:1', value: 5100 });
+
+  await type(r.root, '指标名字', '全蹲 1RM');
+  await press(r.root, '添加指标');
+  expect(texts(r.root)).toContain('已经有叫「全蹲 1RM」的指标了');
+
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons?: AlertButton[]) => {
+    buttons?.find((b) => b.style === 'destructive')?.onPress?.();
+  });
+  await act(async () => r.root.find((n) => n.props.accessibilityLabel === '删掉 深蹲跳峰值功率' && typeof n.props.onPress === 'function').props.onPress());
+  await act(async () => {});
+  alert.mockRestore();
+  expect(await listCustomMetrics(mockDb, 1)).toEqual([]);
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
+});
+
+it('sends the athlete to the history tab for the curve', async () => {
+  const r = await render(<BodyTest />);
+  await press(r.root, '去「历史」看曲线');
+  expect(mockRouter.push).toHaveBeenCalledWith('/history');
+});
+

@@ -12,18 +12,16 @@ export type HealthImport = {
   problems: string[];
 };
 
-// Checked in order: 心率变异性 before 静息心率, since both say 心率 (and Herzfrequenz…, Ruheherzfrequenz).
+/** Checked in order: the score before the sleep hours, since a line naming the score names sleep too. */
 const LABELS: [RecoveryKey, RegExp][] = [
-  ['hrv', /hrv|sdnn|心率变异性|heart\s*rate\s*variability|herzfrequenzvariabilit/i],
-  ['rhr', /静息心率|resting\s*heart\s*rate|\brhr\b|ruhepuls|ruheherzfrequenz/i],
-  ['resp', /呼吸|respirat|\bresp\b|atemfrequenz/i],
+  ['sleepScore', /睡眠分数|睡眠得分|sleep\s*score/i],
   ['sleep', /睡眠|sleep|schlaf/i],
 ];
 
 const NUMBER = /\d+(?:[.,]\d+)?/;
 const num = (s: string) => Number(s.replace(',', '.'));
 
-/** Hours from how Shortcuts may write a duration: "7.4", "7:24", "7小时24分钟", "7 hr 24 min", "7 Std. 24 Min.", "444 分钟", "26640 秒". */
+/** Hours from how Shortcuts may write a duration: "7.4", "7:24", "7小时24分钟", "7 hr 24 min", "444 分钟", "26640 秒". */
 export function parseSleepHours(raw: string): number | null {
   const t = raw.trim();
   const clock = t.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
@@ -69,4 +67,4 @@ export function parseHealthImport(raw: string): HealthImport | null {
 }
 
 /** What the Shortcut copies, for a dry run without one. */
-export const SAMPLE_IMPORT = 'HRV: 58 毫秒\n静息心率: 52 次/分\n睡眠: 7小时24分钟\n呼吸: 14.5 次/分';
+export const SAMPLE_IMPORT = '睡眠: 7小时24分钟\n睡眠分数: 82';

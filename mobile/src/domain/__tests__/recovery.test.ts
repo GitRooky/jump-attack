@@ -1,132 +1,109 @@
-import { addDays } from '../dates';
+import { addDays, dateToDayNum } from '../dates';
 import { dayReadiness, fatigueStreak } from '../readiness';
-import { baseline, hrvBaseline, readRecovery, type RecoveryDay } from '../recovery';
+import { baseline, createRecoveryIndex, LOW_SLEEP_SCORE, readRecovery, SHORT_SLEEP_H, type RecoveryDay } from '../recovery';
 
-const day = (date: string, v: Partial<RecoveryDay>): RecoveryDay => ({ date, hrv: null, rhr: null, sleep: null, resp: null, ...v });
+const day = (date: string, v: Partial<RecoveryDay>): RecoveryDay => ({ date, sleep: null, sleepScore: null, ...v });
 const TODAY = '2026-10-20';
-// A steady week: HRV 60–70, resting HR ~52.
-const week = [62, 66, 70, 64, 68, 60, 65].map((hrv, i) => day(addDays(TODAY, i - 7), { hrv, rhr: 52 + (i % 2), sleep: 7.5 }));
+// A steady week: 7.1–8.0 hours a night (mean 7.57, SD 0.35) and scores 72–82 (mean 77.3, SD 3.5).
+const SLEEPS = [7.2, 7.9, 7.6, 7.4, 8, 7.1, 7.8];
+const SCORES = [74, 80, 78, 76, 82, 72, 79];
+const week = SLEEPS.map((sleep, i) => day(addDays(TODAY, i - 7), { sleep, sleepScore: SCORES[i] }));
 
 describe('baseline', () => {
   it('is the previous 7 days, and needs at least 3', () => {
-    const b = baseline(week, 'hrv', TODAY)!;
+    const b = baseline(week, 'sleep', TODAY)!;
     expect(b.n).toBe(7);
-    expect(b.mean).toBeCloseTo(65);
-    expect(b.low).toBeLessThan(62);
-    expect(baseline(week.slice(-2), 'hrv', TODAY)).toBeNull();
-  });
-});
-
-// Three steady weeks of HRV up to the day before yesterday, for the 30-day baseline.
-const threeWeeks = [...[62, 66, 70, 64, 68, 60, 65], ...[62, 66, 70, 64, 68, 60, 65], ...[62, 66, 70, 64, 68, 60, 65]].map((hrv, i) =>
-  day(addDays(TODAY, i - 22), { hrv, rhr: 52, sleep: 7.5 }),
-);
-
-describe('hrvBaseline', () => {
-  it('is the log-mean ± 1 SD of up to 30 days before, shown in ms', () => {
-    // ln of the week: mean 4.1732, SD 0.0526 → e^4.1732 = 64.9 ms, e^(4.1732 ∓ 0.0526) = 61.6–68.4 ms.
-    const b = hrvBaseline(week, TODAY)!;
-    expect(b.n).toBe(7);
-    expect(b.mean).toBeCloseTo(64.92, 1);
-    expect(b.low).toBeCloseTo(61.59, 1);
-    expect(b.high).toBeCloseTo(68.43, 1);
-    // A reading 31 days back is left out, one 30 days back counts.
-    expect(hrvBaseline([day(addDays(TODAY, -31), { hrv: 20 }), ...week], TODAY)!.n).toBe(7);
-    expect(hrvBaseline([day(addDays(TODAY, -30), { hrv: 20 }), ...week], TODAY)!.n).toBe(8);
-    expect(hrvBaseline(week.slice(-2), TODAY)).toBeNull();
-  });
-});
-
-describe('HRV over days, not one day (Plews 2012, 2013)', () => {
-  it('only takes a single low reading as a soft sign', () => {
-    // Baseline ln mean 4.1732, SD 0.0499. 57 ms: ln 4.0431 is under 4.1732 − 0.0499, but the 7-day log-mean 4.1564 stays
-    // above the smallest worthwhile change, 4.1732 − 0.5 × 0.0499 = 4.1482.
-    const r = readRecovery([...threeWeeks, day(TODAY, { hrv: 57, rhr: 52, sleep: 7.5 })], TODAY);
-    expect(r.status).toBe('fair');
-    expect(r.warnings[0]).toContain('HRV 57 ms');
-  });
-
-  it('is poor when the low reading comes with another sign', () => {
-    expect(readRecovery([...threeWeeks, day(TODAY, { hrv: 57, sleep: 5 })], TODAY).status).toBe('poor');
-  });
-
-  it('is poor once the 7-day mean drops too', () => {
-    // Yesterday and today at 55 ms: the baseline (yesterday included) is 4.1657 ± 0.0602, and the 7-day log-mean 4.1300
-    // is under 4.1657 − 0.5 × 0.0602 = 4.1356.
-    const r = readRecovery([...threeWeeks, day(addDays(TODAY, -1), { hrv: 55 }), day(TODAY, { hrv: 55, rhr: 52, sleep: 7.5 })], TODAY);
-    expect(r.status).toBe('poor');
-    expect(r.warnings[0]).toContain('7 天平均也偏低');
-  });
-});
-
-describe('a run of low HRV days with a short history', () => {
-  it('is poor when the previous reading was low against its own baseline too', () => {
-    // Only a week of history, so each low day pulls the baseline down with it: yesterday's 47 widens today's range to
-    // 51–71 and the 7-day log-mean stays inside it. Yesterday was under its own range (55–71), so today counts as a run.
-    const days = [...week.slice(0, 5), day(addDays(TODAY, -2), { hrv: 49 }), day(addDays(TODAY, -1), { hrv: 47 }), day(TODAY, { hrv: 48 })];
-    const r = readRecovery(days, TODAY);
-    expect(r.status).toBe('poor');
-    expect(r.warnings[0]).toContain('前一次也偏低');
-  });
-
-  it('lets a skipped morning pass but not a gap of three days', () => {
-    // 57 ms twice: first a single soft sign, then a run when the earlier one is two days back, not when it is three.
-    const before = threeWeeks.filter((d) => d.date < addDays(TODAY, -3));
-    const run = (gap: number) => readRecovery([...before, day(addDays(TODAY, -gap), { hrv: 57 }), day(TODAY, { hrv: 57 })], TODAY).status;
-    expect(run(2)).toBe('poor');
-    expect(run(3)).toBe('fair');
+    expect(b.mean).toBeCloseTo(7.57, 2);
+    expect(b.low).toBeCloseTo(7.22, 2);
+    expect(b.high).toBeCloseTo(7.92, 2);
+    expect(baseline(week.slice(-2), 'sleep', TODAY)).toBeNull();
   });
 });
 
 describe('readRecovery', () => {
-  it('is good with HRV inside the baseline', () => {
-    const r = readRecovery([...week, day(TODAY, { hrv: 66, rhr: 51, sleep: 8 })], TODAY);
+  it('is good on a night inside both usual ranges', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 7.5, sleepScore: 78 })], TODAY);
     expect(r.status).toBe('good');
     expect(r.warnings).toEqual([]);
+    expect(r.reasons.join(' ')).toContain('范围内');
   });
 
-  it('is poor when HRV drops below the baseline', () => {
-    const r = readRecovery([...week, day(TODAY, { hrv: 50, rhr: 52, sleep: 7 })], TODAY);
+  it('takes a night under six hours as one warning', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 5.5, sleepScore: 78 })], TODAY);
+    expect(r.status).toBe('fair');
+    expect(r.warnings[0]).toContain(`5.5 小时，少于 ${SHORT_SLEEP_H} 小时`);
+  });
+
+  it('takes a short night and a low score together as poor', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 5.5, sleepScore: 55 })], TODAY);
     expect(r.status).toBe('poor');
-    expect(r.warnings[0]).toContain('HRV 50 ms');
+    expect(r.warnings).toHaveLength(2);
+    expect(r.warnings[1]).toContain(`睡眠分数 55，低于 ${LOW_SLEEP_SCORE}`);
   });
 
-  it('is fair on one soft signal and poor on two', () => {
-    expect(readRecovery([...week, day(TODAY, { hrv: 66, rhr: 59 })], TODAY).status).toBe('fair');
-    expect(readRecovery([...week, day(TODAY, { hrv: 66, rhr: 59, sleep: 5 })], TODAY).status).toBe('poor');
+  it('flags a night under your own usual hours', () => {
+    // 7.0 h is above the six-hour floor but under the week's 7.22 h low edge.
+    const r = readRecovery([...week, day(TODAY, { sleep: 7, sleepScore: 78 })], TODAY);
+    expect(r.status).toBe('fair');
+    expect(r.warnings[0]).toContain('少于你近 7 天的 7.2–7.9 小时');
   });
 
-  it('is unknown without data for today', () => {
+  it('flags a score under your own usual range', () => {
+    const r = readRecovery([...week, day(TODAY, { sleep: 7.5, sleepScore: 71 })], TODAY);
+    expect(r.status).toBe('fair');
+    expect(r.warnings[0]).toContain('睡眠分数 71，低于你近 7 天的 74–81');
+  });
+
+  it('flags a low score on its own before there is a week to compare with', () => {
+    expect(readRecovery([day(TODAY, { sleepScore: 52 })], TODAY).status).toBe('fair');
+    expect(readRecovery([day(TODAY, { sleep: 5, sleepScore: 52 })], TODAY).status).toBe('poor');
+  });
+
+  it('is unknown without last night’s numbers', () => {
     expect(readRecovery(week, TODAY).status).toBe('unknown');
+    expect(readRecovery([day(TODAY, {})], TODAY).status).toBe('unknown');
+  });
+});
+
+describe('createRecoveryIndex', () => {
+  it('reads the same status as readRecovery on every day of the log', () => {
+    const sleeps = [7.4, 5.5, 7.8, 6.9, 5.2, 7.6, 8, 5.4, 5.1, 7.7];
+    const scores = [76, 70, 80, 74, 58, 78, 82, 61, 52, 79];
+    const days = sleeps.map((sleep, i) => day(addDays(TODAY, i - sleeps.length + 1), { sleep, sleepScore: scores[i] }));
+    const index = createRecoveryIndex(days);
+    for (const d of days) expect(index.statusOnDay(dateToDayNum(d.date))).toBe(readRecovery(days, d.date).status);
+    expect(index.statusOnDay(dateToDayNum(addDays(TODAY, 5)))).toBe('unknown');
   });
 });
 
 describe('dayReadiness', () => {
   const cmj = [3, 2, 1].map((d, i) => ({ started_at: new Date(2026, 9, 20 - d, 9).toISOString(), best: [40, 41, 40.5][i] }));
 
-  it('is fatigued on a low HRV even when CMJ is fine', () => {
-    const r = dayReadiness([...cmj, { started_at: new Date(2026, 9, 20, 9).toISOString(), best: 40.6 }], [...week, day(TODAY, { hrv: 48 })], TODAY);
+  it('is fatigued on poor sleep even when CMJ is fine', () => {
+    const r = dayReadiness([...cmj, { started_at: new Date(2026, 9, 20, 9).toISOString(), best: 40.6 }], [...week, day(TODAY, { sleep: 5, sleepScore: 55 })], TODAY);
     expect(r.readiness).toBe('fatigued');
-    expect(r.signals).toHaveLength(1);
-    expect(r.signals[0]).toContain('HRV');
+    expect(r.signals).toHaveLength(2);
+    expect(r.signals[0]).toContain('昨晚睡了 5.0 小时');
   });
 
-  it('lists both signals when CMJ and HRV are down', () => {
-    const r = dayReadiness([...cmj, { started_at: new Date(2026, 9, 20, 9).toISOString(), best: 37 }], [...week, day(TODAY, { hrv: 48 })], TODAY);
-    expect(r.signals.map((s) => s.slice(0, 3))).toEqual(['CMJ', 'HRV']);
+  it('lists both signals when CMJ is down too', () => {
+    const r = dayReadiness([...cmj, { started_at: new Date(2026, 9, 20, 9).toISOString(), best: 37 }], [...week, day(TODAY, { sleep: 5, sleepScore: 55 })], TODAY);
+    expect(r.signals).toHaveLength(3);
+    expect(r.signals[0].slice(0, 3)).toBe('CMJ');
+    expect(r.signals[1]).toContain('昨晚睡了');
   });
 
-  it('is ready on good recovery alone, unknown with nothing', () => {
-    expect(dayReadiness([], [...week, day(TODAY, { hrv: 66 })], TODAY).readiness).toBe('ready');
+  it('is ready on good sleep alone, unknown with nothing', () => {
+    expect(dayReadiness([], [...week, day(TODAY, { sleep: 7.5, sleepScore: 78 })], TODAY).readiness).toBe('ready');
     expect(dayReadiness([], [], TODAY).readiness).toBe('unknown');
   });
 });
 
 describe('fatigueStreak', () => {
   it('counts fatigued readings in a row, skipping days without data', () => {
-    const tired = [day(addDays(TODAY, -3), { hrv: 45 }), day(addDays(TODAY, -1), { hrv: 46 }), day(TODAY, { hrv: 44 })];
+    const tired = [day(addDays(TODAY, -3), { sleep: 5, sleepScore: 55 }), day(addDays(TODAY, -1), { sleep: 5.2, sleepScore: 56 }), day(TODAY, { sleep: 5.1, sleepScore: 54 })];
     const base = week.map((d) => ({ ...d, date: addDays(d.date, -4) })); // baseline before the tired days
     expect(fatigueStreak([], [...base, ...tired], TODAY)).toBe(3);
-    expect(fatigueStreak([], [...base, ...tired.slice(0, 2), day(TODAY, { hrv: 66 })], TODAY)).toBe(0);
+    expect(fatigueStreak([], [...base, ...tired.slice(0, 2), day(TODAY, { sleep: 7.5, sleepScore: 78 })], TODAY)).toBe(0);
   });
 });

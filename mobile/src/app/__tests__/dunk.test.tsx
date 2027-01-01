@@ -97,7 +97,7 @@ describe('before any test', () => {
     const t = texts(r.root);
     expect(t).toContain('扣篮线 320 cm');
     expect(t).toContain('测一次助跑摸高');
-    expect(t.indexOf('还不知道离扣篮多远')).toBeLessThan(t.indexOf('训练和测试'));
+    expect(t.indexOf('还不知道离扣篮多远')).toBeLessThan(t.indexOf('训练'));
   });
 });
 

@@ -135,6 +135,11 @@ function RootStack() {
         <Stack.Screen name="mobility/[test]" options={{ title: '' }} />
         <Stack.Screen name="recovery/index" options={{ title: tr('恢复') }} />
         <Stack.Screen name="recovery/health" options={{ title: tr('从苹果健康导入') }} />
+        <Stack.Screen name="injury" options={{ title: tr('伤病记录') }} />
+        <Stack.Screen name="load" options={{ title: tr('负荷曲线') }} />
+        <Stack.Screen name="bodytest/index" options={{ title: tr('体测数据记录') }} />
+        <Stack.Screen name="tests/index" options={{ title: tr('测试') }} />
+        <Stack.Screen name="exerciseLoad" options={{ title: tr('动作负荷') }} />
         <Stack.Screen name="vbt/index" options={{ title: tr('VBT 训练') }} />
         <Stack.Screen name="vbt/[lift]" options={{ title: '' }} />
         <Stack.Screen name="vbt/track" options={{ title: tr('录像测速') }} />
@@ -150,6 +155,7 @@ function RootStack() {
         <Stack.Screen name="plan/index" options={{ title: tr('训练计划') }} />
         <Stack.Screen name="plan/new" options={{ title: tr('选择训练计划') }} />
         <Stack.Screen name="workout/[date]" options={{ title: '' }} />
+        <Stack.Screen name="workout/items" options={{ title: tr('今天的训练项') }} />
         <Stack.Screen name="exercise/[code]" options={{ title: '' }} />
         <Stack.Screen name="backup" options={{ title: tr('数据备份与同步') }} />
         <Stack.Screen name="gemini" options={{ title: tr('AI 截图识读') }} />

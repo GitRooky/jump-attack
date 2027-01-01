@@ -3,7 +3,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { Readiness } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
 import { nextSwaps } from '@/domain/floor';
-import type { Adjustment, LoggedSet, PlanBlock, PlanSettings } from '@/domain/plan';
+import type { Adjustment, LoggedSet, PlanBlock, PlanSettings, Prescription, WeekMark } from '@/domain/plan';
+import { REACH_TESTS, type Reach } from '@/domain/reach';
 import { tr } from '@/i18n';
 
 import { safeJsonArray, safeJsonObject } from './json';
@@ -27,11 +28,17 @@ export type Workout = {
   /** How hard the whole session felt (0–10) and how long it took, once given. */
   sessionRpe?: number;
   durationMin?: number;
+  /** The clock time the session started (HH:mm); null keeps the moment the app started it. */
+  startTime: string | null;
+  /** Touch heights by run-up for this session, in cm; null until any is given. */
+  reach: Reach | null;
   /** Planned exercise code → the alternate logged for this workout. */
   swaps: Record<string, string>;
+  /** The exercises the athlete picked by hand; null keeps the plan's session. */
+  items?: Prescription[] | null;
 };
 
-type PlanRow = { id: number; athlete_id: number; template_code: string; start_date: string; weekdays: string; deloads: string; blocks: string; goal_date?: string | null };
+type PlanRow = { id: number; athlete_id: number; template_code: string; start_date: string; weekdays: string; deloads: string; blocks: string; week_marks?: string | null; goal_date?: string | null };
 type WorkoutRow = {
   id: number;
   plan_id: number;
@@ -45,7 +52,10 @@ type WorkoutRow = {
   finished_at: string | null;
   session_rpe?: number | null;
   duration_min?: number | null;
+  start_time?: string | null;
+  reach?: string | null;
   swaps?: string | null;
+  items?: string | null;
 };
 
 const toPlan = (r: PlanRow): Plan => ({
@@ -56,6 +66,7 @@ const toPlan = (r: PlanRow): Plan => ({
   weekdays: safeJsonArray<number>(r.weekdays, 'plan', r.id, 'weekdays'),
   deloads: safeJsonArray<ISODate>(r.deloads, 'plan', r.id, 'deloads'),
   blocks: safeJsonArray<PlanBlock>(r.blocks, 'plan', r.id, 'blocks'),
+  weekMarks: safeJsonArray<WeekMark>(r.week_marks ?? '[]', 'plan', r.id, 'week_marks'),
   ...(r.goal_date ? { goalDate: r.goal_date } : {}),
 });
 
@@ -66,6 +77,32 @@ function parseSwaps(raw: string | null | undefined, workoutId: number): Record<s
   const out: Record<string, string> = {};
   for (const [k, val] of Object.entries(v)) if (typeof val === 'string') out[k] = val;
   return out;
+}
+
+/**
+ * The exercises picked by hand. A cell that isn't a list of exercises is no list at all, so the workout falls back
+ * to the plan's session rather than to nothing.
+ */
+function parseItems(raw: string | null | undefined, workoutId: number): Prescription[] | null {
+  if (!raw) return null;
+  const list = safeJsonArray<Prescription>(raw, 'workout', workoutId, 'items');
+  const items = list.filter((p) => p && typeof p.code === 'string' && typeof p.sets === 'number' && typeof p.reps === 'number');
+  return items.length ? items : null;
+}
+
+/**
+ * The session's touch heights. A cell that isn't a set of heights is no record at all, so the session still opens,
+ * and anything in it that isn't a number is dropped rather than shown as one.
+ */
+function parseReach(raw: string | null | undefined, workoutId: number): Reach | null {
+  if (!raw) return null;
+  const v = safeJsonObject(raw, 'workout', workoutId, 'reach');
+  const out: Reach = {};
+  for (const t of REACH_TESTS) {
+    const n = v[t.key];
+    if (typeof n === 'number' && Number.isFinite(n)) out[t.key] = n;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 const toWorkout = (r: WorkoutRow): Workout => ({
@@ -81,7 +118,10 @@ const toWorkout = (r: WorkoutRow): Workout => ({
   finishedAt: r.finished_at,
   ...(r.session_rpe != null ? { sessionRpe: r.session_rpe } : {}),
   ...(r.duration_min != null ? { durationMin: r.duration_min } : {}),
+  startTime: r.start_time ?? null,
+  reach: parseReach(r.reach, r.id),
   swaps: parseSwaps(r.swaps, r.id),
+  items: parseItems(r.items, r.id),
 });
 
 export async function getActivePlan(db: SQLiteDatabase, athleteId: number): Promise<Plan | null> {
@@ -119,10 +159,27 @@ export async function insertDeload(db: SQLiteDatabase, plan: Plan, start: ISODat
   });
 }
 
+/** Replaces the exercises the athlete picked for a workout; null puts the plan's session back. */
+export async function setWorkoutItems(db: SQLiteDatabase, workoutId: number, items: Prescription[] | null): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE workout SET items = ? WHERE id = ?', items && items.length ? JSON.stringify(items) : null, workoutId);
+  });
+}
+
 /** Replaces a block plan's blocks, e.g. after a switch or skip-ahead suggestion was accepted or turned down. */
 export async function setBlocks(db: SQLiteDatabase, planId: number, blocks: PlanBlock[]): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync('UPDATE plan SET blocks = ? WHERE id = ?', JSON.stringify(blocks), planId);
+  });
+}
+
+/** Records the athlete's answer for one week (its Monday): deload or not. Answering again replaces it. */
+export async function setWeekMark(db: SQLiteDatabase, planId: number, week: ISODate, deload: boolean): Promise<void> {
+  await withWriteTx(db, async () => {
+    const row = await db.getFirstAsync<{ week_marks: string }>('SELECT week_marks FROM plan WHERE id = ?', planId);
+    const existing = row ? safeJsonArray<WeekMark>(row.week_marks, 'plan', planId, 'week_marks') : [];
+    const marks = [...existing.filter((m) => m.week !== week), { week, deload }].sort((a, b) => (a.week < b.week ? -1 : a.week > b.week ? 1 : 0));
+    await db.runAsync('UPDATE plan SET week_marks = ? WHERE id = ?', JSON.stringify(marks), planId);
   });
 }
 
@@ -173,6 +230,21 @@ export async function finishWorkout(db: SQLiteDatabase, workoutId: number): Prom
 export async function setSessionLoad(db: SQLiteDatabase, workoutId: number, v: { rpe: number | null; minutes: number | null }): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync('UPDATE workout SET session_rpe = ?, duration_min = ? WHERE id = ?', v.rpe, v.minutes, workoutId);
+  });
+}
+
+/** The clock time the session actually started (HH:mm); null puts the moment the app started it back in charge. */
+export async function setWorkoutStartTime(db: SQLiteDatabase, workoutId: number, clock: string | null): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE workout SET start_time = ? WHERE id = ?', clock, workoutId);
+  });
+}
+
+/** The session's touch heights by run-up, in cm; an empty record clears the column rather than keeping {}. */
+export async function setWorkoutReach(db: SQLiteDatabase, workoutId: number, reach: Reach | null): Promise<void> {
+  const clean = reach && Object.keys(reach).length ? reach : null;
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE workout SET reach = ? WHERE id = ?', clean ? JSON.stringify(clean) : null, workoutId);
   });
 }
 

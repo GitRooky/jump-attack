@@ -4,7 +4,7 @@ import { readRecovery, type RecoveryDay, type RecoveryRead } from './recovery';
 
 import { decimal, tr } from '@/i18n';
 
-/** A day's readiness from every signal there is: today's CMJ against its baseline, and HRV / resting HR / sleep. */
+/** A day's readiness from every signal there is: today's CMJ against its baseline, and last night's sleep. */
 export type DayReadiness = {
   /** Today's best CMJ, or null when not tested. */
   today: number | null;

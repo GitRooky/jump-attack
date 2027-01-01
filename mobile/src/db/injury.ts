@@ -1,26 +1,34 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { addDays, toISODate, type ISODate } from '@/domain/dates';
+import type { InjuryEntry, InjuryImpact, InjuryKind, InjuryOnset, InjurySite } from '@/domain/injury';
 import { METRICS } from '@/domain/metrics';
-import type { PainEntry } from '@/domain/pain';
 
 import { withWriteTx } from './lock';
 
 const JUMP_CODES = METRICS.filter((m) => m.category === 'jump').map((m) => m.code);
 
-export async function listPain(db: SQLiteDatabase, athleteId: number): Promise<PainEntry[]> {
-  return db.getAllAsync<PainEntry>('SELECT date, kind, score FROM knee_pain WHERE athlete_id = ? ORDER BY date, kind DESC', athleteId);
+type InjuryRow = { date: string; kind: InjuryKind; site: InjurySite; pain: number; impact: number; onset: InjuryOnset };
+
+/** Every injury record, oldest first. */
+export async function listInjuries(db: SQLiteDatabase, athleteId: number): Promise<InjuryEntry[]> {
+  const rows = await db.getAllAsync<InjuryRow>('SELECT date, kind, site, pain, impact, onset FROM injury WHERE athlete_id = ? ORDER BY date, kind DESC', athleteId);
+  return rows.map((r) => ({ ...r, impact: r.impact as InjuryImpact }));
 }
 
-/** Records a score; tapping again the same day replaces it. */
-export async function setPain(db: SQLiteDatabase, athleteId: number, e: PainEntry): Promise<void> {
+/** Records a site's score for a day; tapping the same site, day and kind again replaces it. */
+export async function saveInjury(db: SQLiteDatabase, athleteId: number, e: InjuryEntry): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync(
-      'INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (?, ?, ?, ?) ON CONFLICT (athlete_id, date, kind) DO UPDATE SET score = excluded.score',
+      `INSERT INTO injury (athlete_id, date, kind, site, pain, impact, onset) VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (athlete_id, date, kind, site) DO UPDATE SET pain = excluded.pain, impact = excluded.impact, onset = excluded.onset`,
       athleteId,
       e.date,
       e.kind,
-      e.score,
+      e.site,
+      e.pain,
+      e.impact,
+      e.onset,
     );
   });
 }

@@ -2,7 +2,7 @@ import { migrate } from '../migrations';
 import { listRecoveryDays, saveRecoveryDay } from '../recovery';
 import { addTrial, ensureSession, latestResults, listTrials, sessionCounts } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
-import { getActivePlan, insertDeload, startPlan } from '../training';
+import { getActivePlan, insertDeload, setWeekMark, startPlan } from '../training';
 import { addVbtSet, latestEstimate, latestOneRm, listVbtSets } from '../vbt';
 
 async function setup() {
@@ -41,14 +41,14 @@ describe('trials', () => {
 describe('recovery days', () => {
   it('saves one value per metric per day and replaces it on a second save', async () => {
     const db = await setup();
-    await saveRecoveryDay(db, 1, { date: '2026-10-19', hrv: 64, rhr: 52, sleep: 7.5, resp: null });
-    await saveRecoveryDay(db, 1, { date: '2026-10-20', hrv: 60, rhr: 55, sleep: null, resp: 14.2 });
-    await saveRecoveryDay(db, 1, { date: '2026-10-20', hrv: 58, rhr: null, sleep: 6.5, resp: 14.2 });
+    await saveRecoveryDay(db, 1, { date: '2026-10-19', sleep: 7.5, sleepScore: 80 });
+    await saveRecoveryDay(db, 1, { date: '2026-10-20', sleep: null, sleepScore: 72 });
+    await saveRecoveryDay(db, 1, { date: '2026-10-20', sleep: 6.5, sleepScore: 68 });
     expect(await listRecoveryDays(db, 1)).toEqual([
-      { date: '2026-10-19', hrv: 64, rhr: 52, sleep: 7.5, resp: null },
-      { date: '2026-10-20', hrv: 58, rhr: null, sleep: 6.5, resp: 14.2 },
+      { date: '2026-10-19', sleep: 7.5, sleepScore: 80 },
+      { date: '2026-10-20', sleep: 6.5, sleepScore: 68 },
     ]);
-    expect((await sessionCounts(db, 1)).rec_hrv).toBe(2);
+    expect((await sessionCounts(db, 1)).rec_sleep).toBe(2);
   });
 });
 
@@ -87,5 +87,18 @@ describe('deload weeks', () => {
     await insertDeload(db, (await getActivePlan(db, 1))!, '2026-10-28');
     await insertDeload(db, (await getActivePlan(db, 1))!, '2026-10-28');
     expect((await getActivePlan(db, 1))!.deloads).toEqual(['2026-10-28', '2026-11-04']);
+  });
+
+  it('keeps one answer per week for the deload question, the last answer winning', async () => {
+    const db = await setup();
+    await startPlan(db, 1, { templateCode: 'jump-4-1', startDate: '2026-10-19', weekdays: [1, 3, 5] });
+    const id = (await getActivePlan(db, 1))!.id;
+    await setWeekMark(db, id, '2026-10-26', false);
+    await setWeekMark(db, id, '2026-10-19', true);
+    await setWeekMark(db, id, '2026-10-26', true);
+    expect((await getActivePlan(db, 1))!.weekMarks).toEqual([
+      { week: '2026-10-19', deload: true },
+      { week: '2026-10-26', deload: true },
+    ]);
   });
 });

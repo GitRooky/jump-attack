@@ -1,6 +1,7 @@
 import type { TouchResult } from './blocks';
 import { addDays, daysBetween, shortDate, type ISODate } from './dates';
 import type { BlockType } from './dunk';
+import type { LineSource } from './goalLine';
 import type { SessionTemplate, WeekSpec } from './plan';
 
 import { localized, tr } from '@/i18n';
@@ -125,14 +126,16 @@ export type GoalInput = {
   forecast: Forecast;
   /** The diagnosis calls strength the limiter. */
   strengthLimited: boolean;
+  /** Which line the forecast is against: the athlete's own target, or the dunk line (domain/goalLine.ts). */
+  lineSource?: LineSource;
 };
 
-function forecastText(f: Forecast, goal: ISODate): string {
+function forecastText(f: Forecast, goal: ISODate, lineSource: LineSource = 'dunk'): string {
   switch (f.kind) {
     case 'few':
       return tr('近 6 周测满 {FORECAST_MIN_TESTS} 次摸高、跨 2 周以上才能预测哪天过线（现在 {tests} 次）', { FORECAST_MIN_TESTS, tests: f.tests });
     case 'reached':
-      return tr('按近 6 周的趋势，已经摸到扣篮线');
+      return lineSource === 'target' ? tr('按近 6 周的趋势，已经摸到目标线') : tr('按近 6 周的趋势，已经摸到扣篮线');
     case 'flat':
       return tr('近 6 周摸高没有往上走（每周 {cmPerWeek} cm），按这个趋势预测不出过线日', { cmPerWeek: f.cmPerWeek });
     case 'date': {
@@ -144,15 +147,15 @@ function forecastText(f: Forecast, goal: ISODate): string {
 }
 
 /** The home screen's goal row: the countdown, the forecast, and what the goal does to training now. */
-export function goalSummary({ goalDate, today, forecast, strengthLimited }: GoalInput): { title: string; lines: string[] } {
+export function goalSummary({ goalDate, today, forecast, strengthLimited, lineSource }: GoalInput): { title: string; lines: string[] } {
   if (!goalDate) return { title: tr('设一个扣篮目标日'), lines: [tr('计划会按它倒推：最后 {TAPER_DAYS} 天减量，当天测摸高、试扣', { TAPER_DAYS })] };
   const left = daysBetween(today, goalDate);
   if (left === 0) return { title: tr('今天是扣篮测试日'), lines: [tr('热身，测一次助跑摸高，再去篮下试扣，每试一次记一下')] };
-  if (left < 0) return { title: tr('目标日 {goalDate} 已过 {left} 天', { goalDate: shortDate(goalDate), left: -left }), lines: [forecastText(forecast, goalDate)] };
+  if (left < 0) return { title: tr('目标日 {goalDate} 已过 {left} 天', { goalDate: shortDate(goalDate), left: -left }), lines: [forecastText(forecast, goalDate, lineSource)] };
   return {
     title: tr('目标日 {goalDate} · 还有 {left} 天', { goalDate: shortDate(goalDate), left }),
     lines: [
-      forecastText(forecast, goalDate),
+      forecastText(forecast, goalDate, lineSource),
       ...(goalDay(goalDate, today) === 'taper' ? [tr('赛前减量：训练量减半，强度不变')] : []),
       ...(strengthLimited && defersStrength('strength', today, goalDate) ? [tr('力量还是短板，目标日后再练')] : []),
     ],

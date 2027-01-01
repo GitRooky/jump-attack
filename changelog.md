@@ -1,0 +1,341 @@
+# Changelog
+
+每次提交改了什么、什么时候改的，最新的在最上面。
+
+## 2027-01-01 · feat(profile): 首页显示身高、体重和站立摸高；身高体重进历史曲线
+
+- `db/migrations.ts` v24：`athlete.height_cm REAL`（身高，cm）；只追加。
+- `db/repo.ts`：`Athlete.height_cm`，读写都带上这一列。
+- `domain/profile.ts`：档案读数加 `height`（身高，120–230 cm，和 `HEIGHT` 指标同一把尺）。
+- `domain/metrics.ts`：新增 `HEIGHT`（code `height`，category recovery，cm，neutral）并加进 `METRICS` —— 身高像
+  体重一样，在历史页有一行、点开是它自己的趋势页。
+- `db/bodyMass.ts`：把「一天一格的体重」抽成通用的 `listBodyMetric` / `recordBodyMetric`，新增
+  `listBodyHeight` / `recordBodyHeight`（存的是 `test_session` 的 `height` 指标，和体重互不串）。
+- `app/(tabs)/me.tsx`：档案加「身高（cm）」一栏；保存时若身高变了（或还没有任何读数）就记一条当天的身高读数，
+  和体重一样。
+- `app/(tabs)/index.tsx`：摸高器下面新增 `BodyStats` —— 身高 / 体重 / 站立摸高三个数（没填的显示「—」并提示去
+  「我的」补），点一下进「我的」。
+- `domain/demoAthlete.ts`：示例运动员补 185 cm 身高和一条身高读数。
+- `state/dbCache.ts`：`athleteProfileKey` 带上身高，改身高就刷新缓存。
+- `i18n/en.ts`：新增词条配了英文。
+- 测试：`profile.test.ts` 加身高读数与越界；`db/__tests__/bodyMass.test.ts` 加身高的“一天一格、与体重互不串、
+  各人各自”；`me.test.tsx` 加「填身高 → 保存 → 历史里有一条读数、重复保存不重复记」；`dunkHome.test.tsx` 加
+  「没填时提示去「我的」」「首页显示 178 / 80 / 240」「历史页列出身高体重并能打开各自的趋势页」三组；
+  `migrations.test.ts` 版本钉 23 → 24 并补 drop 列，`injury.test.ts`、`repo.test.ts` 同步。
+- `README.md` / `README.en.md`、`site/index.html` 与 `site/i18n.js`：恢复与历史两行补上身高体重；
+  `docs/system-design.md` 的 `athlete` 一行补身高。
+
+## 2027-01-01 · refactor(history): 体测指标进「历史」页，点一行就是它的趋势
+
+按「所有测试指标记录都放在 history 页」的意思改：体测（1RM、测力台、Keiser）不再有自己的曲线页，改成和其它
+指标一样列在历史页里，点哪一行就看哪个指标的趋势。历史页的版式没动：最上面还是摸高那张大图（助跑/原地估算
+＋目标线），下面还是 strength / reactive / speed 三格。
+
+- `components/bodyTestHistory.tsx`（新增）：一个体测指标的历史页——最新一次的大数字、区间 chips（30/90/180/365
+  天 / 全部）、它自己的 `TrendChart`、`第一次 → 最新` 与多了/少了、百分比、最好一次，以及逐次记录表（日期 /
+  成绩 / 较上次，新的在上，按越低越好判颜色）。数据来自 `body_test`，不是 `test_result`。
+- `app/history/[metric].tsx`：路由按 code 分流——`isBodyTestCode(code)` 时渲染上面那个组件，其余走原来的逻辑，
+  所以「点一行看趋势」的跳转和别的指标完全一样。
+- `app/(tabs)/history.tsx`：新增「体测」一组（`bodyTestLatest`），每个有记录的体测指标一行，显示最新成绩与记录
+  次数，点了进同一个 `/history/[metric]` 页面；只在有体测记录时才不显示「还没有记录」的空状态。
+- `domain/bodyTests.ts`：新增 `bodyTestLatest`、`isBodyTestCode`；**预设 code 全部加 `bt_` 前缀**
+  （`bt_squat_1rm`、`bt_sj`…）。原先 `squat_1rm`、`sj` 和 `metrics.ts` 里的同名指标撞了，历史页按 code 分流会把
+  VBT 的 1RM 页认成体测页（`modules.test.tsx` 抓到的就是这个）。新加的用例守着这件事：预设 code 不许出现在
+  `METRICS` 里。
+- 删掉 `app/bodytest/curves.tsx` 与它的路由注册；测试页去掉「体测指标曲线」一行；体测数据记录页的按钮改成
+  「去「历史」看曲线」。
+- `i18n/en.ts`：删掉随曲线页下线的词条，补上历史页与体测组的词条。
+- 测试：`dunkHome.test.tsx` 新增「体测 numbers in the history tab」四组（历史页体测组与跳转、指标页的曲线与
+  变化、区间筛选与无记录提示、不认识的 code 仍然说找不到）；`bodyTest.test.tsx` 去掉曲线页那部分；
+  `tests.test.tsx` 改成断言测试页没有单独的曲线入口；`bodyTests.test.ts` 加 code 命名冲突守卫。
+
+## 2027-01-01 · refactor(tests): 体测曲线改成单指标，测试和训练分成两块（新增「测试」页）
+
+两处调整，都是一句话的要求：
+
+1. **体测曲线只看一个指标**：选中一个指标 + 一个区间，点「绘制曲线」就画它自己的数值曲线（`TrendChart`），
+   下面给第一次 → 最新、变化与百分比、最好一次。多指标同图、不同单位按 % 折算的那套（`MultiLineChart`、
+   `plotSeries`）整个删掉，不留死代码。
+2. **测试和训练分开**：新增「测试」页 `/tests`，收录全部测试类模块——跳跃测试、速度训练、VBT 训练、恢复、
+   体测数据记录、体测指标曲线，以及首页原来收在「辅助」里的灵活度、体能耐力；首页只剩「训练」（今日状态 +
+   动作负荷）和一行「测试与体测」入口。模块行组件抽到 `components/moduleRows.tsx`（`CategoryRow` / `ExtraRow`），
+   首页和测试页共用。
+
+- `app/bodytest/curves.tsx`：改成单选指标（点一个 chip 换指标），点「绘制曲线」才画；图下写区间与记录次数（带
+  单位），「变化」卡片给 `第一次 → 最新`、多了/少了多少（按越低越好判颜色）、相对第一次的百分比、最好一次。
+- 删掉 `components/MultiLineChart.tsx` 与其测试；`domain/bodyTests.ts` 删掉 `plotSeries` / `PlottedSeries`
+  （`bodyTests.test.ts` 对应的用例一并删）。
+- `app/tests/index.tsx`（新增）与 `app/_layout.tsx`（标题「测试」）；`app/(tabs)/index.tsx` 的「训练和测试」
+  一节拆成「训练」（`DayStateRow` + 动作负荷）和「测试」（一行「测试与体测」→ `/tests`），首页不再直接列
+  测试类模块，「辅助」的折叠也搬到测试页。
+- `components/moduleRows.tsx`（新增）：`CategoryRow`（按 `CATEGORIES` 出的一行）与 `ExtraRow`（体测记录 /
+  体测指标曲线 / 动作负荷这种非分类模块），首页与测试页共用，样式只有一份。
+- `i18n/en.ts`：删掉随多指标图一起下线的词条，补上测试页与单指标曲线的词条。
+- 测试：`app/__tests__/bodyTest.test.tsx` 的曲线部分按单指标重写（画出的点、第一→最新与百分比、最好一次；
+  改选指标不重画、要再点按钮；30 天区间只剩区间内的点；没有记录时的提示）；新增
+  `app/__tests__/tests.test.tsx`（测试页列出全部测试类模块和两个体测入口，不含动作负荷）；`dunkHome.test.tsx`
+  改成「训练与测试分开」的断言；`dunk.test.tsx` 里首页标题的文本跟着改。
+
+## 2027-01-01 · feat(load): 动作负荷——练过的每个动作，负重 / 次数 / 组数三条曲线
+
+新模块【动作负荷】。数据不用另填：训练页记下的每一组（`set_log` 的 `load_kg`、`reps`、`set_no`）就是它的来源。
+屏幕先把**练过的所有动作**总结出来（每个动作练过多少天、多少组、最近一次哪天、最重的一组），点一个动作再选
+区间，三条线分别画它在区间里的**负重（当天最重的一组）**、**次数（当天合计）**和**组数（当天）**，下面给
+区间合计（几天 / 组 / 次、最重的一组、总容量）。
+
+- `db/load.ts`：新增 `listExerciseSets`——每组的日期（用 `workout.date` 的本地日）、模板、动作、次数、负重。
+- `domain/exerciseLoad.ts`（新增）：`ExerciseSetRow` / `ExerciseDay` / `ExerciseUse`，`exerciseName`（先按计划
+  模板里的名字，再退回动作库，最后用 code）、`exerciseUses`（按动作汇总：天数、组数、次数、首次、最近、最重，
+  按最近一次排、同日按 code，保证两边语言下顺序一致）、`exerciseSeries`（某个动作在区间里每天的最重一组 /
+  次数 / 组数，按日期排）、`exerciseTotals`（区间合计，自重组算次数不算容量）、`firstExerciseDate`。
+- `state/load.ts` / `state/dbCache.ts`：`loadExerciseSets` 与 `cachedExerciseSets`。
+- `app/exerciseLoad.tsx`（新增「动作负荷」）：区间 30 / 90 / 180 / 365 天 / 全部；「练过的动作（N 个）」列表，
+  默认选最近练的那个，点一行换动作；三张 `TrendChart`（负重用主线蓝、次数用篮筐橙、组数用绿）；一直是自重的
+  动作不出负重图并说明原因；区间里没练过时提示换大一点的区间；最下面是区间合计。没有记过任何一组时给空状态。
+- `app/_layout.tsx` 注册；首页模块列表新增「动作负荷」入口（和「体测数据记录」共用一个新的 `ExtraRow`）。
+- `i18n/en.ts`：新增词条都配了英文。
+- 测试：`domain/__tests__/exerciseLoad.test.ts`（汇总与排序、按模板取名与退回 code、每天的三个数、区间过滤、
+  合计与容量（自重不算容量）、最早日期）、`db/__tests__/load.test.ts` 加 `listExerciseSets` 一组、
+  `app/__tests__/exerciseLoad.test.tsx`（列表与计数、默认选最近练的动作、三条线的数值和颜色、换成自重动作只
+  剩两条线并说明、30 天区间与「全部」、没记过时的空状态）；`dunkHome.test.tsx` 加首页入口一行。
+- `README.md` / `README.en.md`：功能表加「动作负荷」一行；`site/index.html` 与 `site/i18n.js`：历史板块写上按
+  动作看三条线。
+
+## 2027-01-01 · feat(bodytest): 体测数据记录——按天手录 1RM / 测力台 / Keiser，选指标画多线曲线
+
+新模块【体测数据记录】。指标照 `ref/period training log.pages` 的测试日和
+`ref/training/测力台&Keiser测试数据.pdf` 那份报告来：1RM（全蹲、高翻、卧推）、测力台（CMJ 无摆臂 / 有摆臂跳高、
+SJ、DJ 30·45·60 的 RSI、触地时间、连续直腿跳 RSI、IMTP 峰值力 / 200 ms 力、EUR、DSI）、Keiser（深蹲、小腿峰值
+功率），共 17 个预设；不够用可以自己加指标（名字、单位、越高越好还是越低越好），删掉指标时它的数字一起删。
+「画曲线」按选中的区间和指标画多条线，每条线有自己的颜色、虚实和点形状。
+
+- `db/migrations.ts` v23：两张表——`body_test`（运动员、日期、指标、数值，`UNIQUE (athlete_id, date, metric)`）
+  和 `body_test_metric`（自定义指标：名字、单位、小数位、越高还是越低越好）；只追加。
+- `db/bodyTest.ts`（新增）：`listBodyTestRows`、`saveBodyTestDay`（一格一个值，写是 upsert，空值删掉那一格，
+  整天在一个事务里）、`listCustomMetrics` / `addCustomMetric` / `deleteCustomMetric`（连它的数字一起删）。
+- `domain/bodyTests.ts`（新增）：17 个预设指标（code / 组 / 名字 / 单位 / 小数位 / 是否越低越好）、`customCode` /
+  `customId`、`parseBodyTest`（0–10000，按指标的小数位取整，空 = 清掉）、`customMetricProblem`（名字 12 字内、
+  单位 6 字内、同名不许重复，预设名也算占用）、`bodyTestSeries`（区间内按日期排序、没记录的指标不画）、
+  `plotSeries`（单位相同画原值，不同则各按区间第一次的 % 画）、`seriesChange`（第一次 → 最后一次、变化与百分比、
+  最好一次按越高/越低取）、`bodyTestDays`、`firstBodyTestDate`。
+- `state/bodyTest.ts`、`state/dbCache.ts`：`loadBodyTest` / `cachedBodyTest`（行 + 自定义指标一起取）。
+- `components/MultiLineChart.tsx`（新增）：多指标曲线，`SERIES_STYLES` 六套「颜色 + 虚实 + 点形状」（圆 / 方 /
+  三角 / 菱形），x 轴用真实日期，y 轴是 plotSeries 给的数；读屏文案写清哪几条线、是不是百分比。
+- `app/bodytest/index.tsx`（新增「体测数据记录」）：按天翻（前一天 / 后一天 / 回到今天），分组列输入框，保存今天
+  的数字（空着就是删掉那一格）；未保存的输入跟着它那天走，换一天不会串；自定义指标增删；下面是最近的记录。
+- `app/bodytest/curves.tsx`（新增「体测曲线」）：区间 30 / 90 / 180 / 365 天 / 全部，指标多选（最多 6 个），点
+  「绘制曲线」才画（之后改选不重画，要再点一次）；图下是图例（线型 + 次数 + 最新）和每个指标的第一次 → 最新、
+  变化与百分比（越低越好的指标按它自己那一边判好坏）。
+- `app/_layout.tsx` 注册两个页面；`app/(tabs)/index.tsx` 在首页模块列表加「体测数据记录」入口。
+- `i18n/en.ts`：新增词条都配了英文。
+- 测试：`domain/__tests__/bodyTests.test.ts`（预设唯一、读数与取整、坏值、重名、区间与排序、同单位/混合单位的
+  两种画法、变化与最好一次、按天分组）、`db/__tests__/bodyTest.test.ts`（存/改/清、多天与多运动员互不串、自定义
+  指标增删连带数字）、`app/__tests__/bodyTest.test.tsx`（整条流程：录数 → 保存 → 清空 → 坏值拒绝 → 换天不串 →
+  加自定义指标 → 重名被拒 → 删除 → 进曲线页；曲线页：两条线样式不同、百分比模式、单位相同时用原值、改选不重画、
+  区间内没记录时的说明）、`components/__tests__/MultiLineChart.test.tsx`（六套样式不重复、线/点/读屏文案、
+  没量到宽度时不画）；`migrations.test.ts` 版本钉 22 → 23、旧库用例补删两张表，`injury.test.ts` 同样补删，
+  `backup.test.ts` 的表清单加上这两张（备份本来就自动带上新表），`dunkHome.test.tsx` 加首页入口一行。
+- `README.md` / `README.en.md`：功能表加「体测数据记录」一行；`site/index.html` 与 `site/i18n.js` 加「体测记录」
+  板块（原「备份」顺延为 IX）；`docs/system-design.md` 数据模型加这两张表。
+
+## 2027-01-01 · feat(goal): 目标可以自己设——首页摸高器画一条可设置的目标线
+
+最终目标是运动员自己设的目标摸高高度，不再是只有「篮筐 + 过筐余量」算出来的扣篮线。首页那张摸高器（Vertec）
+上的线、还差多少、进度条、摸高曲线和「预计哪天过线」，都改成按这条线算；没设目标时还是原来的扣篮线。
+
+- `db/migrations.ts` v22：`athlete.target_touch_cm REAL`（cm，null 表示用扣篮线顶替）；只追加。
+- `db/repo.ts`：`Athlete.target_touch_cm`，读写都带上这一列。
+- `domain/goalLine.ts`（新增）：`goalLine(targetTouchCm, dunkLine)` → `{ line, source: 'target' | 'dunk', dunk }`；
+  目标不在摸高的量程（150–420 cm，和助跑摸高同一把尺）就当没设；目标和扣篮线一样高时只画一条。
+- `domain/profile.ts`：档案读数加 `target`（`目标摸高`，同一量程与同一句报错）。
+- `components/ReachHero.tsx`（首页那张图）：线按目标画、标签写「目标 330」，两条线不一样时把扣篮线画成更细的
+  灰色虚线并标「扣篮线 320」；差多少、进度条、读屏文案都跟着走；点这条线的标签就跳去「我的」改。
+- `domain/vanes.ts`：`reachVanes` 多返回一个 `cmY(cm)`，让第二条线也能落在柱子上。
+- `domain/goal.ts`：`goalSummary` 多收 `lineSource`，达到时说「已经摸到目标线」；`state/goal.ts` 用目标线做预测。
+- `components/TouchChart.tsx` / `app/(tabs)/history.tsx` / `app/history/[metric].tsx`：摸高曲线、图例、文字和
+  图表的目标线都按目标线画，没设目标时照旧写扣篮线。
+- `app/(tabs)/me.tsx`：扣篮目标一节新增「目标摸高（cm）· 主页那条线」，留空就用扣篮线，下面一行说明当前按哪条线算。
+- `i18n/en.ts`：新增词条都配了英文。
+- 测试：新增 `domain/__tests__/goalLine.test.ts`；`profile.test.ts` 加目标读数与越界；`ReachHero.test.tsx` 加
+  目标线、超过目标、两条线一样高、点标签进「我的」四组；`me.test.tsx` 加「填目标 → 保存 → 清空后回到扣篮线」；
+  `dunkHome.test.tsx` 加首页、历史曲线、指标页三处按目标线读；`goal.test.ts` 加目标线措辞；
+  `migrations.test.ts` 版本钉从 21 改到 22，`injury.test.ts` 的旧库用例补 drop 新列，`repo.test.ts` 的默认运动员
+  多一个 `target_touch_cm: null`。
+- `README.md` / `README.en.md`、`site/index.html` 与 `site/i18n.js`：扣篮诊断那一行写上可设目标摸高线；
+  `docs/system-design.md` 的数据模型里 `athlete` 一行补目标摸高。
+
+## 2027-01-01 · feat(advice): 训练建议改成一套本地规则库，每条规则带条件、出处和缺数据处理
+
+`domain/advice.ts` 原来是一串 if：数字和话写在一起，加一条建议就得改那段函数，也没写清每个数字从哪本书来。
+这一版把它拆成「事实」和「规则」两层：`domain/rules.ts` 是一张规则表，`domain/advice.ts` 只把训练页手上的东西
+凑成一张 `RuleFacts` 交进去。规则全是纯函数——不读时钟、不读网络、不写库，所以离线能用，同一份同步数据在
+哪台设备上都是同一句话。
+
+- `domain/rules.ts`（新增）：`RuleFacts` 事实快照（今天、准备度、伤病、两条每日负荷、减载周、目标日、今天这堂
+  课调完以后的脚触地与跳深、深蹲 ÷ 体重、体重、摸高记录）、`RULES` 19 条规则、`runRules`（warn → info → good，
+  同级按表内顺序），每条规则带 `id`、`source`（书里的页码或仓库里已有的阈值）和 `when` / `say`。新增的规则：
+  `jump-cap`（今天计划触地 > 140 次）、`plyo-spacing`（昨天刚跳过、今天又要跳）、`strength-base`（今天有跳深但
+  深蹲 1RM < 1.5 × 体重）、`heavy-athlete`（体重 > 100 kg 还在练跳跃）、`reach-gain` / `reach-technique`
+  （上次摸高的助跑加成，≤ 2.6 cm 提示练助跑节奏）、`reach-down`（最近一次摸高比前 ≥ 3 次的均值低 > 5 %，也算
+  疲劳信号）。已有的 12 条（减载周、连续疲劳、准备度三态、CMJ 掉幅、睡眠告警、睡眠没记、负荷高/正常、伤病、
+  赛前减量）搬到规则表里，文字和阈值没有改。
+- `domain/advice.ts`：只留 `AdviceInput` → `toFacts` → `sessionAdvice`；`AdviceInput` 新增 `today`、`plan`、
+  `squatRatio`、`bodyMassKg`、`reach`，`loads` 从「渲染好的文字」换成 `{ key, name, entries }` 的每日负荷，规则
+  自己读数字。`AdviceItem` 多了 `id` 和 `source`。
+- `domain/plan.ts`：新增 `plannedContacts(session)`，脚触地按 summarizeWorkout 与 jumpLoads 同样的口径数
+  （单腿组 ×2），课后和课前的数字能对上。
+- `domain/load.ts` / `state/load.ts`：`LoadKey`（`session` / `jump`）提到 domain，`NamedLoad` 带 `key`；规则按
+  key 找跳跃负荷，换语言也不会认错。
+- `app/(tabs)/train.tsx`：训练页在 `load()` 里多取一次已缓存的诊断（`cachedDiagnosis`）拿深蹲 ÷ 体重，把今天
+  这堂课（准备度、伤病调整之后）的脚触地与跳深、体重、这期计划的摸高记录一起交给 `sessionAdvice`。
+- `docs/advice-rules.md`（新增）：规则表（id / 什么时候说 / 级别 / 出处）、阈值和它们在哪、数据不够时怎么办、
+  加一条规则的步骤、已知缺口（没有训练状态与赛季字段、01 表 19.6 的中/高两列 OCR 坏了、没有每日自感问卷）。
+- `i18n/en.ts`：新增 8 条中文词条都配了英文，规则表的出处用英文缩写、不进词典。
+- 测试：新增 `domain/__tests__/rules.test.ts`（每条规则一份触发数据、全部未知时只出两条「去记数据」的提示、
+  缺数据不出判断、分级排序、同一份数据任何顺序都给出同样的行、跳跃间隔与摸高基线的边界）、
+  `scripts/__tests__/rules.test.ts`（文档和 `RULES` 的 id 一一对应）；`domain/__tests__/advice.test.ts` 按新的
+  `AdviceInput` 重写，`plan.test.ts` 补 `plannedContacts` 一组。
+- `README.md` / `README.en.md`、`site/index.html` 与 `site/i18n.js`、`docs/system-design.md`：训练那一行和产品页
+  写明训练建议由本地规则库给出，并指到 `docs/advice-rules.md`。
+
+## 2027-01-01 · feat(workout): 每节课记开始时间，并可录入原地到三步助跑的摸高
+
+新增需求 1：每次训练课要能记录开始时间，还能选择是否可录入跳跃指标，四种可选（原地摸高、一步助跑摸高、
+两步助跑摸高、三步助跑摸高），单位 cm。另外把 `ref/爆发力训练设计.pages` 的科普课笔记读进设计里：原地起跳
+触地约 500 ms、助跑第一步约 300 ms、第二步约 200 ms（步子越多越吃 SSC）、热身后的弹跳高度本身就是 OTS 的
+监控项，所以这四级摸高按「一节课一组同时测」记，而不是当成新的测试日。
+
+- `db/migrations.ts` v21：`workout.start_time`（本地 `HH:mm`；null 表示用 App 自己按下开始的那一刻）和
+  `workout.reach`（JSON：`stand` / `step1` / `step2` / `step3`，cm）；只追加，不动旧迁移。
+- `domain/dates.ts`：`toClock`、`parseClock`（认 `18:30`、`9:05`、`18.30`、`1830`、全角冒号，认不出来按项目
+  约定返回 `{ ok: false, problem }`）、`atClock`（某天某时刻的本地时间）。
+- `domain/load.ts`：`clockMinutes(date, clock, finishedAt)`，按运动员填的开始时间算到结束的分钟（1–240 分钟
+  才算数），课后卡的「训练时长」优先用它预填，sRPE × 时长不受 App 什么时候打开影响。
+- `domain/reach.ts`（新增）：四种摸高的名称、`reachProblem`（150–420 cm，和助跑摸高同一把尺）、
+  `reachEntries`、`reachGain`（助跑里最好的一次 − 原地）、`reachNote`（「助跑加成 12.0 cm：最好的一次比原地高」）；
+  注释里写明出处。
+- `db/training.ts`：`Workout.startTime` / `Workout.reach`、`setWorkoutStartTime`、`setWorkoutReach`；坏掉的
+  JSON 当没有记录（课照常打开），格子里不是数字的项丢掉。
+- `app/workout/[date].tsx`：标题行显示「{clock} 开始」；课后卡新增「开始时间」（留空或与 App 自己的一致时列里
+  仍是 null）和「摸高」区——点「录摸高」才展开四个输入框，失焦即存，离开页面时把还没失焦的也写进库；关掉会清掉
+  这节课的记录，先弹确认。
+- `i18n/en.ts`：新增的中文词条都配了英文。
+- 测试：新增 `domain/__tests__/reach.test.ts`、`app/__tests__/workoutReach.test.tsx`（内存库驱动课后整条流程：
+  填开始时间 → 时长跟着变 → 展开摸高 → 失焦保存 → 越界拒绝 → 未失焦也落库 → 重开读回 → 确认后清空）；
+  `dates.test.ts`、`load.test.ts`、`db/__tests__/training.test.ts` 各加一组。`migrations.test.ts` 的版本钉从
+  20 改到 21（v21 就是这两列），两个模拟旧库的用例补上 drop 新列的语句。
+
+## 2027-01-01 · docs: README 与产品页补上开始时间和摸高
+
+- `README.md` / `README.en.md`：训练那一行补「每节课记开始时间、测了摸高可录原地到三步助跑（cm）、训练时长按
+  开始时间预填」。
+- `site/index.html` + `site/i18n.js`（中文页面和英文字典一一对应）：训练板块和诊断循环第 5 步「记录」都写上
+  开始时间和摸高。
+
+## 2027-01-01 · docs: README、系统设计和产品页同步到睡眠监控与伤病、负荷曲线
+
+上面五条功能改完后，把文档和产品页的说法对齐，中英文都改：
+
+- `README.md` / `README.en.md`：功能表里「恢复」改成「睡眠时长、睡眠分数」；「训练」改成训练块、
+  手动选训练项、每周确认减载、训练建议、伤病记录、负荷和睡眠曲线；膝盖评分那套说法删掉。
+- `docs/system-design.md`：`Recovery` 一行改成睡眠时长和睡眠分数，并注明旧的 HRV、静息心率、呼吸频率只留历史；
+  准备度那一行改成「昨晚的睡眠时长和睡眠分数对比个人基线」，数据模型里的 `recovery_daily` 也只写睡眠时长和睡眠分数。
+- `docs/privacy.md`：Apple 健康权限一栏改成「读取睡眠时长和睡眠分数」，不再写静息心率和心率变异性。
+- `site/index.html` 与 `site/i18n.js`（中文页面 + 英文词典一一对应）：恢复板块写睡眠时长和睡眠分数（2 项）；
+  训练板块写手动选训练项（力量和田径跑跳、字母序、带分组编号）、每周自定减载、练前看训练建议、练后填 RPE 和时长、
+  再记一条伤病；历史板块加载荷与睡眠曲线；诊断循环第 4、5 步改成训练建议和伤病记录。
+
+## 2027-01-01 · feat(load): 「生成负荷曲线」按区间画负荷与睡眠
+
+需求 5：点「生成负荷曲线」，生成指定区间内的负荷和睡眠变化曲线，算法参考 ref 与知识总结。
+
+- `domain/load.ts` 新增 `loadSeries(loads, from, to)`：每天一条 `{date, load, acute, chronic, acwr}`，
+  急性 = 7 天 EWMA、慢性 = 28 天 EWMA、比值在满 28 天后给出（和 `acwrOn` 同一套算法，测试里逐值比对）；
+  平均线始终用全部历史算，所以只画 7 天也能看到真实的负荷比。
+- `state/load.ts` 新增 `loadCurves()`：加载负荷序列，并把睡眠时长 / 分数按天补齐（没记的日子留空）。
+- 新界面 `app/load.tsx`（标题「负荷曲线」）：区间选 7 / 28 / 90 天，四张图依次是每日负荷、急性与慢性 EWMA、
+  负荷比（ACWR，1.5 画虚线；文案仍只说「比习惯的高还是低，不是受伤风险」）、睡眠时长与睡眠分数，
+  每张图下面有区间合计/均值；训练页负荷行加「生成负荷曲线 ›」入口。
+- 测试：`domain/__tests__/load.test.ts` 加 `loadSeries` 三条用例。
+
+## 2027-01-01 · feat(workout): 训练项可手动选择，按字母序并带分组编号
+
+需求 4：每次训练内容由用户手动选训练项 —— 力量与田径跑跳动作、按字母顺序、组数/次数自己填、不涉及负重就是自重（bw）、要有分组编号。
+
+- 新增动作库 `domain/exercises.ts`：36 个动作（深蹲/硬拉/臀推/分腿蹲/提踵/卧推/推举/划船/引体… + 10–30 m 冲刺、飞跑 30 m、
+  A/B-skip、Pogo、踝跳、跨栏跳、跳箱、跳深、跨步跳、单腿连续跳、助跑起跳、助跑摸高等）。按 `code` 排（就是英文名的
+  snake_case，所以中英文界面顺序一致、字母序稳定），每个动作自带默认组数/次数，`loaded` 标记要不要填重量，
+  没标记的就是自重 bw。
+- `Prescription` 增加 `group`（分组编号）；`SessionItems` 显示成 `A1 · 杠铃后蹲` 这样，和纸质训练记录一致。
+- 新表列 `workout.items`（迁移 v20）：手选的训练项存 JSON，null 表示仍用计划的课表；
+  `workout/[date]` 有 items 就用它，没有就用计划项（换动作的 swaps 仍作用于计划项）。
+- 新界面 `app/workout/items.tsx`（标题「今天的训练项」）：左边可改组数/次数、删项，右边是带搜索的动作库（字母序），
+  保存时按顺序写回分组字母；训练记录页顶部加「选今天的训练项 ›」入口。
+- `templates.exerciseIn` 找不到模板动作时回落动作库，所以手动加进来的动作也会被算进跳跃次数。
+- 测试：新增 `domain/__tests__/exercises.test.ts`、`app/__tests__/workoutItems.test.tsx`（选、改、存一整条流程）；
+  `LATEST_VERSION` 期望 19 → 20，迁移测试回调脚本补 `workout.items`。
+
+## 2027-01-01 · feat(plan): 减载周由用户每周确认，并新增训练前的「训练建议」
+
+需求 3：每个训练周是否是减载周必须每次由用户给出；每次训练前点「训练建议」，按关键指标给本次课的注意事项。
+
+- `PlanSettings.weekMarks`（迁移 v19 给 `plan` 加 `week_marks`）：每周的答案按**日历周**记（周一为键），
+  没答过的周就是「未答」，不再由模板或疲劳自动决定。`weekMark(plan, date)` 读答案，
+  `planDay` 对答「是」的周套用减载规格（组数 ×0.6、RPE −1.5、取消最大强度），**不推后后面的计划**。
+- `db/training.ts` 新增 `setWeekMark`；训练页去掉自动插入减载周的流程（原来的 `insertDeload` 与 `plan.deloads`
+  保留，用于已有数据和旧记录）。
+- 训练页新增「这周是减载周吗？」卡（是 / 不照计划），未回答时「开始训练」不可点并说明原因；
+  疲劳连击 3 次仍给建议，但改成「把本周设为减载周」按钮，减载与否由用户点。
+- 新增 `domain/advice.ts` 的 `sessionAdvice()`：只读准备度、睡眠、7/28 天负荷、伤病、本周是否减载、离目标日天数，
+  给出 good/info/warn 三级条目；训练页加「训练建议」按钮（展开/收起）。
+- 测试：新增 `domain/__tests__/advice.test.ts`，`plan.test.ts` 加周减载用例，`db/__tests__/modules.test.ts` 加 `setWeekMark`
+  用例；`modules.test.tsx` 的减载用例改写成「问一周 → 答否/答是」；`LATEST_VERSION` 期望 18 → 19，
+  迁移测试的回滚脚本补上 `injury` 表与 `plan.week_marks` 列。
+
+## 2027-01-01 · feat(injury): 训练伤病记录改为 OSTRC 式结构与新的记录界面
+
+需求 2：本次训练课开始时的伤病情况要格式化，说清身体部位和疼痛/恢复程度，用标准科学的记录方法。
+
+- 记录方法定在 `domain/injury.ts`：**部位**（OSIICS 式 12 个分区，分下肢/非下肢）+ **疼痛 0–10**（NPRS）+
+  **对训练的影响 0–3**（OSTRC 过度使用伤问卷的四级，Clarsen 2013）+ **发生方式**（一次动作引起 / 逐渐出现）。
+  阈值沿用疼痛监测模型（Silbernagel 2007）：≤2 照常，>5 或影响 2 级 → 这次跳跃减半、不做跳深，≥7 或影响 3 级 → 停止加负荷；
+  晨起比练前高、或连续两次红灯 → 停止。**只有下肢部位会减跳跃**，上肢记录照记不误但不动训练。
+- 新表 `injury`（迁移 v18）：`knee_pain` 的旧记录由 `adoptKneePain()` 一次性搬过来（疼痛换算成影响级别），
+  旧表只读保留；迁移只在真正升级的那次启动跑一次搬运，所以已升级的库启动不多查任何东西。
+- `domain/injury.ts` 取代 `domain/pain.ts`：`injuryStatus / adjustForInjury / recentInjuries / createInjuryIndex`；
+  `Adjustment.cause` 由 `'knee'` 改为 `'injury'`，`adjustmentBadge` 的 `kneeReasons` 改为 `injuryReasons`。
+- 新界面 `app/injury.tsx`（部位、疼痛、影响、发生方式的表单 + 最近一周的记录与红灯原因），
+  入口在训练页的「本次课伤病」卡和训练记录页的「记录今天的伤病」；首页的问句由「今早膝盖几分」改为「今早某部位几分」，
+  影响与发生方式沿用上一条记录，只答疼痛。
+- 训练记录页：当天已记过伤病时保留「训练中{部位}最疼几分」一键打分（只改疼痛，0 次读库），否则指向新界面。
+- 测试：`domain/__tests__/injury.test.ts`、`db/__tests__/injury.test.ts`（含旧数据迁移用例）重写，
+  `knee.test.tsx`、`target/floor/training/athleteData/backup/migrations/workoutPerf` 跟着更新；
+  `LATEST_VERSION` 期望由 17 改为 18。
+- 修复两处新暴露的问题：迁移的 `CREATE TABLE/INDEX` 用 `IF NOT EXISTS`（重复启动不再报 “already exists”），
+  `repair()` 能识别 `INSERT OR IGNORE INTO`。
+
+## 2027-01-01 · feat(recovery)!: 每日监控改为睡眠时长和睡眠分数
+
+需求 1：睡眠时长单位 h、睡眠分数无量纲，都是 Apple Watch / iPhone 的采集结果，手动输入。
+
+- `domain/recovery.ts`：`RecoveryDay` 只剩 `sleep` / `sleepScore`，`RECOVERY_CODES = rec_sleep / rec_sleep_score`。
+  准备度只看睡眠：不足 6 小时、或低于自己近 7 天的范围算一次警告；睡眠分数低于 60、或低于自己近 7 天的范围也算一次；
+  一个警告 = `fair`，两个 = `poor`。删掉只服务 HRV 的 30 天对数基线、7 天趋势、"连续两次偏低"那套判断，
+  `createRecoveryIndex` 改为同样的两项判断（与 `readRecovery` 逐日一致，测试里逐日比对）。
+- `domain/metrics.ts`：`RECOVERY_METRICS` 改为 睡眠 `rec_sleep` + 睡眠分数 `rec_sleep_score`（0–100）；
+  旧的 `rec_hrv` / `rec_rhr` / `rec_resp` 移进 `RETIRED_RECOVERY_METRICS`，仍留在 `METRICS` 里，
+  所以旧记录在「历史」照旧能看（迁移只追加、历史不丢）；恢复分类副标题改成「睡眠时长 · 睡眠分数」。
+- `domain/healthImport.ts`：只认「睡眠」和「睡眠分数」（分数先匹配，免得把睡眠分数当成睡眠时长）；示例文本同步。
+- `domain/geminiVision.ts`：识读字段改为 `sleep_hours` / `sleep_score`。
+- `app/recovery/index.tsx`、`app/recovery/health.tsx`、`app/(tabs)/train.tsx`、`app/backup.tsx`：界面与快捷指令步骤同步；
+  没有单位的指标输入框不再显示空括号。
+- 测试：重写 `domain/__tests__/recovery.test.ts`、`healthImport.test.ts`、`geminiVision` 的恢复用例，
+  其余测试里 `saveRecoveryDay` 的 hrv/rhr/resp 改成 sleep/sleepScore。
+  **期望值变化的原因就是监控项本身变了**（CLAUDE.md 规则 2 要求说明理由）。
+
+## 2027-01-01 · refactor(i18n): 只保留中英文
+
+- 删除德语词典 `mobile/src/i18n/de.ts` 和 `README.de.md`；`Lang` 只剩 `zh` / `en`，语言选择里不再有 Deutsch。
+- `i18n/index.ts`：去掉德语专用分支（小数逗号 `value()` / `decimal()`、`speechLanguage` 的 `de-DE`、`isLang`、`langFromLocales`）。
+- `domain/dates.ts` 的 `WEEKDAYS` 去掉德语行。
+- 测试跟着去掉德语期望值：`i18n/__tests__/i18n.test.ts`、`lazy.test.ts`、`names.test.ts`、`dictionaries.test.ts`（只校验英文词典）、`app/__tests__/translations.test.tsx`（德语小节与德语小数逗号用例删除）、`language.test.tsx`、`state/__tests__/lang.test.tsx`、`domain/__tests__/athletes.test.ts`、`healthImport.test.ts`。

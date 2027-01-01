@@ -39,6 +39,8 @@ export type Prescription = {
   /** Counted as jumps in the training report. Defaults to true for plyo and reactive work. */
   jump?: boolean;
   cue?: string;
+  /** Group letter of a session the athlete picked by hand: the list reads A1, A2, B1 … like their paper log. */
+  group?: string;
 };
 
 export type SessionTemplate = { code: string; name: string; focus: string; items: Prescription[] };
@@ -95,17 +97,31 @@ export type PlanBlock = {
   declined?: string[];
 };
 
+/** One week's answer to "is this a deload week?"; `week` is the Monday of that calendar week. */
+export type WeekMark = { week: ISODate; deload: boolean };
+
 export type PlanSettings = {
   templateCode: string;
   startDate: ISODate;
   weekdays: number[];
   /** First days of 7-day deload weeks inserted after repeated fatigue; each pushes the rest of the plan back a week. */
   deloads?: ISODate[];
+  /**
+   * Whether each training week is a deload week, as the athlete answered it. Nothing is assumed: a week with no entry
+   * has not been answered yet, and no week is made a deload week without an answer.
+   */
+  weekMarks?: WeekMark[];
   /** Block plans only: the blocks in order. The first starts with the plan. */
   blocks?: PlanBlock[];
   /** The athlete's dunk goal date (see domain/goal.ts): the taper before it and the dunk test on it. */
   goalDate?: ISODate | null;
 };
+
+/** What the athlete answered for the calendar week `date` falls in: undefined while it is still unanswered. */
+export function weekMark(s: PlanSettings, date: ISODate): boolean | undefined {
+  const monday = mondayOf(date);
+  return (s.weekMarks ?? []).find((m) => m.week === monday)?.deload;
+}
 
 export type PlannedSession = {
   date: ISODate;
@@ -207,14 +223,17 @@ export function planDay(t: PlanTemplate, s: PlanSettings, date: ISODate): Planne
   if (slot < 0) return null;
   // The taper replaces whatever the week planned, an inserted deload included.
   const tapered = goal === 'taper' ? { goal } : {};
+  // A week the athlete marked as a deload week is trained light, whichever block or week it is (see `weekMark`).
+  const marked = weekMark(s, date) === true;
   const block = t.blocks ? blockAt(s, planDate) : null;
   if (t.blocks && block) {
     const bt = t.blocks[block.type];
-    const spec = goal ? TAPER : inserted ? (bt.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD) : bt.weeks[block.week];
+    const deload = bt.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD;
+    const spec = goal ? TAPER : inserted || marked ? deload : bt.weeks[block.week];
     const session = blockSession(bt, slot, s.blocks![block.index].extras ?? []);
     return { date, week, phase: spec.phase, session: scaleSession(session, spec), ...(inserted ? { inserted } : {}), block, ...tapered };
   }
-  const spec = goal ? TAPER : inserted ? (t.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD) : t.weeks[week % t.weeks.length];
+  const spec = goal ? TAPER : inserted || marked ? (t.weeks.find((w) => w.phase === 'deload') ?? INSERTED_DELOAD) : t.weeks[week % t.weeks.length];
   return { date, week, phase: spec.phase, session: scaleSession(t.sessions[slot % t.sessions.length], spec), ...(inserted ? { inserted } : {}), ...tapered };
 }
 
@@ -325,8 +344,8 @@ export function planFinished(t: PlanTemplate, s: PlanSettings, date: ISODate): b
 /** Share of sets kept on a fatigued day: total volume about −30%. */
 export const FATIGUE_SET_FACTOR = 0.7;
 
-/** A change to a planned exercise; `cause` is set when the knee, not general fatigue, called for it. */
-export type Adjustment = { code: string; name: string; change: string; cause?: 'knee' };
+/** A change to a planned exercise; `cause` is set when an injury, not general fatigue, called for it. */
+export type Adjustment = { code: string; name: string; change: string; cause?: 'injury' };
 
 /**
  * The "readiness low → cut volume" rule: on a fatigued day, skip maximal-intensity work, cut every
@@ -410,4 +429,14 @@ export function summarizeWorkout(session: SessionTemplate, logs: LoggedSet[]): W
   const planned = new Set(session.items.flatMap((p) => Array.from({ length: p.sets }, (_, i) => `${p.code}#${i + 1}`)));
   const setsDone = logs.filter((l) => planned.has(`${l.exercise_code}#${l.set_no}`)).length;
   return { setsDone, setsPlanned: planned.size, jumps, volumeKg: Math.round(volumeKg) };
+}
+
+/**
+ * Foot contacts the session plans: jump sets × reps, a single-leg set twice, counted the way `summarizeWorkout` and
+ * `jumpLoads` count them. Read before the session, against the per-session guide (domain/injury.ts JUMP_GUIDE).
+ */
+export function plannedContacts(session: SessionTemplate): number {
+  let n = 0;
+  for (const p of session.items) if (isJump(p)) n += p.sets * p.reps * (p.perSide ? 2 : 1);
+  return n;
 }

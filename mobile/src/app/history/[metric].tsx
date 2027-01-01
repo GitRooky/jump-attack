@@ -3,6 +3,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
+import { BodyTestMetricHistory } from '@/components/bodyTestHistory';
 import { FadeIn, PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
 import { Empty, LoadFailed, Loading } from '@/components/ui';
@@ -11,7 +12,9 @@ import { fastestSetLoads, listVbtSets } from '@/db/vbt';
 import { judgeChange, onPoorDay, trendBaseline } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
 import { dunkLine } from '@/domain/dunk';
+import { goalLine } from '@/domain/goalLine';
 import { APPROACH_TOUCH, changeTone, formatValue, getMetric, metricColor, resultNote } from '@/domain/metrics';
+import { isBodyTestCode } from '@/domain/bodyTests';
 import { previousSameTiming, TIMING_NOTE, type Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -41,8 +44,15 @@ type LoadedMetric = {
 type TimedResult = SessionResult & { timing: Timing };
 type RowItem = { r: TimedResult; prev: TimedResult | null | undefined };
 
-export default function MetricHistory() {
+export default function MetricHistoryRoute() {
   const { metric } = useLocalSearchParams<{ metric: string }>();
+  const code = metric ?? '';
+  // 体测 numbers live in their own table (body_test), not in test_result: same page, their own numbers.
+  if (isBodyTestCode(code)) return <BodyTestMetricHistory code={code} />;
+  return <MetricHistory metric={code} />;
+}
+
+function MetricHistory({ metric }: { metric: string }) {
   const def = getMetric(metric);
   const color = def ? metricColor(def) : colors.accent;
   const db = useSQLiteContext();
@@ -139,8 +149,10 @@ export default function MetricHistory() {
   if (!derived) return <Loading />;
 
   const { results, poor, mixed, baseNote, note, latest, sinceFirst, verdict, recentPoints, rows } = derived;
-  // Touch heights are read against the dunk line.
-  const line = def.code === APPROACH_TOUCH.code && current ? dunkLine(current.rim_height_cm, current.dunk_clearance_cm) : null;
+  // Touch heights are read against the goal line: the athlete's target when set, else the dunk line.
+  const goal = def.code === APPROACH_TOUCH.code && current ? goalLine(current.target_touch_cm ?? null, dunkLine(current.rim_height_cm, current.dunk_clearance_cm)) : null;
+  const line = goal?.line ?? null;
+  const target = goal?.source === 'target';
 
   const header = (
     <View style={styles.header}>
@@ -161,12 +173,22 @@ export default function MetricHistory() {
           ) : (
             note(latest) && <Text style={styles.note}>{note(latest)}</Text>
           )}
-          {line != null && <Text style={styles.note}>{latest.best < line ? tr('离扣篮线 {line} cm 还差 {line2} cm', { line, line2: decimal((line - latest.best), 1) }) : tr('已过扣篮线 {line} cm', { line })}</Text>}
+          {line != null && (
+            <Text style={styles.note}>
+              {target
+                ? latest.best < line
+                  ? tr('离目标 {line} cm 还差 {line2} cm', { line, line2: decimal(line - latest.best, 1) })
+                  : tr('已过目标 {line} cm', { line })
+                : latest.best < line
+                  ? tr('离扣篮线 {line} cm 还差 {line2} cm', { line, line2: decimal(line - latest.best, 1) })
+                  : tr('已过扣篮线 {line} cm', { line })}
+            </Text>
+          )}
 
           <TrendChart
             color={color}
             points={recentPoints}
-            target={line != null ? { value: line, label: tr('扣篮线 {line}', { line }) } : undefined}
+            target={line != null ? { value: line, label: target ? tr('目标 {line}', { line }) : tr('扣篮线 {line}', { line }) } : undefined}
           />
 
           <View style={[styles.tableRow, styles.tableHead]}>

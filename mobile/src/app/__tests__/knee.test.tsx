@@ -1,10 +1,10 @@
-// Knee pain end to end against an in-memory database: finish a jump session and score the knee, answer the next
+// Injury records end to end against an in-memory database: finish a jump session, log the injury, answer the next
 // morning on the home screen, then the next session comes with fewer jumps.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Alert, Text } from 'react-native';
 
+import { listInjuries, saveInjury } from '@/db/injury';
 import { migrate } from '@/db/migrations';
-import { listPain } from '@/db/pain';
 import { addTrial, ensureSession, getAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { getWorkout, startPlan } from '@/db/training';
@@ -84,7 +84,7 @@ beforeAll(async () => {
   await startPlan(mockDb, 1, { templateCode: BLOCK_PLAN_CODE, startDate: '2026-11-02', weekdays: [1, 3, 5], blocks: [{ start: '2026-11-02', type: 'reactive' }] });
 });
 
-it('counts the day’s jumps after training and asks how the knee was', async () => {
+it('counts the day’s jumps after training and points at the injury log', async () => {
   // Three approach-touch attempts before training count too.
   await ensureSession(mockDb, 'touch', 1, 'approach_touch');
   for (const v of [310, 312, 314]) await addTrial(mockDb, { session_id: 'touch', value: v });
@@ -99,29 +99,35 @@ it('counts the day’s jumps after training and asks how the knee was', async ()
   await act(async () => {});
 
   expect(texts(r.root)).toContain('今天跳了 33 次（NSCA 每节参考：初级 80–100，中级 100–120，高级 120–140）');
-  await act(async () => byLabel(r.root, '训练中膝盖最疼几分 6 分').props.onPress());
-  expect(await listPain(mockDb, 1)).toEqual([{ date: '2026-11-02', kind: 'session', score: 6 }]);
+  // With nothing logged today the summary offers the injury screen instead of a pain scale.
+  await act(async () => r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '记录今天的伤病')).props.onPress());
+  expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/injury', params: { date: '2026-11-02' } });
 });
 
-it('asks about the knee the next morning on the home screen', async () => {
+it('asks how the site is the next morning on the home screen', async () => {
+  await saveInjury(mockDb, 1, { date: '2026-11-02', kind: 'session', site: 'knee', pain: 6, impact: 0, onset: 'overuse' });
   jest.setSystemTime(new Date(2026, 10, 3, 8));
   const r = await render(<Home />);
-  expect(texts(r.root)).toContain('今早膝盖几分');
-  await act(async () => byLabel(r.root, '今早膝盖几分 1 分').props.onPress());
+  expect(texts(r.root)).toContain('今早膝 / 髌腱几分');
+  await act(async () => byLabel(r.root, '今早膝 / 髌腱几分 1 分').props.onPress());
   await act(async () => {});
-  expect(texts(r.root)).toContain('训练中膝盖 6 分，超过 5 分：这次跳跃减半，不做跳深');
+  expect(texts(r.root)).toContain('膝 / 髌腱：6 分，不影响训练；这次跳跃减半，不做跳深');
+  expect(await listInjuries(mockDb, 1)).toEqual([
+    { date: '2026-11-02', kind: 'session', site: 'knee', pain: 6, impact: 0, onset: 'overuse' },
+    { date: '2026-11-03', kind: 'morning', site: 'knee', pain: 1, impact: 0, onset: 'overuse' },
+  ]);
 });
 
 it('halves the next session’s jumps and says why', async () => {
   jest.setSystemTime(new Date(2026, 10, 4, 17)); // Wednesday
   const r = await render(<Train />);
   const t = texts(r.root);
-  expect(t).toContain('膝盖疼，已减跳跃');
+  expect(t).toContain('有伤病，已减跳跃');
   expect(t).toContain('连续跨栏跳：4 组 → 2 组');
 
   await act(async () => r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((x) => x.props.children === '开始训练')).props.onPress());
   const plan = await mockDb.getFirstAsync<{ id: number }>('SELECT id FROM plan');
   const workout = await getWorkout(mockDb, plan!.id, '2026-11-04');
-  expect(workout?.adjustments.filter((a) => a.cause === 'knee').length).toBeGreaterThan(0);
-  expect(workout?.reason).toContain('训练中膝盖 6 分');
+  expect(workout?.adjustments.filter((a) => a.cause === 'injury').length).toBeGreaterThan(0);
+  expect(workout?.reason).toContain('膝 / 髌腱：6 分');
 });

@@ -1,4 +1,4 @@
-import { Link, router, type Href } from 'expo-router';
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,27 +8,27 @@ import { DayStateRow } from '@/components/dunk';
 import { DunkSummary } from '@/components/DunkPanel';
 import { openDunkTest } from '@/components/dunkTests';
 import { Icon } from '@/components/Icon';
-import { nextLayout, PressScale, Rise, Turn } from '@/components/motion';
+import { ExtraRow } from '@/components/moduleRows';
+import { PressScale, Rise } from '@/components/motion';
 import { ScoreScale } from '@/components/ScoreScale';
 import { ReachHero } from '@/components/ReachHero';
 import { AdjustmentNote } from '@/components/training';
 import { useDemoActions, useTabTopEdges } from '@/components/DemoBanner';
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
-import { listPain, setPain } from '@/db/pain';
+import { listInjuries, saveInjury } from '@/db/injury';
 import { dayState, RIM_CM, type DayState, type DunkDiagnosis } from '@/domain/dunk';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { attemptSummary, BALL_NAME, type AttemptSummary } from '@/domain/dunkAttempts';
-import { kneeStatus, PAIN_HINT, PAIN_LIMIT, type PainEntry } from '@/domain/pain';
+import { injuryStatus, PAIN_HINT, PAIN_LIMIT, recentInjuries, siteName, type InjuryEntry } from '@/domain/injury';
 import { nextSession, planDay, planFinished } from '@/domain/plan';
-import { CATEGORIES, SUPPORT_CATEGORIES, type CategoryDef } from '@/domain/metrics';
-import { tr } from '@/i18n';
+import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import {
   athleteProfileKey,
   bumpDbVersion,
   cachedDiagnosis,
   cachedDunkAttempts,
-  cachedPain,
+  cachedInjuries,
   cachedReadiness,
   cachedTraining,
 } from '@/state/dbCache';
@@ -39,10 +39,7 @@ import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, radius, text } from '@/theme';
 
 type Goal = { diagnosis: DunkDiagnosis; state: DayState; attempts: AttemptSummary | null; due: GoalText; readiness: DayReadiness; training: TrainingData | null };
-type HomeData = { goal: Goal; pain: PainEntry[] };
-
-const MAIN_CATEGORIES = CATEGORIES.filter((c) => !SUPPORT_CATEGORIES.includes(c.key));
-const SUPPORT_CATEGORY_LIST = CATEGORIES.filter((c) => SUPPORT_CATEGORIES.includes(c.key));
+type HomeData = { goal: Goal; injuries: InjuryEntry[] };
 
 /** Leads with how far the athlete is from dunking; every module below serves that. */
 export default function Home() {
@@ -52,7 +49,6 @@ export default function Home() {
   const topEdges = useTabTopEdges();
   const demo = useDemoActions();
   const [starting, setStarting] = useState(false);
-  const [supportOpen, setSupportOpen] = useState(false);
   const today = todayISO();
   const openMe = useCallback(() => router.push('/me'), []);
 
@@ -64,11 +60,11 @@ export default function Home() {
       cachedReadiness(db, athlete.id, day, syncEpoch),
       cachedDunkAttempts(db, athlete.id, syncEpoch),
       cachedTraining(db, athlete.id, syncEpoch),
-      cachedPain(db, athlete.id, syncEpoch),
+      cachedInjuries(db, athlete.id, syncEpoch),
     ]);
     const due = await loadGoalSummary(db, athlete, diagnosis, day);
     return {
-      pain: entries,
+      injuries: entries,
       goal: {
         diagnosis,
         state: dayState(readiness),
@@ -91,7 +87,7 @@ export default function Home() {
   });
 
   const goal = loaded?.goal ?? null;
-  const pain = loaded?.pain ?? [];
+  const injuries = loaded?.injuries ?? [];
 
   // Same as the training tab's start: begin (or reopen) today's workout with today's readiness, then open it.
   async function openToday(training: TrainingData) {
@@ -114,7 +110,20 @@ export default function Home() {
         {shownError ? <LoadFailed title={tr('首页没加载出来')} error={shownError} onRetry={() => (athleteError ? void reloadAthlete() : reload())} /> : !goal && <Loading />}
         {goal && (
           <View style={styles.goal}>
-            <ReachHero diagnosis={goal.diagnosis} standingReach={current?.standing_reach_cm ?? null} name={current?.name ?? ''} onSwitchAthlete={openMe} />
+            <ReachHero
+              diagnosis={goal.diagnosis}
+              standingReach={current?.standing_reach_cm ?? null}
+              name={current?.name ?? ''}
+              targetTouchCm={current?.target_touch_cm ?? null}
+              onSwitchAthlete={openMe}
+              onEditLine={openMe}
+            />
+            <BodyStats
+              heightCm={current?.height_cm ?? null}
+              bodyMassKg={current?.body_mass_kg ?? null}
+              standingReachCm={current?.standing_reach_cm ?? null}
+              onEdit={openMe}
+            />
             {goal.diagnosis.touch.value == null && current?.is_demo !== 1 && (
               <Card style={{ gap: 12 }}>
                 <Text style={text.heading}>{tr('还没有摸高记录')}</Text>
@@ -129,7 +138,7 @@ export default function Home() {
               <DunkSummary diagnosis={goal.diagnosis} />
             </Rise>
             <Rise index={2}>
-              <TodayCard training={goal.training} readiness={goal.readiness} pain={pain} today={today} starting={starting} onOpen={openToday} />
+              <TodayCard training={goal.training} readiness={goal.readiness} injuries={injuries} today={today} starting={starting} onOpen={openToday} />
             </Rise>
             <Rise index={2}>
               <GoalRow due={goal.due} />
@@ -141,17 +150,17 @@ export default function Home() {
         )}
 
         {current && (
-          <MorningKnee
-            entries={pain}
+          <MorningInjury
+            entries={injuries}
             today={today}
-            onPick={async (score) => {
+            onPick={async (entry) => {
               try {
-                await setPain(db, current.id, { date: today, kind: 'morning', score });
+                await saveInjury(db, current.id, entry);
                 bumpDbVersion(db);
-                const nextPain = await listPain(db, current.id);
-                setLoaded((prev) => (prev ? { ...prev, pain: nextPain } : prev));
+                const next = await listInjuries(db, current.id);
+                setLoaded((prev) => (prev ? { ...prev, injuries: next } : prev));
               } catch (e) {
-                console.error('Could not save morning knee pain:', e);
+                console.error('Could not save this morning’s injury:', e);
                 Alert.alert(tr('保存失败'), String(e));
               }
             }}
@@ -159,28 +168,31 @@ export default function Home() {
         )}
 
         <Rise index={2} style={{ gap: 12 }}>
-          <Text style={text.section}>{tr('训练和测试')}</Text>
+          <Text style={text.section}>{tr('训练')}</Text>
           {goal && <DayStateRow state={goal.state} />}
           <View style={styles.list}>
-            {MAIN_CATEGORIES.map((c) => (
-              <ModuleRow key={c.key} category={c} />
-            ))}
-            <PressScale accessibilityLabel={tr('辅助')} accessibilityState={{ expanded: supportOpen }} style={styles.support} onPress={() => {
-                nextLayout();
-                setSupportOpen((open) => !open);
-              }}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.supportTitle}>{tr('辅助')}</Text>
-                <Text style={styles.moduleSub} numberOfLines={1}>
-                  {SUPPORT_CATEGORY_LIST.map((c) => c.name).join(' · ')}
-                </Text>
-              </View>
-              <Turn open={supportOpen} turned={90}>
-                <Icon name="chevronRight" size={18} color={colors.textMuted} />
-              </Turn>
-            </PressScale>
-            {supportOpen && SUPPORT_CATEGORY_LIST.map((c) => <ModuleRow key={c.key} category={c} />)}
+            <ExtraRow
+              href="/exerciseLoad"
+              title={tr('动作负荷')}
+              subtitle={tr('每个动作的负重、次数和组数，选区间画三条曲线')}
+              icon="vbt"
+              color={colors.rim}
+              tile="#F8E3D8"
+            />
+          </View>
+        </Rise>
+
+        <Rise index={3} style={{ gap: 12 }}>
+          <Text style={text.section}>{tr('测试')}</Text>
+          <View style={styles.list}>
+            <ExtraRow
+              href="/tests"
+              title={tr('测试与体测')}
+              subtitle={tr('跳跃 · 速度 · VBT · 恢复 · 体测记录与指标曲线')}
+              icon="jump"
+              color="#2340C8"
+              tile="#E1E6FA"
+            />
           </View>
         </Rise>
       </ScrollView>
@@ -189,23 +201,29 @@ export default function Home() {
 }
 
 /**
- * The morning after training with knee pain recorded: how is it today? The pain-monitoring model reads this
- * against the morning before (domain/pain.ts).
+ * The morning after training with an injury logged: how is it today? The pain-monitoring model reads this against
+ * the morning before (domain/injury.ts). The impact and how it started carry over from the last record of the site.
  */
-function MorningKnee({ entries, today, onPick }: { entries: PainEntry[]; today: string; onPick: (score: number) => void }) {
-  const askedYesterday = entries.some((e) => e.kind === 'session' && e.date === addDays(today, -1));
-  if (!askedYesterday) return null;
-  const morning = entries.find((e) => e.kind === 'morning' && e.date === today)?.score ?? null;
-  const knee = morning != null ? kneeStatus(entries, today) : null;
+function MorningInjury({ entries, today, onPick }: { entries: InjuryEntry[]; today: string; onPick: (e: InjuryEntry) => void }) {
+  const last = recentInjuries(entries, addDays(today, -1)).at(-1);
+  if (!last || last.date !== addDays(today, -1)) return null;
+  const morning = entries.find((e) => e.kind === 'morning' && e.date === today && e.site === last.site) ?? null;
+  const status = morning ? injuryStatus(entries, today) : null;
   return (
     <Card style={{ gap: 8 }}>
-      <ScoreScale label={tr('今早膝盖几分')} value={morning} onPick={onPick} hint={tr(PAIN_HINT)} warnAbove={PAIN_LIMIT} />
-      {knee?.reasons.map((r) => (
-        <Text key={r} style={[text.muted, (knee.light === 'red' || knee.light === 'stop') && { color: colors.warn }]}>
+      <ScoreScale
+        label={tr('今早{site}几分', { site: siteName(last.site) })}
+        value={morning?.pain ?? null}
+        onPick={(pain) => onPick({ ...last, date: today, kind: 'morning', pain })}
+        hint={tr(PAIN_HINT)}
+        warnAbove={PAIN_LIMIT}
+      />
+      {status?.reasons.map((r) => (
+        <Text key={r} style={[text.muted, (status.light === 'red' || status.light === 'stop') && { color: colors.warn }]}>
           {r}
         </Text>
       ))}
-      {knee?.light === 'green' && <Text style={text.muted}>{tr('膝盖没问题，照常练。')}</Text>}
+      {status?.light === 'green' && <Text style={text.muted}>{tr('没有红灯，照常练。')}</Text>}
     </Card>
   );
 }
@@ -217,14 +235,14 @@ function MorningKnee({ entries, today, onPick }: { entries: PainEntry[]; today: 
 function TodayCard({
   training,
   readiness,
-  pain,
+  injuries,
   today,
   starting,
   onOpen,
 }: {
   training: TrainingData | null;
   readiness: DayReadiness;
-  pain: PainEntry[];
+  injuries: InjuryEntry[];
   today: ISODate;
   starting: boolean;
   onOpen: (training: TrainingData) => void;
@@ -253,8 +271,8 @@ function TodayCard({
   }
 
   const workout = workouts.find((w) => w.date === today);
-  const knee = kneeStatus(pain, today);
-  const shown = sessionFor(planned, workout, readiness.readiness, knee?.light);
+  const injury = injuryStatus(injuries, today);
+  const shown = sessionFor(planned, workout, readiness.readiness, injury?.light);
   const label = workout?.finishedAt ? tr('查看训练记录') : workout ? tr('继续训练') : tr('开始今日训练');
   return (
     <Card style={{ gap: 12 }}>
@@ -272,7 +290,7 @@ function TodayCard({
         adjustments={shown.adjustments}
         reason={workout ? workout.reason : readiness.signals.join(tr('；')) || null}
         dropPct={workout ? workout.cmjDrop : readiness.dropPct}
-        kneeReasons={knee?.reasons}
+        injuryReasons={injury?.reasons}
       />
       {planned.goal === 'test' ? (
         // The test day's own actions (touch test, dunk attempts) live on the training tab.
@@ -324,31 +342,49 @@ function AttemptsRow({ summary: s }: { summary: AttemptSummary | null }) {
   );
 }
 
-function ModuleRow({ category: c }: { category: CategoryDef }) {
-  const href = c.href as Href | null;
-  const row = (
-    <View style={[styles.module, !href && styles.moduleDisabled]}>
-      <View style={[styles.tile, { backgroundColor: c.tile }]}>
-        <Icon name={c.icon} size={22} color={c.color} />
+/**
+ * The body the numbers are read against — height, weight and standing reach as 我的 has them — so the athlete sees
+ * what the diagnosis, the dunk line and the load numbers are working from. Tap to fill in or change them.
+ */
+function BodyStats({
+  heightCm,
+  bodyMassKg,
+  standingReachCm,
+  onEdit,
+}: {
+  heightCm: number | null;
+  bodyMassKg: number | null;
+  standingReachCm: number | null;
+  onEdit: () => void;
+}) {
+  const items = [
+    { label: tr('身高'), value: heightCm, unit: 'cm' },
+    { label: tr('体重'), value: bodyMassKg, unit: 'kg' },
+    { label: tr('站立摸高'), value: standingReachCm, unit: 'cm' },
+  ];
+  const missing = items.some((i) => i.value == null);
+  return (
+    <PressScale accessibilityLabel={tr('身高、体重和站立摸高')} scale={0.98} onPress={onEdit}>
+      <View style={styles.body}>
+        {items.map((i) => (
+          <View key={i.label} style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.bodyLabel}>{i.label}</Text>
+            <View style={styles.bodyValueRow}>
+              <Text style={[styles.bodyValue, i.value == null && { color: colors.textFaint }]}>
+                {i.value == null ? '—' : decimal(i.value, Number.isInteger(i.value) ? 0 : 1)}
+              </Text>
+              {i.value != null && <Text style={styles.bodyUnit}>{i.unit}</Text>}
+            </View>
+          </View>
+        ))}
+        <Icon name="chevronRight" size={18} color={colors.textMuted} />
       </View>
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={styles.moduleTitle}>{c.name}</Text>
-        <Text style={styles.moduleSub} numberOfLines={1}>
-          {c.subtitle}
-        </Text>
-      </View>
-      {href ? <Icon name="chevronRight" size={18} color={colors.textMuted} /> : <Text style={styles.moduleSub}>{tr('即将上线')}</Text>}
-    </View>
-  );
-  return href ? (
-    <Link href={href} asChild>
-      <PressScale accessibilityLabel={c.name}>{row}</PressScale>
-    </Link>
-  ) : (
-    <View accessibilityState={{ disabled: true }}>{row}</View>
+      {missing && <Text style={[text.caption, styles.bodyHint]}>{tr('还没有填的，在「我的」里补上。')}</Text>}
+    </PressScale>
   );
 }
 
+/** 动作负荷: one exercise's weight, reps and sets across days, from the sets logged in the workouts. */
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 20, paddingTop: 12, gap: 24 },
@@ -359,10 +395,13 @@ const styles = StyleSheet.create({
   tag: { fontSize: 12, fontWeight: '700' },
   list: { gap: 10 },
   module: { backgroundColor: colors.surface, borderRadius: radius.row, minHeight: 68, paddingHorizontal: 14, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  moduleDisabled: { opacity: 0.5 },
   tile: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   moduleTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
   moduleSub: { color: colors.textMuted, fontSize: 12 },
-  support: { minHeight: 52, paddingHorizontal: 14, paddingVertical: 10, borderRadius: radius.row, borderWidth: 1, borderColor: colors.border, flexDirection: 'row', alignItems: 'center', gap: 14 },
-  supportTitle: { color: colors.textMuted, fontSize: 14, fontWeight: '700' },
+  body: { backgroundColor: colors.surface, borderRadius: radius.row, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  bodyLabel: { color: colors.textMuted, fontSize: 12 },
+  bodyValueRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
+  bodyValue: { color: colors.text, fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  bodyUnit: { color: colors.textMuted, fontSize: 12, fontWeight: '400' },
+  bodyHint: { marginTop: 4 },
 });

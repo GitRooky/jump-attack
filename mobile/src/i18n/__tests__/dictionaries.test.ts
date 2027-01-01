@@ -1,5 +1,5 @@
 /**
- * Every Chinese text in the app has an English and a German translation, and nothing else is in the dictionaries.
+ * Every Chinese text in the app has an English translation, and nothing else is in the dictionary.
  * The texts are found in the source: string literals with Chinese in them (tr() keys and module-level data that is
  * translated where it is shown), and the Chinese of the WebView pages (media/*Html.ts). A line marked
  * `i18n-ignore`, or the line after such a comment, is left out, and so are the migrations: their SQL is data.
@@ -8,7 +8,6 @@ import fs from 'fs';
 import path from 'path';
 import ts from 'typescript';
 
-import { de } from '../de';
 import { en } from '../en';
 import { htmlTexts } from '..';
 
@@ -63,26 +62,23 @@ function scan(): Found {
 const found = scan();
 const placeholders = (s: string) => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
 
-describe.each([
-  ['English', en],
-  ['German', de],
-])('%s dictionary', (_, dict) => {
+describe('English dictionary', () => {
   it('translates every Chinese text in the app', () => {
-    const missing = [...found.keys].filter(([k]) => !(k in dict)).map(([k, at]) => `${at} ${k}`);
+    const missing = [...found.keys].filter(([k]) => !(k in en)).map(([k, at]) => `${at} ${k}`);
     expect(missing).toEqual([]);
   });
 
   it('has no texts the app no longer uses', () => {
-    expect(Object.keys(dict).filter((k) => !found.keys.has(k))).toEqual([]);
+    expect(Object.keys(en).filter((k) => !found.keys.has(k))).toEqual([]);
   });
 
   it('keeps every {placeholder} of the Chinese text', () => {
-    const wrong = Object.entries(dict).filter(([k, v]) => placeholders(k).join() !== placeholders(v).join());
+    const wrong = Object.entries(en).filter(([k, v]) => placeholders(k).join() !== placeholders(v).join());
     expect(wrong).toEqual([]);
   });
 
   it('has no Chinese left in a translation', () => {
-    expect(Object.entries(dict).filter(([, v]) => CHINESE.test(v))).toEqual([]);
+    expect(Object.entries(en).filter(([, v]) => CHINESE.test(v))).toEqual([]);
   });
 });
 

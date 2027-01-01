@@ -98,6 +98,32 @@ export function toISODateTime(d: Date): string {
   return `${toISODate(d)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
+/** The local clock time of an instant, e.g. "18:30": when a training session was started. */
+export function toClock(d: Date): string {
+  if (!Number.isFinite(d.getTime())) return '';
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+/**
+ * A typed clock time as "HH:mm": "18:30", and the ways it gets typed in a hurry — "9:05", "18.30", "1830", a
+ * full-width colon. Anything else answers `{ ok: false, problem }` rather than a wrong time.
+ */
+export function parseClock(raw: string): { ok: true; clock: string } | { ok: false; problem: string } {
+  const t = raw.trim().replace(/[：.]/g, ':');
+  const m = /^(\d{1,2})(?::?(\d{2}))$/.exec(t);
+  const h = m ? Number(m[1]) : NaN;
+  const min = m ? Number(m[2]) : NaN;
+  if (!m || h > 23 || min > 59) return { ok: false, problem: tr('开始时间按 18:30 这样填') };
+  return { ok: true, clock: `${pad2(h)}:${pad2(min)}` };
+}
+
+/** The local instant of a calendar day at a clock time; an invalid time gives an invalid Date. */
+export function atClock(date: ISODate, clock: string): Date {
+  const parsed = parseClock(clock);
+  if (!parsed.ok || !Number.isFinite(dateToDayNum(date))) return new Date(NaN);
+  return new Date(`${date}T${parsed.clock}:00`);
+}
+
 export function addDays(date: ISODate, n: number): ISODate {
   if (!Number.isFinite(n)) return '';
   const base = dateToDayNum(date);
@@ -130,7 +156,6 @@ export const WEEKDAY_NAMES = ['一', '二', '三', '四', '五', '六', '日'];
 const WEEKDAYS: Record<Lang, string[]> = {
   zh: WEEKDAY_NAMES,
   en: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
-  de: ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'],
 };
 
 /** Short weekday names, Monday first, in the current language. */

@@ -11,9 +11,6 @@ describe('the athlete a fresh install starts with', () => {
     setLang('en');
     expect(athleteName('我自己')).toBe('Me');
     expect(greeting('我自己')).toBe('Hi');
-    setLang('de');
-    expect(athleteName('我自己')).toBe('Ich');
-    expect(greeting('我自己')).toBe('Hallo');
   });
 });
 
