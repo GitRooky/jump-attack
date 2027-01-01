@@ -430,3 +430,13 @@ export function summarizeWorkout(session: SessionTemplate, logs: LoggedSet[]): W
   const setsDone = logs.filter((l) => planned.has(`${l.exercise_code}#${l.set_no}`)).length;
   return { setsDone, setsPlanned: planned.size, jumps, volumeKg: Math.round(volumeKg) };
 }
+
+/**
+ * Foot contacts the session plans: jump sets × reps, a single-leg set twice, counted the way `summarizeWorkout` and
+ * `jumpLoads` count them. Read before the session, against the per-session guide (domain/injury.ts JUMP_GUIDE).
+ */
+export function plannedContacts(session: SessionTemplate): number {
+  let n = 0;
+  for (const p of session.items) if (isJump(p)) n += p.sets * p.reps * (p.perSide ? 2 : 1);
+  return n;
+}

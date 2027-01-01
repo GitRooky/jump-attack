@@ -14,6 +14,9 @@ import { tr } from '@/i18n';
 
 export type DailyLoad = { date: ISODate; load: number };
 
+/** The two loads kept apart: the session (RPE × minutes) and jump contacts for the knees. */
+export type LoadKey = 'session' | 'jump';
+
 /** λ = 2 ÷ (N + 1): 7 days acute, 28 days chronic. */
 export const ACUTE_LAMBDA = 2 / (7 + 1);
 export const CHRONIC_LAMBDA = 2 / (28 + 1);

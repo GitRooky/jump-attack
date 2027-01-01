@@ -13,6 +13,7 @@ import {
   planFinished,
   planPosition,
   planWeekOf,
+  plannedContacts,
   scaleSession,
   setProblem,
   summarizeWorkout,
@@ -172,6 +173,21 @@ describe('summarizeWorkout', () => {
       { exercise_code: 'calf_raise', set_no: 1, reps: 12, load_kg: null, rpe: null },
     ]);
     expect(s).toEqual({ setsDone: 4, setsPlanned: 13, jumps: 5, volumeKg: 1000 });
+  });
+
+  it('counts the foot contacts a session plans the same way, single-leg sets twice', () => {
+    const session: SessionTemplate = {
+      code: 'X',
+      name: 'x',
+      focus: 'x',
+      items: [
+        { code: 'pogo', name: 'pogo', kind: 'plyo', sets: 3, reps: 10 },
+        { code: 'single', name: 'single', kind: 'reactive', sets: 2, reps: 6, perSide: true },
+        { code: 'back_squat', name: '深蹲', kind: 'strength', sets: 4, reps: 5 },
+      ],
+    };
+    expect(plannedContacts(session)).toBe(3 * 10 + 2 * 6 * 2);
+    expect(plannedContacts({ ...session, items: [session.items[2]] })).toBe(0);
   });
 });
 

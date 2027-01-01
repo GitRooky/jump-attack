@@ -1703,7 +1703,7 @@ export const en: Record<string, string> = {
   '侧对手机了': 'Side-on to the phone',
   '正在打开相机': 'Opening the camera',
 
-  // domain/advice.ts（每次训练前的建议：只读已有的指标）
+  // domain/rules.ts（训练建议规则库：每条规则一个条件、一段话、一个出处；domain/advice.ts 把当天数据交给它跑）
   '本周是减载周：组数约 −40%，RPE −1.5，取消最大强度，把复测留到周末。': 'This is a deload week: about −40% of the sets, RPE −1.5, no maximal work, and leave the retest for the weekend.',
   '最近 {streak} 次测量都有疲劳信号：这周考虑按减载周练。': '{streak} readings in a row show fatigue: consider making this a deload week.',
   '今天按疲劳处理：总量减约 30%，取消最大强度练习。': 'Treated as a fatigued day: about −30% of the volume, no maximal work.',
@@ -1712,6 +1712,14 @@ export const en: Record<string, string> = {
   '今天 CMJ 比近期均值低 {pct}%（超过 {FATIGUE_DROP}% 算疲劳）。': 'Today’s CMJ is {pct}% below its recent average (more than {FATIGUE_DROP}% counts as fatigue).',
   '昨晚睡眠还没记：记一次，睡眠时长的判断会更准。': 'Last night’s sleep is not logged: log it and the sleep call gets sharper.',
   '离目标日还有 {days} 天：赛前减量期，量减半、强度不变。': '{days} days to the goal: taper time, half the volume and the same intensity.',
+  '今天计划 {contacts} 次脚触地，超过每节参考上限 {JUMP_WARN} 次：拆成两次课，或减掉几组。': 'Today plans {contacts} foot contacts, past the {JUMP_WARN} a session should carry: split it into two sessions or drop a few sets.',
+  '昨天刚跳过：超等长课之间留够 48 小时（跳完 48–72 小时内跳跃表现会低）。': 'You jumped yesterday: leave 48 hours between plyometric sessions (jump performance stays lower for 48–72 hours afterwards).',
+  '深蹲 1RM 只有体重的 {r} 倍，不到 {low} 倍：跳深先不做，先把力量补上。': 'The squat 1RM is {r}× body weight, under {low}×: leave depth jumps for now and build the strength first.',
+  '体重 {mass} kg 超过 {HEAVY_KG} kg：超等长按低量、低强度设计，跳深要谨慎。': 'At {mass} kg, over {HEAVY_KG} kg: design plyometrics with low volume and low intensity, and be careful with depth jumps.',
+  '上次摸高（{date}）：原地 {stand} cm，助跑最好 {best} cm，助跑加成 {gain} cm。': 'Last touch heights ({date}): {stand} cm standing, {best} cm with the best run-up, a run-up gain of {gain} cm.',
+  '助跑只多跳了 {gain} cm：篮球运动员平均多 {good} ± 3.1 cm，练一下助跑节奏和倒数第二步。': 'The run-up adds only {gain} cm: basketball players average {good} ± 3.1 cm, so work on the approach rhythm and the next-to-last step.',
+  '助跑没有比原地高（低 {down} cm）：先练助跑节奏和倒数第二步。': 'The run-up is no higher than standing (lower by {down} cm): work on the approach rhythm and the next-to-last step first.',
+  '这次摸高最高 {best} cm，比前 {n} 次的平均低 {pct}%：也算一个疲劳信号。': 'The best touch this time was {best} cm, {pct}% under the average of the previous {n}: another fatigue signal.',
   // app/(tabs)/train.tsx：每周减载确认与训练建议
   '训练建议': 'Session advice',
   '收起训练建议': 'Hide the advice',

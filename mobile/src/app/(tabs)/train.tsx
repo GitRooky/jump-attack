@@ -15,7 +15,7 @@ import { setWeekMark } from '@/db/training';
 import { addDays, daysBetween, mondayOf, shortDate, weekday, weekdayNames, type ISODate } from '@/domain/dates';
 import { sessionAdvice, type AdviceItem } from '@/domain/advice';
 import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
-import { blockPosition, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, weekDays, weekMark } from '@/domain/plan';
+import { blockPosition, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, plannedContacts, weekDays, weekMark } from '@/domain/plan';
 import { APPROACH_TOUCH } from '@/domain/metrics';
 import { loadNote } from '@/domain/load';
 import { injuryStatus, type InjuryEntry } from '@/domain/injury';
@@ -27,18 +27,29 @@ import { acceptBlockSuggestion, declineBlockSuggestion, loadBlockAdvice, type Bl
 import {
   athleteProfileKey,
   bumpDbVersion,
+  cachedDiagnosis,
   cachedInjuries,
   cachedReadiness,
   cachedTraining,
   cachedTrainingLoads,
 } from '@/state/dbCache';
+import type { NamedLoad } from '@/state/load';
 import { useSyncEpoch } from '@/state/sync';
 import { beginWorkout, sessionFor, todayISO, type DayReadiness, type TrainingData } from '@/state/training';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts, radius, text } from '@/theme';
 
 type LoadLine = { text: string; high: boolean };
-type Loaded = { data: TrainingData | null; readiness: DayReadiness & { streak: number }; advice: BlockAdvice; injuries: InjuryEntry[]; loads: LoadLine[] };
+type Loaded = {
+  data: TrainingData | null;
+  readiness: DayReadiness & { streak: number };
+  advice: BlockAdvice;
+  injuries: InjuryEntry[];
+  /** The two daily loads themselves: the advice rules read the numbers, the card reads their lines. */
+  loads: NamedLoad[];
+  /** Back-squat 1RM ÷ body mass from the diagnosis; null without both numbers. */
+  squatRatio: number | null;
+};
 
 export default function Train() {
   const db = useSQLiteContext();
@@ -52,15 +63,16 @@ export default function Train() {
   const load = useCallback(async (): Promise<Loaded> => {
     const athlete = current!;
     const day = todayISO();
-    const [data, readiness, injuries, loads] = await Promise.all([
+    const [data, readiness, injuries, loads, diagnosis] = await Promise.all([
       cachedTraining(db, athlete.id, syncEpoch),
       cachedReadiness(db, athlete.id, day, syncEpoch),
       cachedInjuries(db, athlete.id, syncEpoch),
       cachedTrainingLoads(db, athlete.id, syncEpoch),
+      cachedDiagnosis(db, athlete, syncEpoch),
     ]);
     const advice = data ? await loadBlockAdvice(db, athlete, data, day, syncEpoch) : { diagnosis: null, suggestion: null };
-    const notes = loads.map((l) => loadNote(l.name, l.entries, day)).filter((n): n is LoadLine => n != null);
-    return { data, readiness, advice, injuries, loads: notes };
+    const squatRatio = diagnosis.metrics.find((m) => m.key === 'squat_ratio')?.value ?? null;
+    return { data, readiness, advice, injuries, loads, squatRatio };
   }, [db, current, syncEpoch]);
 
   const { data: loaded, error, reload } = useAsyncLoad<Loaded>({
@@ -87,7 +99,8 @@ export default function Train() {
     );
   }
 
-  const { data, readiness, advice, injuries, loads } = loaded;
+  const { data, readiness, advice, injuries, loads, squatRatio } = loaded;
+  const loadLines = loads.map((l) => loadNote(l.name, l.entries, today)).filter((n): n is LoadLine => n != null);
 
   return (
     <SafeAreaView style={styles.screen} edges={topEdges}>
@@ -101,6 +114,8 @@ export default function Train() {
               advice={advice}
               injuries={injuries}
               loads={loads}
+              squatRatio={squatRatio}
+              bodyMassKg={current?.body_mass_kg ?? null}
               today={today}
               selected={selected}
               onSelect={setSelected}
@@ -149,7 +164,7 @@ export default function Train() {
           ) : (
             <>
               <Text style={text.title}>{tr('训练')}</Text>
-              <ReadinessCard readiness={readiness} loads={loads} />
+              <ReadinessCard readiness={readiness} loads={loadLines} />
               <Card style={{ gap: 12 }}>
                 <Text style={text.section}>{tr('还没有训练计划')}</Text>
                 <Text style={text.muted}>{tr('选一个模板，按你的训练日生成每周的训练。每次练之前测一次 CMJ，状态差时自动减量。')}</Text>
@@ -169,6 +184,8 @@ function PlanView({
   advice,
   injuries,
   loads,
+  squatRatio,
+  bodyMassKg,
   today,
   selected,
   onSelect,
@@ -181,7 +198,9 @@ function PlanView({
   readiness: DayReadiness & { streak: number };
   advice: BlockAdvice;
   injuries: InjuryEntry[];
-  loads: LoadLine[];
+  loads: NamedLoad[];
+  squatRatio: number | null;
+  bodyMassKg: number | null;
   today: ISODate;
   selected: ISODate;
   onSelect: (d: ISODate) => void;
@@ -228,6 +247,10 @@ function PlanView({
   const isToday = selected === today;
   const injury = injuryStatus(injuries, selected);
   const shown = planned ? sessionFor(planned, workout, isToday ? readiness.readiness : null, injury?.light) : null;
+  // The load lines the readiness card shows; the advice rules read the same numbers behind them (domain/rules.ts).
+  const loadLines = loads.map((l) => loadNote(l.name, l.entries, today)).filter((n): n is LoadLine => n != null);
+  // Today's session as it will be trained: what the jump rules read (foot contacts, depth jumps).
+  const todayJump = isToday && shown ? { contacts: plannedContacts(shown.session), depthJump: shown.session.items.some((p) => p.code === 'depth_jump') } : null;
   const next = planned ? null : nextSession(template, plan, addDays(selected, 1));
   // A rest day today can take a session missed earlier this week.
   const missed = isToday && !planned ? missedThisWeek(template, plan, workouts.map((w) => w.date), today) : [];
@@ -261,7 +284,7 @@ function PlanView({
         onShift={(n) => onSelect(addDays(selected, n * 7))}
       />
 
-      {isToday && <ReadinessCard readiness={readiness} loads={loads} />}
+      {isToday && <ReadinessCard readiness={readiness} loads={loadLines} />}
 
       {isToday && (
         <Card style={{ gap: 6 }}>
@@ -300,11 +323,16 @@ function PlanView({
       {isToday && (
         <AdviceCard
           items={sessionAdvice({
+            today,
             readiness,
             injury,
             loads,
             deloadWeek: weekDeload === true,
             daysToGoal: plan.goalDate ? daysBetween(today, plan.goalDate) : null,
+            plan: todayJump,
+            squatRatio,
+            bodyMassKg,
+            reach: workouts.map((w) => ({ date: w.date, reach: w.reach })),
           })}
         />
       )}
