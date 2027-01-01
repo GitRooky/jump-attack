@@ -9,8 +9,8 @@ import { exportBackup, restoreBackup } from '@/db/backup';
 import { LATEST_VERSION } from '@/db/migrations';
 import { agoText, describeBackup, exportedAtText, parseBackup } from '@/domain/backup';
 import { tr } from '@/i18n';
-import { pickBackupText, shareBackupFile } from '@/sync/files';
-import { lastBackupAligned, rememberBackupAligned } from '@/sync/lastBackup';
+import { pickBackupFile, shareBackupFile } from '@/sync/files';
+import { lastBackupAligned, rememberBackupAligned, rememberLoadedBackup } from '@/sync/lastBackup';
 import { useSync } from '@/state/sync';
 import { colors, text } from '@/theme';
 
@@ -59,16 +59,16 @@ export default function BackupScreen() {
 
   async function restoreFile() {
     if (restoringRef.current) return;
-    let picked: string | null;
+    let picked: Awaited<ReturnType<typeof pickBackupFile>>;
     try {
-      picked = await pickBackupText();
+      picked = await pickBackupFile();
     } catch (e) {
       console.error('Could not read backup file:', e);
       Alert.alert(tr('没有恢复'), e instanceof Error ? e.message : String(e));
       return;
     }
     if (picked == null) return;
-    const parsed = parseBackup(picked, LATEST_VERSION);
+    const parsed = parseBackup(picked.text, LATEST_VERSION);
     if (!parsed.ok) {
       Alert.alert(tr('没有恢复'), parsed.problem);
       return;
@@ -102,6 +102,8 @@ export default function BackupScreen() {
               }
               await sync.dataReplaced();
               await rememberBackupAligned(parsed.backup.exported_at);
+              // 「保存全部」 writes back into this file, so its name is kept with the device.
+              await rememberLoadedBackup(picked.name);
               setAligned(parsed.backup.exported_at);
               Alert.alert(tr('已恢复'), sync.email ? tr('下次同步时会把它备份到云端。') : tr('在这台设备改完后，记得再导出一份到 iCloud 云盘，另一台设备才能拿到最新的。'));
             } catch (e) {
