@@ -2411,4 +2411,27 @@ export const en: Record<string, string> = {
 
   // app/(tabs)/index.tsx：首页的体测记录入口
   '1RM · 测力台 · Keiser，按天手录，画多指标曲线': '1RM · force plate · Keiser, typed in per day, plotted together',
+
+  // app/exerciseLoad.tsx（动作负荷：从训练记录里读每组的负重、次数和组数）
+  '动作负荷': 'Exercise load',
+  '每个动作的负重、次数和组数，选区间画三条曲线': 'Weights, reps and sets of each exercise, drawn as three lines over a stretch of days',
+  '动作负荷没加载出来': 'Exercise load didn’t load',
+  '还没有记过任何一组': 'No sets logged yet',
+  '在训练页把每组的重量和次数记下来，这里就会列出练过的动作和它们的变化。': 'Log each set’s weight and reps on the training tab and every exercise you have trained shows up here, with how it moved.',
+  '选一个动作，看它在区间里的负重、次数和组数怎么变。': 'Pick an exercise to see its weight, reps and sets across the chosen stretch of days.',
+  '练过的动作（{n} 个）': 'Exercises trained ({n})',
+  '按最近一次练排；数字是记过的全部日子、组数和最重的一组。': 'Most recently trained first; the numbers are all the days logged, the sets, and the heaviest set.',
+  '{days} 天 · {sets} 组 · 最近 {date}': '{days} days · {sets} sets · last {date}',
+  '最重 {v} kg': 'heaviest {v} kg',
+  '自重': 'Bodyweight',
+  '{name} · 三个维度': '{name} · three lines',
+  '{from} – {to}，共 {n} 天练了它。': '{from} – {to}, trained on {n} days.',
+  '这段区间里没有练过这个动作，换个大一点的区间。': 'This exercise wasn’t trained in that stretch of days: pick a longer one.',
+  '负重（当天最重的一组，kg）': 'Weight (heaviest set of the day, kg)',
+  '这个动作一直是自重，没有负重可画。': 'This exercise has only ever been bodyweight, so there is no weight to draw.',
+  '次数（当天合计）': 'Reps (day’s total)',
+  '组数（当天）': 'Sets (day’s total)',
+  '区间合计': 'Over the range',
+  '{sessions} 天 · {sets} 组 · {reps} 次': '{sessions} days · {sets} sets · {reps} reps',
+  '最重的一组 {v} kg，总容量 {vol} kg（次数 × 重量）。': 'Heaviest set {v} kg, total volume {vol} kg (reps × weight).',
 };

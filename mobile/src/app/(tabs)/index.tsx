@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { DayStateRow } from '@/components/dunk';
 import { DunkSummary } from '@/components/DunkPanel';
 import { openDunkTest } from '@/components/dunkTests';
-import { Icon } from '@/components/Icon';
+import { Icon, type IconName } from '@/components/Icon';
 import { nextLayout, PressScale, Rise, Turn } from '@/components/motion';
 import { ScoreScale } from '@/components/ScoreScale';
 import { ReachHero } from '@/components/ReachHero';
@@ -173,6 +173,7 @@ export default function Home() {
               <ModuleRow key={c.key} category={c} />
             ))}
             <BodyTestRow />
+            <ExerciseLoadRow />
             <PressScale accessibilityLabel={tr('辅助')} accessibilityState={{ expanded: supportOpen }} style={styles.support} onPress={() => {
                 nextLayout();
                 setSupportOpen((open) => !open);
@@ -338,25 +339,53 @@ function AttemptsRow({ summary: s }: { summary: AttemptSummary | null }) {
   );
 }
 
-/** 体测数据记录: hand-typed 1RM, force-plate and Keiser numbers, plotted against each other. Not a metric category. */
-function BodyTestRow() {
+/** A module that is not a metric category: the body-test log and the per-exercise load curves. */
+function ExtraRow({ href, title, subtitle, icon, color, tile }: { href: Href; title: string; subtitle: string; icon: IconName; color: string; tile: string }) {
   return (
-    <Link href="/bodytest" asChild>
-      <PressScale accessibilityLabel={tr('体测数据记录')}>
+    <Link href={href} asChild>
+      <PressScale accessibilityLabel={title}>
         <View style={styles.module}>
-          <View style={[styles.tile, { backgroundColor: colors.accentTile }]}>
-            <Icon name="trend" size={22} color={colors.accent} />
+          <View style={[styles.tile, { backgroundColor: tile }]}>
+            <Icon name={icon} size={22} color={color} />
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={styles.moduleTitle}>{tr('体测数据记录')}</Text>
+            <Text style={styles.moduleTitle}>{title}</Text>
             <Text style={styles.moduleSub} numberOfLines={1}>
-              {tr('1RM · 测力台 · Keiser，按天手录，画多指标曲线')}
+              {subtitle}
             </Text>
           </View>
           <Icon name="chevronRight" size={18} color={colors.textMuted} />
         </View>
       </PressScale>
     </Link>
+  );
+}
+
+/** 体测数据记录: hand-typed 1RM, force-plate and Keiser numbers, plotted against each other. */
+function BodyTestRow() {
+  return (
+    <ExtraRow
+      href="/bodytest"
+      title={tr('体测数据记录')}
+      subtitle={tr('1RM · 测力台 · Keiser，按天手录，画多指标曲线')}
+      icon="trend"
+      color={colors.accent}
+      tile={colors.accentTile}
+    />
+  );
+}
+
+/** 动作负荷: one exercise's weight, reps and sets across days, from the sets logged in the workouts. */
+function ExerciseLoadRow() {
+  return (
+    <ExtraRow
+      href="/exerciseLoad"
+      title={tr('动作负荷')}
+      subtitle={tr('每个动作的负重、次数和组数，选区间画三条曲线')}
+      icon="vbt"
+      color={colors.rim}
+      tile="#F8E3D8"
+    />
   );
 }
 

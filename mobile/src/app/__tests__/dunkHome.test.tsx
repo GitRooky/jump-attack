@@ -101,6 +101,8 @@ describe('before any test', () => {
     const r = await render(<Home />);
     expect(r.root.findAll((n) => n.props.accessibilityLabel === '体测数据记录').length).toBeGreaterThan(0);
     expect(texts(r.root)).toContain('1RM · 测力台 · Keiser，按天手录，画多指标曲线');
+    expect(r.root.findAll((n) => n.props.accessibilityLabel === '动作负荷').length).toBeGreaterThan(0);
+    expect(texts(r.root)).toContain('每个动作的负重、次数和组数，选区间画三条曲线');
   });
 
   it('keeps the history tab empty but tells how to get a touch curve', async () => {

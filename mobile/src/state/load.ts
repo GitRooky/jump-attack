@@ -1,8 +1,9 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
-import { listLoggedSets, listSessionLoads, listTestJumpDays } from '@/db/load';
+import { listExerciseSets, listLoggedSets, listSessionLoads, listTestJumpDays } from '@/db/load';
 import { listRecoveryDays } from '@/db/recovery';
 import { toISODate, type ISODate } from '@/domain/dates';
+import type { ExerciseSetRow } from '@/domain/exerciseLoad';
 import { jumpLoads, loadSeries, sessionLoad, type DailyLoad, type LoadKey, type LoadPoint } from '@/domain/load';
 import type { RecoveryDay } from '@/domain/recovery';
 import { exerciseIn } from '@/domain/templates';
@@ -19,6 +20,12 @@ export async function loadTrainingLoads(db: SQLiteDatabase, athleteId: number): 
     { key: 'session', name: tr('整体负荷'), entries: sessions.map((s) => ({ date: day(s.started_at), load: sessionLoad(s.minutes, s.rpe)! })) },
     { key: 'jump', name: tr('跳跃负荷'), entries: jumpLoads(sets.map((s) => ({ date: day(s.started_at), reps: s.reps, exercise: exerciseIn(s.template_code, s.exercise_code) })), tests) },
   ];
+}
+
+/** Every logged set, for the 动作负荷 screen: one exercise's weight, reps and sets across days. */
+export async function loadExerciseSets(db: SQLiteDatabase, athleteId: number): Promise<ExerciseSetRow[]> {
+  const rows = await listExerciseSets(db, athleteId);
+  return rows.map((r) => ({ date: r.date, templateCode: r.template_code, code: r.exercise_code, reps: r.reps, loadKg: r.load_kg }));
 }
 
 export type LoadCurves = {

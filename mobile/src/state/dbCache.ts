@@ -9,11 +9,12 @@ import type { ISODate } from '@/domain/dates';
 import type { DunkDiagnosis } from '@/domain/dunk';
 import type { DunkAttempt } from '@/domain/dunkAttempts';
 import type { InjuryEntry } from '@/domain/injury';
+import type { ExerciseSetRow } from '@/domain/exerciseLoad';
 import type { RecoveryDay } from '@/domain/recovery';
 import { getLang } from '@/i18n';
 
 import { loadBodyTest, type BodyTestData } from './bodyTest';
-import { loadTrainingLoads, type NamedLoad } from './load';
+import { loadExerciseSets, loadTrainingLoads, type NamedLoad } from './load';
 import { loadReadiness, loadTraining, type DayReadiness, type TrainingData } from './training';
 
 type CacheEntry = { version: number; syncEpoch: number; lang: string; value: unknown };
@@ -177,4 +178,8 @@ export function cachedRecoveryDays(db: SQLiteDatabase, athleteId: number, syncEp
 
 export function cachedBodyTest(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<BodyTestData> {
   return getCached(db, `bodytest:${athleteId}`, syncEpoch, () => loadBodyTest(db, athleteId));
+}
+
+export function cachedExerciseSets(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<ExerciseSetRow[]> {
+  return getCached(db, `exercisesets:${athleteId}`, syncEpoch, () => loadExerciseSets(db, athleteId));
 }

@@ -74,3 +74,20 @@ export async function listLoggedSets(db: SQLiteDatabase, athleteId: number): Pro
     athleteId,
   );
 }
+
+/**
+ * Every set the athlete has logged, with its day, plan template, load and reps: the raw numbers behind 动作负荷
+ * (domain/exerciseLoad.ts), which reads one exercise's weight, reps and sets across days.
+ */
+export async function listExerciseSets(
+  db: SQLiteDatabase,
+  athleteId: number,
+): Promise<{ date: ISODate; template_code: string; exercise_code: string; reps: number; load_kg: number | null }[]> {
+  return db.getAllAsync(
+    `SELECT w.date, p.template_code, l.exercise_code, l.reps, l.load_kg
+     FROM set_log l JOIN workout w ON w.id = l.workout_id JOIN plan p ON p.id = w.plan_id
+     WHERE p.athlete_id = ?
+     ORDER BY w.date, l.set_no, l.id`,
+    athleteId,
+  );
+}
