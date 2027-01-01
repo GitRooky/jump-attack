@@ -60,8 +60,9 @@ describe('migrate on the web, where every handle to the file shares one connecti
     // v14 is athlete.is_demo; v15 adds workout.swaps; v16 adds trial_session_value and _local_sync_state; v17 adds
     // trial_track; v18 adds injury; v19 adds plan.week_marks; v20 adds workout.items; v21 adds workout.start_time and
     // workout.reach; v22 adds athlete.target_touch_cm; v23 adds the body_test and body_test_metric tables; v24 adds
-    // athlete.height_cm; v25 adds the day_session and session_template tables; v26 adds the daily_load table.
-    expect(LATEST_VERSION).toBe(26);
+    // athlete.height_cm; v25 adds the day_session and session_template tables; v26 adds the daily_load table; v27 adds
+    // day_session.rpe and day_session.minutes.
+    expect(LATEST_VERSION).toBe(27);
     expect(await version(connection)).toBe(LATEST_VERSION);
     expect(await listAthletes(connection)).toHaveLength(1);
   });
@@ -78,6 +79,9 @@ describe('migrate on the web, where every handle to the file shares one connecti
       DROP TABLE injury;
       DROP TABLE body_test;
       DROP TABLE body_test_metric;
+      DROP TABLE daily_load;
+      DROP TABLE day_session;
+      DROP TABLE session_template;
       DROP INDEX trial_session_value;
       ALTER TABLE athlete DROP COLUMN goal_date;
       ALTER TABLE athlete DROP COLUMN is_demo;

@@ -19,7 +19,7 @@ import { isRetestWeek, nextBlockStart, retestCodes } from '@/domain/blocks';
 import { blockPosition, missedThisWeek, nextSession, PHASE_NAMES, planDay, planFinished, planPosition, planWeekOf, planWeeks, plannedContacts, weekDays, weekMark } from '@/domain/plan';
 import { plannedDayFor } from '@/domain/sessionPlan';
 import { APPROACH_TOUCH } from '@/domain/metrics';
-import { loadNote } from '@/domain/load';
+import { loadNote, loadOn } from '@/domain/load';
 import { injuryStatus, type InjuryEntry } from '@/domain/injury';
 import { DELOAD_STREAK } from '@/domain/readiness';
 import { STATUS_TEXT } from '@/domain/recovery';
@@ -296,8 +296,9 @@ function PlanView({
   const shown = planned ? sessionFor(planned, workout, isToday ? readiness.readiness : null, injury?.light) : null;
   // The load lines the readiness card shows; the advice rules read the same numbers behind them (domain/rules.ts).
   const loadLines = loads.map((l) => loadNote(l.name, l.entries, today)).filter((n): n is LoadLine => n != null);
-  // The selected day's own load (RPE × minutes), logged on its workout or by hand in 登记每日负荷.
-  const dayLoad = loads.find((l) => l.key === 'session')?.entries.find((e) => e.date === selected)?.load ?? null;
+  // The selected day's own load (RPE × minutes), logged on its workout, per session, or by hand in 登记每日负荷 —
+  // one number per session, so a day of two sessions is their sum (domain/load.ts loadOn).
+  const dayLoad = loadOn(loads.find((l) => l.key === 'session')?.entries ?? [], selected);
   // Today's session as it will be trained: what the jump rules read (foot contacts, depth jumps).
   const todayJump = isToday && shown ? { contacts: plannedContacts(shown.session), depthJump: shown.session.items.some((p) => p.code === 'depth_jump') } : null;
   const next = planned ? null : nextSession(template, plan, addDays(selected, 1));

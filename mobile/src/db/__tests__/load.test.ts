@@ -1,6 +1,7 @@
-import { listCmjMeans, listExerciseSets, dailyLoadOf, listSessionLoads, listTestJumpDays, listVideoCmjSessions, saveDailyLoad } from '../load';
+import { listCmjMeans, listExerciseSets, dailyLoadOf, listSessionLoads, listTestJumpDays, listVideoCmjSessions, saveDailyLoad, saveSessionLoad } from '../load';
 import { migrate } from '../migrations';
 import { addTrial, createAthlete, ensureSession } from '../repo';
+import { saveDaySession } from '../sessions';
 import { toISODate } from '@/domain/dates';
 import { openMemoryDb } from '../testing/memoryDb';
 import { getWorkout, logSet, setSessionLoad, startPlan, startWorkout } from '../training';
@@ -92,6 +93,56 @@ describe('a day logged by hand', () => {
     const w = await startWorkout(db, { planId, date: '2026-11-02', sessionCode: 'A', readiness: 'unknown', cmjDrop: null, adjustments: [] });
     await db.runAsync('UPDATE workout SET start_time = ?, finished_at = ? WHERE id = ?', '18:00', '2026-11-02T19:15:00', w.id);
     expect(await dailyLoadOf(db, 1, '2026-11-02')).toEqual({ rpe: null, minutes: null, hint: 75 });
+  });
+});
+
+describe('a day of several sessions', () => {
+  const morning = { name: '力量', focus: '下肢', items: [] };
+  const afternoon = { name: '田径', focus: '起跳', items: [] };
+
+  it('keeps one RPE and minutes per session, one entry each', async () => {
+    const db = await setup();
+    const a = await saveDaySession(db, 1, '2026-11-05', morning);
+    const b = await saveDaySession(db, 1, '2026-11-05', afternoon);
+    await saveSessionLoad(db, 1, a, { rpe: 8, minutes: 40 });
+    await saveSessionLoad(db, 1, b, { rpe: 6, minutes: 30 });
+    expect(await listSessionLoads(db, 1)).toEqual([
+      { date: '2026-11-05', rpe: 8, minutes: 40 },
+      { date: '2026-11-05', rpe: 6, minutes: 30 },
+    ]);
+    // Each session keeps its own; clearing one leaves the other.
+    await saveSessionLoad(db, 1, b, { rpe: null, minutes: null });
+    expect(await listSessionLoads(db, 1)).toEqual([{ date: '2026-11-05', rpe: 8, minutes: 40 }]);
+  });
+
+  it('wins over the day-level load, and clears it so nothing is counted twice', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, { templateCode: 'jump-4-1', startDate: '2026-11-02', weekdays: [1, 3, 5] });
+    const w = await startWorkout(db, { planId, date: '2026-11-02', sessionCode: 'A', readiness: 'unknown', cmjDrop: null, adjustments: [] });
+    await setSessionLoad(db, w.id, { rpe: 7, minutes: 60 });
+    const a = await saveDaySession(db, 1, '2026-11-02', morning);
+    const b = await saveDaySession(db, 1, '2026-11-02', afternoon);
+
+    await saveSessionLoad(db, 1, a, { rpe: 8, minutes: 40 });
+    expect(await getWorkout(db, planId, '2026-11-02')).not.toHaveProperty('sessionRpe');
+    await saveSessionLoad(db, 1, b, { rpe: 6, minutes: 30 });
+
+    const loads = await listSessionLoads(db, 1);
+    expect(loads.map((l) => [l.rpe, l.minutes])).toEqual([
+      [8, 40],
+      [6, 30],
+    ]);
+    expect(loads.map((l) => l.date)).toEqual(['2026-11-02', '2026-11-02']);
+    // The day-level hole is left empty: a hand-logged row for the same day would have been dropped too.
+    expect(await dailyLoadOf(db, 1, '2026-11-02')).toEqual({ rpe: null, minutes: null, hint: null });
+  });
+
+  it('leaves one session’s load off the day until both are there', async () => {
+    const db = await setup();
+    const a = await saveDaySession(db, 1, '2026-11-05', morning);
+    await saveDaySession(db, 1, '2026-11-05', afternoon);
+    await saveSessionLoad(db, 1, a, { rpe: 8, minutes: null });
+    expect(await listSessionLoads(db, 1)).toEqual([]);
   });
 });
 

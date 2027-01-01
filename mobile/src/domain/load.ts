@@ -135,6 +135,31 @@ export function sessionLoad(minutes: number | null, rpe: number | null): number 
   return minutes != null && rpe != null ? minutes * rpe : null;
 }
 
+/**
+ * One day's load out of however many sessions it was made of: a day with two sessions has two entries in `loads`, and
+ * its load is their sum (the way the daily series adds them up, see {@link loadSeries}).
+ */
+export function loadOn(loads: DailyLoad[], date: ISODate): number | null {
+  let total = 0;
+  let any = false;
+  for (const l of loads) {
+    if (l.date !== date || !Number.isFinite(l.load)) continue;
+    total += l.load;
+    any = true;
+  }
+  return any ? total : null;
+}
+
+/** A day's load per session: what 登记每日负荷 shows, and what {@link loadOn} sums into the day. */
+export function sessionLoads(sessions: { rpe?: number | null; minutes?: number | null }[]): { rpe: number; minutes: number; load: number }[] {
+  const out: { rpe: number; minutes: number; load: number }[] = [];
+  for (const s of sessions) {
+    const load = sessionLoad(s.minutes ?? null, s.rpe ?? null);
+    if (load != null) out.push({ rpe: s.rpe!, minutes: s.minutes!, load });
+  }
+  return out;
+}
+
 export type LoadPoint = {
   date: ISODate;
   /** That day's load: sRPE × minutes. */

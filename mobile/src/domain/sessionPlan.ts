@@ -14,8 +14,21 @@ import { tr } from '@/i18n';
  * for an athlete who never arranges a day by hand.
  */
 
-/** One session of a day, or one of the athlete's own templates: what it is called and what is in it. */
-export type SessionDef = { id?: number; name: string; focus: string; items: Prescription[] };
+/**
+ * One session of a day, or one of the athlete's own templates: what it is called and what is in it. A session of a day
+ * that was trained also carries its own session RPE and minutes, so a day of two sessions has two loads (domain/load.ts
+ * sessionLoad) and its daily load is their sum.
+ */
+export type SessionDef = {
+  id?: number;
+  name: string;
+  focus: string;
+  items: Prescription[];
+  /** Session RPE (0–10) of this session; null until logged. */
+  rpe?: number | null;
+  /** Minutes this session took; null until logged. */
+  minutes?: number | null;
+};
 
 /** The block letters a session can use (A–H is past what any session holds). */
 export const SESSION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];

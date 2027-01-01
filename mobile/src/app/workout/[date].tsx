@@ -544,7 +544,7 @@ export default function WorkoutScreen() {
     );
   }
 
-  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, injury, todayInjury, testJumps } = loadedData;
+  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, injury, todayInjury, testJumps, dayRows } = loadedData;
   // A session made up (or logged) on a later day than planned.
   const startedOn = toISODate(new Date(workout.startedAt));
   // When the session started: the clock the athlete typed, else the moment the app started it.
@@ -620,7 +620,20 @@ export default function WorkoutScreen() {
             {workout.adjustments.length === 0 && <Text style={text.caption}>{workout.readiness === 'ready' ? tr('准备度正常，按计划完成。') : tr('没测 CMJ，按原计划完成。')}</Text>}
             {summary.jumps + testJumps > 0 && <Text style={[text.caption, volume.warn && { color: colors.warn }]}>{volume.text}</Text>}
             <StartTimeRow workout={workout} onSave={saveStartTime} />
-            <SessionLoad date={date} workout={workout} onSave={saveSessionLoad} onFlush={flushSessionLoad} />
+            {dayRows.length > 0 ? (
+              // A day of arranged sessions keeps one RPE and minutes per session, so the day's load is their sum.
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={tr('按各节记负荷')}
+                onPress={() => router.push({ pathname: '/dailyload', params: { date } })}
+              >
+                <Text style={styles.pickItems}>
+                  {tr('今天排了 {n} 节课：整节 RPE 和时长按各节记 ›', { n: dayRows.length })}
+                </Text>
+              </Pressable>
+            ) : (
+              <SessionLoad date={date} workout={workout} onSave={saveSessionLoad} onFlush={flushSessionLoad} />
+            )}
             <ReachEntry workout={workout} onSave={saveReach} onFlush={flushReach} />
             {todayInjury ? (
               <>

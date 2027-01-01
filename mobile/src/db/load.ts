@@ -43,31 +43,69 @@ export async function listVideoCmjSessions(db: SQLiteDatabase, athleteId: number
 }
 
 /**
- * The days given a session RPE and minutes: a workout's own (typed on the workout, or on the finish card) and the
- * days logged by hand in 登记每日负荷 (daily_load) that have no workout load. One entry per day, a workout's load
- * winning over a hand-logged one for the same date.
+ * Every session load the athlete has: one entry per session, so a day of two sessions has two entries and its daily
+ * load is their sum (domain/load.ts loadOn / loadSeries). A day is read from one place only, in this order:
+ *
+ * 1. its arranged sessions (day_session), each with its own RPE and minutes;
+ * 2. its workout's own RPE and minutes, for a day trained as the plan's single session;
+ * 3. a hand-logged day (daily_load), for a day with no workout at all.
  */
 export async function listSessionLoads(db: SQLiteDatabase, athleteId: number): Promise<{ date: ISODate; rpe: number; minutes: number }[]> {
-  const rows = await db.getAllAsync<{ date: string | null; started_at: string | null; rpe: number; minutes: number }>(
-    `SELECT NULL AS date, w.started_at, w.session_rpe AS rpe, w.duration_min AS minutes
-       FROM workout w JOIN plan p ON p.id = w.plan_id
-      WHERE p.athlete_id = ? AND w.session_rpe IS NOT NULL AND w.duration_min IS NOT NULL
-     UNION ALL
-     SELECT d.date, NULL AS started_at, d.rpe, d.minutes FROM daily_load d WHERE d.athlete_id = ?
-     ORDER BY 2, 1`,
-    athleteId,
-    athleteId,
-  );
-  const byDate = new Map<ISODate, { date: ISODate; rpe: number; minutes: number }>();
-  // Workouts first, so a workout's own load wins over a hand-logged row for the same day.
-  for (const r of rows.filter((row) => row.started_at != null)) {
-    const date = toISODate(new Date(r.started_at!));
-    if (!byDate.has(date)) byDate.set(date, { date, rpe: r.rpe, minutes: r.minutes });
+  const [sessions, workouts, manual] = await Promise.all([
+    db.getAllAsync<{ date: string; rpe: number; minutes: number }>(
+      'SELECT date, rpe, minutes FROM day_session WHERE athlete_id = ? AND rpe IS NOT NULL AND minutes IS NOT NULL ORDER BY date, position, id',
+      athleteId,
+    ),
+    db.getAllAsync<{ started_at: string; rpe: number; minutes: number }>(
+      `SELECT w.started_at, w.session_rpe AS rpe, w.duration_min AS minutes FROM workout w JOIN plan p ON p.id = w.plan_id
+        WHERE p.athlete_id = ? AND w.session_rpe IS NOT NULL AND w.duration_min IS NOT NULL`,
+      athleteId,
+    ),
+    db.getAllAsync<{ date: string; rpe: number; minutes: number }>('SELECT date, rpe, minutes FROM daily_load WHERE athlete_id = ?', athleteId),
+  ]);
+
+  const out: { date: ISODate; rpe: number; minutes: number }[] = [];
+  const days = new Set<ISODate>();
+  for (const s of sessions) {
+    out.push({ date: s.date, rpe: s.rpe, minutes: s.minutes });
+    days.add(s.date);
   }
-  for (const r of rows.filter((row) => row.date != null)) {
-    if (!byDate.has(r.date as ISODate)) byDate.set(r.date as ISODate, { date: r.date as ISODate, rpe: r.rpe, minutes: r.minutes });
+  for (const w of workouts) {
+    const date = toISODate(new Date(w.started_at));
+    if (days.has(date)) continue;
+    days.add(date);
+    out.push({ date, rpe: w.rpe, minutes: w.minutes });
   }
-  return [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+  for (const m of manual) {
+    if (days.has(m.date)) continue;
+    days.add(m.date);
+    out.push({ date: m.date, rpe: m.rpe, minutes: m.minutes });
+  }
+  return out.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Saves one arranged session's own session RPE and minutes. A day that keeps loads per session drops the day-level
+ * load it may have had (on its workout or in daily_load), so nothing is counted twice.
+ */
+export async function saveSessionLoad(
+  db: SQLiteDatabase,
+  athleteId: number,
+  sessionId: number,
+  v: { rpe: number | null; minutes: number | null },
+): Promise<void> {
+  await withWriteTx(db, async () => {
+    const row = await db.getFirstAsync<{ date: string }>('SELECT date FROM day_session WHERE id = ? AND athlete_id = ?', sessionId, athleteId);
+    if (!row) return;
+    await db.runAsync('UPDATE day_session SET rpe = ?, minutes = ? WHERE id = ? AND athlete_id = ?', v.rpe, v.minutes, sessionId, athleteId);
+    if (v.rpe == null || v.minutes == null) return;
+    await db.runAsync('DELETE FROM daily_load WHERE athlete_id = ? AND date = ?', athleteId, row.date);
+    await db.runAsync(
+      'UPDATE workout SET session_rpe = NULL, duration_min = NULL WHERE id IN (SELECT w.id FROM workout w JOIN plan p ON p.id = w.plan_id WHERE p.athlete_id = ? AND w.date = ?)',
+      athleteId,
+      row.date,
+    );
+  });
 }
 
 /**
