@@ -17,17 +17,18 @@ import { MISSING_TEXT, type DunkDiagnosis } from '@/domain/dunk';
 import { standingTouches } from '@/domain/dunkSummary';
 import { goalLine } from '@/domain/goalLine';
 import { APPROACH_TOUCH, CATEGORIES, METRICS, formatValue, getMetric, metricColor, resultNote, type MetricDef } from '@/domain/metrics';
+import { REACH_METRICS, reachSeries } from '@/domain/reach';
 import type { Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import type { BodyTestData } from '@/state/bodyTest';
-import { athleteProfileKey, cachedBodyTest, cachedDiagnosis } from '@/state/dbCache';
+import { athleteProfileKey, cachedBodyTest, cachedDiagnosis, cachedReachDays, type ReachDay } from '@/state/dbCache';
 import { useSyncEpoch } from '@/state/sync';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts, radius, text } from '@/theme';
 
 type Row = { def: MetricDef; color: string; results: SessionResult[]; timings?: Record<string, Timing> };
-type HistoryData = { rows: Row[]; diagnosis: DunkDiagnosis; offset: number | null; body: BodyTestData };
+type HistoryData = { rows: Row[]; diagnosis: DunkDiagnosis; offset: number | null; body: BodyTestData; reach: ReachDay[] };
 
 /** The sprint the speed tile shows: the shortest distance tested, closest to a run-up. */
 const SPRINT_ORDER = ['sprint_10', 'sprint_30'];
@@ -48,7 +49,7 @@ export default function History() {
       .map(getMetric)
       .filter((m): m is MetricDef => m != null);
     const defs = [...known, ...extra];
-    const [nextRows, nextDiagnosis, nextOffset, body] = await Promise.all([
+    const [nextRows, nextDiagnosis, nextOffset, body, reach] = await Promise.all([
       Promise.all(
         defs.map(async (m) => ({
           def: m,
@@ -60,8 +61,9 @@ export default function History() {
       cachedDiagnosis(db, athlete, syncEpoch),
       touchOffsetFor(db, athlete.id),
       cachedBodyTest(db, athlete.id, syncEpoch),
+      cachedReachDays(db, athlete.id, syncEpoch),
     ]);
-    return { rows: nextRows, diagnosis: nextDiagnosis, offset: nextOffset, body };
+    return { rows: nextRows, diagnosis: nextDiagnosis, offset: nextOffset, body, reach };
   }, [db, current, syncEpoch]);
 
   const { data, error, reload } = useAsyncLoad<HistoryData>({
@@ -87,6 +89,12 @@ export default function History() {
   const gap = goal && diagnosis?.touch.value != null ? Math.round((goal.line - diagnosis.touch.value) * 10) / 10 : null;
   const sprintRow =
     SPRINT_ORDER.map((c) => rows.find((r) => r.def.code === c)).find((r) => r != null) ?? rows.find((r) => r.def.category === 'speed') ?? null;
+  // The session's touch heights by run-up (workout.reach, domain/reach.ts): their own group, one row per run-up.
+  const reachDays = data?.reach ?? [];
+  const reachRows = REACH_METRICS.map((metric) => {
+    const series = reachSeries(reachDays, metric.key);
+    return { metric, count: series.length, last: series.at(-1)?.value ?? null };
+  }).filter((r): r is { metric: (typeof REACH_METRICS)[number]; count: number; last: number } => r.count > 0 && r.last != null);
   // 体测 numbers (body_test) are not in the METRICS registry: they are listed in their own group below the others.
   const bodyLatest = data ? bodyTestLatest(data.body.rows, bodyTestMetrics(data.body.custom)) : [];
 
@@ -175,6 +183,30 @@ export default function History() {
             </Rise>
           );
         })}
+
+        {reachRows.length > 0 && (
+          <Rise index={CATEGORIES.length + 1} style={{ gap: 10 }}>
+            <Text style={text.section}>{tr('摸高 · 按助跑长度')}</Text>
+            {reachRows.map(({ metric, count, last }) => (
+              <PressScale
+                key={metric.code}
+                scale={0.98}
+                accessibilityLabel={metric.name}
+                onPress={() => router.push({ pathname: '/history/[metric]', params: { metric: metric.code } })}
+                style={styles.row}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.rowName}>{metric.name}</Text>
+                  <Text style={text.caption}>{tr('{length} 次记录', { length: count })}</Text>
+                </View>
+                <Text style={[styles.rowValue, { color: metric.color }]}>
+                  {decimal(last, metric.decimals)} <Text style={styles.rowUnit}>{metric.unit}</Text>
+                </Text>
+                <Icon name="chevronRight" size={18} color={colors.textMuted} />
+              </PressScale>
+            ))}
+          </Rise>
+        )}
 
         {bodyLatest.length > 0 && (
           <Rise index={CATEGORIES.length + 2} style={{ gap: 10 }}>

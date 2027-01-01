@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { BodyTestMetricHistory } from '@/components/bodyTestHistory';
+import { ReachMetricHistory } from '@/components/reachHistory';
 import { FadeIn, PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
 import { Empty, LoadFailed, Loading } from '@/components/ui';
@@ -15,6 +16,7 @@ import { dunkLine } from '@/domain/dunk';
 import { goalLine } from '@/domain/goalLine';
 import { APPROACH_TOUCH, changeTone, formatValue, getMetric, metricColor, resultNote } from '@/domain/metrics';
 import { isBodyTestCode } from '@/domain/bodyTests';
+import { reachMetric } from '@/domain/reach';
 import { previousSameTiming, TIMING_NOTE, type Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -49,6 +51,8 @@ export default function MetricHistoryRoute() {
   const code = metric ?? '';
   // 体测 numbers live in their own table (body_test), not in test_result: same page, their own numbers.
   if (isBodyTestCode(code)) return <BodyTestMetricHistory code={code} />;
+  // The session's touch heights by run-up are kept on the workout (workout.reach), so they have their own reader.
+  if (reachMetric(code)) return <ReachMetricHistory code={code} />;
   return <MetricHistory metric={code} />;
 }
 

@@ -797,6 +797,13 @@ export default function WorkoutScreen() {
           </Fragment>
           );
         })}
+        {/* The session's touch heights by run-up are measured during training, not only after it: the same card as
+            the finished session's, so a jump tested between sets can be typed in straight away (domain/reach.ts). */}
+        {!done && (
+          <Card style={{ gap: 8 }}>
+            <ReachEntry workout={workout} onSave={saveReach} onFlush={flushReach} />
+          </Card>
+        )}
       </ScrollView>
       {rest && <RestOverlay key={rest.id} seconds={rest.seconds} reduce={reduce} onClose={closeRest} />}
       {undo && (

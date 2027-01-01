@@ -24,6 +24,8 @@ export const en: Record<string, string> = {
   '6 趟平均': 'Mean of 6 runs',
   '{length} 次测试{p}': '{length} tests{p}',
 
+  '摸高 · 按助跑长度': 'Touch · by run-up',
+
   // app/(tabs)/index.tsx
   '正在加载': 'Loading',
   '没撤销成功': 'Couldn’t undo',
@@ -150,6 +152,15 @@ export const en: Record<string, string> = {
   '高': 'higher',
   '再测一次 CMJ': 'Test CMJ again',
   '今日 CMJ 均值': 'Today’s mean CMJ',
+
+  '改这天的摸高': 'Edit the day’s touches',
+  '记这天的摸高': 'Log the day’s touches',
+  '这天的摸高 {line} cm · 改 ›': 'Touches this day {line} cm · edit ›',
+  '记这天的摸高（原地 / 一步 / 两步 / 三步）›': 'Log the day’s touches (standing / 1 / 2 / 3 steps) ›',
+  '睡眠（小时）': 'Sleep (hours)',
+  '小时': 'h',
+  '分数': 'Score',
+  '睡了几小时、手表的睡眠分数，都算进今天的准备度。': 'Hours slept and the watch’s sleep score both count towards today’s readiness.',
 
   // app/_layout.tsx
   '正在准备本地数据库…': 'Preparing the local database…',
@@ -1054,6 +1065,9 @@ export const en: Record<string, string> = {
   // components/PulseProgress.tsx
   '进度 {p}%': 'Progress {p}%',
 
+  // components/reachHistory.tsx
+  '换一个大一点的区间；在当天的训练页里可以补记。': 'Pick a wider range; the session page can fill in a day that was missed.',
+
   // components/ReachHero.tsx
   '助跑摸高': 'Approach touch',
   '摸高器：{touchLabel} {touch} cm，扣篮线 {line} cm，{p}': 'Reach board: {touchLabel} {touch} cm, dunk line {line} cm, {p}',
@@ -1755,6 +1769,10 @@ export const en: Record<string, string> = {
   'CMJ 比近期均值低 {dropPct}%（超过 {FATIGUE_DROP}%）': 'CMJ is {dropPct}% below its recent average (more than {FATIGUE_DROP}%)',
 
   // domain/reach.ts（一节课的四级摸高：原地、一步、两步、三步助跑）
+  '原地': 'Standing',
+  '一步': '1 step',
+  '两步': '2 steps',
+  '三步': '3 steps',
   '原地摸高': 'Standing touch',
   '一步助跑摸高': 'One-step approach touch',
   '两步助跑摸高': 'Two-step approach touch',
