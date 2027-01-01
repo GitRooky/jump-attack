@@ -33,7 +33,7 @@ async function coachPhone() {
   await ensureSession(db, 'mate-touch', mate, 'approach_touch');
   for (const value of [312, 314, 313]) await addTrial(db, { session_id: 'mate-touch', value });
   await recordBodyMass(db, mate, 72, '2026-10-27');
-  await saveRecoveryDay(db, mate, { date: '2026-10-27', hrv: 70, rhr: 48, sleep: null, resp: null });
+  await saveRecoveryDay(db, mate, { date: '2026-10-27', sleep: 7.5, sleepScore: 80 });
   const planId = await startPlan(db, mate, { templateCode: 'dunk', startDate: '2026-10-26', weekdays: [1, 3, 5] });
   const workout = await startWorkout(db, { planId, date: '2026-10-26', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
   await logSet(db, workout.id, { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 90, rpe: 8 });

@@ -86,7 +86,7 @@ beforeAll(async () => {
   await addVbtSet(mockDb, 1, 'vbt-1', 'vbt_squat', { load: 60, v: 1.0, reps: 3, source: 'manual' });
   await addVbtSet(mockDb, 1, 'vbt-1', 'vbt_squat', { load: 80, v: 0.8, reps: 3, source: 'manual' });
   await addVbtSet(mockDb, 1, 'vbt-1', 'vbt_squat', { load: 100, v: 0.6, reps: 2, source: 'manual' });
-  await saveRecoveryDay(mockDb, 1, { date: today, hrv: 58, rhr: 52, sleep: 7.4, resp: 14.5 });
+  await saveRecoveryDay(mockDb, 1, { date: today, sleep: 7.4, sleepScore: 80 });
   await startPlan(mockDb, 1, { templateCode: 'jump-4-1', startDate: today, weekdays: [1, 2, 3, 4, 5, 6, 7] });
 });
 afterEach(() => setLang('zh'));

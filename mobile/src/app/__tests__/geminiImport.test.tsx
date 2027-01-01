@@ -179,7 +179,7 @@ describe('Recovery screenshot import', () => {
         steps: [
           {
             type: 'model_output',
-            content: [{ type: 'text', text: '{"hrv_ms":68,"rhr_bpm":49,"sleep_hours":7.8,"resp_rpm":14.2}' }],
+            content: [{ type: 'text', text: '{"sleep_hours":7.8,"sleep_score":81}' }],
           },
         ],
       }),
@@ -196,10 +196,8 @@ describe('Recovery screenshot import', () => {
     expect(init.headers['x-goog-api-key']).toBe(VALID_KEY);
     expect(JSON.parse(init.body)).toMatchObject({ model: 'gemini-4-hydrogen', store: false });
 
-    expect(input(r.root, 'HRV (SDNN)（ms）').props.value).toBe('68');
-    expect(input(r.root, '静息心率（bpm）').props.value).toBe('49');
     expect(input(r.root, '睡眠（h）').props.value).toBe('7.8');
-    expect(input(r.root, '呼吸频率（次/分）').props.value).toBe('14.2');
+    expect(input(r.root, '睡眠分数').props.value).toBe('81');
     expect(texts(r.root)).toContain('核对后点保存');
 
     await press(r.root, '保存');
@@ -209,10 +207,8 @@ describe('Recovery screenshot import', () => {
     );
     const saved = Object.fromEntries(rows.map((x) => [x.code, [x.value, JSON.parse(x.detail).source]]));
     expect(saved).toMatchObject({
-      rec_hrv: [68, 'screenshot'],
-      rec_rhr: [49, 'screenshot'],
       rec_sleep: [7.8, 'screenshot'],
-      rec_resp: [14.2, 'screenshot'],
+      rec_sleep_score: [81, 'screenshot'],
     });
   });
 

@@ -106,7 +106,7 @@ describe('cross-platform write lock serialization', () => {
 
     const [restored, ...writes] = await Promise.all([
       restoreBackup(db, snap),
-      saveRecoveryDay(db, 1, { date: '2026-11-02', hrv: 65, rhr: 50, sleep: 7.5, resp: 14 }),
+      saveRecoveryDay(db, 1, { date: '2026-11-02', sleep: 7.5, sleepScore: 79 }),
       addVbtSet(db, 1, 'vbt-concurrent', 'vbt_squat', { load: 100, v: 0.72, reps: 3, source: 'manual' }),
       logSet(db, workout.id, { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 100, rpe: 8 }),
       applyExerciseSwap(db, workout.id, 'back_squat', 'back_squat', 'smith_squat'),

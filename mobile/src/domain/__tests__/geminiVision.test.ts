@@ -86,26 +86,24 @@ describe('buildVisionRequest & parseInteractionJson', () => {
 });
 
 describe('parseRecoveryVision', () => {
-  it('rounds extracted recovery metrics to metric precision and keeps valid values', () => {
+  it('rounds the extracted sleep numbers to their precision and keeps valid values', () => {
     const res = parseRecoveryVision({
-      hrv_ms: 62.6,
-      rhr_bpm: 48.2,
       sleep_hours: 7.44,
-      resp_rpm: 14.26,
+      sleep_score: 81.6,
     });
     expect(res).toEqual({
       ok: true,
-      values: { hrv: 63, rhr: 48, sleep: 7.4, resp: 14.3 },
+      values: { sleep: 7.4, sleepScore: 82 },
       problems: [],
     });
   });
 
   it('drops out-of-range numbers into problems and keeps valid ones', () => {
-    const res = parseRecoveryVision({ hrv_ms: 58, rhr_bpm: 400, sleep_hours: null });
+    const res = parseRecoveryVision({ sleep_hours: 7.5, sleep_score: 400 });
     expect(res).toEqual({
       ok: true,
-      values: { hrv: 58 },
-      problems: [expect.stringContaining('静息心率')],
+      values: { sleep: 7.5 },
+      problems: [expect.stringContaining('睡眠分数')],
     });
   });
 

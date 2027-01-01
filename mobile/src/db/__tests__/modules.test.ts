@@ -41,14 +41,14 @@ describe('trials', () => {
 describe('recovery days', () => {
   it('saves one value per metric per day and replaces it on a second save', async () => {
     const db = await setup();
-    await saveRecoveryDay(db, 1, { date: '2026-10-19', hrv: 64, rhr: 52, sleep: 7.5, resp: null });
-    await saveRecoveryDay(db, 1, { date: '2026-10-20', hrv: 60, rhr: 55, sleep: null, resp: 14.2 });
-    await saveRecoveryDay(db, 1, { date: '2026-10-20', hrv: 58, rhr: null, sleep: 6.5, resp: 14.2 });
+    await saveRecoveryDay(db, 1, { date: '2026-10-19', sleep: 7.5, sleepScore: 80 });
+    await saveRecoveryDay(db, 1, { date: '2026-10-20', sleep: null, sleepScore: 72 });
+    await saveRecoveryDay(db, 1, { date: '2026-10-20', sleep: 6.5, sleepScore: 68 });
     expect(await listRecoveryDays(db, 1)).toEqual([
-      { date: '2026-10-19', hrv: 64, rhr: 52, sleep: 7.5, resp: null },
-      { date: '2026-10-20', hrv: 58, rhr: null, sleep: 6.5, resp: 14.2 },
+      { date: '2026-10-19', sleep: 7.5, sleepScore: 80 },
+      { date: '2026-10-20', sleep: 6.5, sleepScore: 68 },
     ]);
-    expect((await sessionCounts(db, 1)).rec_hrv).toBe(2);
+    expect((await sessionCounts(db, 1)).rec_sleep).toBe(2);
   });
 });
 

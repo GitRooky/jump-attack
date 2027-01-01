@@ -11,7 +11,7 @@ import { decimal, localized, tr } from '@/i18n';
 
 /**
  * The day's pass line for strength work. A day is read from three signals and takes the worst of them:
- * recovery (HRV, resting HR, sleep), today's CMJ, and the warm-up set's bar speed. A fair day allows 5 %
+ * recovery (sleep hours and sleep score), today's CMJ, and the warm-up set's bar speed. A fair day allows 5 %
  * and a poor day 10 %, either on the load or on the velocity, as `tolerance` decides.
  */
 

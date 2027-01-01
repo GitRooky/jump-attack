@@ -19,7 +19,7 @@ async function used() {
   await createAthlete(db, '队友');
   await ensureSession(db, 's1', 1, 'cmj');
   await addTrial(db, { session_id: 's1', value: 45.2, flight_ms: 607, fps: 240, takeoff_frame: 10, landing_frame: 156, video_uri: null, load_kg: null, detail: { source: 'video' } });
-  await saveRecoveryDay(db, 1, { date: '2026-10-27', hrv: 62, rhr: 51, sleep: null, resp: null });
+  await saveRecoveryDay(db, 1, { date: '2026-10-27', sleep: 7.5, sleepScore: 76 });
   const planId = await startPlan(db, 1, { templateCode: 'dunk', startDate: '2026-10-26', weekdays: [1, 3, 5] });
   const workout = await startWorkout(db, { planId, date: '2026-10-26', sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
   await logSet(db, workout.id, { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 100, rpe: 8 });

@@ -423,13 +423,13 @@ function LoadLines({ loads }: { loads: LoadLine[] }) {
   ));
 }
 
-/** Today's recovery read (HRV, resting HR, sleep), which also counts towards readiness. */
+/** Today's recovery read (sleep hours and score), which also counts towards readiness. */
 function RecoveryLine({ readiness }: { readiness: DayReadiness }) {
   const r = readiness.recovery;
   return (
     <Pressable accessibilityRole="link" onPress={() => router.push('/recovery')}>
       <Text style={[text.caption, r.status === 'poor' && { color: colors.warn }]}>
-        {r.status === 'unknown' ? tr('记录 HRV 和静息心率，判断会更准 ›') : tr('恢复：{label} ›', { label: STATUS_TEXT[r.status].label })}
+        {r.status === 'unknown' ? tr('记录昨晚睡眠，判断会更准 ›') : tr('恢复：{label} ›', { label: STATUS_TEXT[r.status].label })}
       </Text>
     </Pressable>
   );

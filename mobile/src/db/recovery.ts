@@ -31,7 +31,7 @@ export async function listRecoveryDays(db: SQLiteDatabase, athleteId: number): P
   const byDate = new Map<ISODate, RecoveryDay>();
   for (const r of rows) {
     const date = toISODate(new Date(r.started_at));
-    const day = byDate.get(date) ?? { date, hrv: null, rhr: null, sleep: null, resp: null };
+    const day = byDate.get(date) ?? { date, sleep: null, sleepScore: null };
     const key = KEYS.find((k) => RECOVERY_CODES[k] === r.metric_code)!;
     day[key] = r.value; // the last entry of the day wins
     byDate.set(date, day);

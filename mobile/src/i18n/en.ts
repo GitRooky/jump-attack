@@ -154,7 +154,6 @@ export const en: Record<string, string> = {
   '高': 'higher',
   '再测一次 CMJ': 'Test CMJ again',
   '今日 CMJ 均值': 'Today’s mean CMJ',
-  '记录 HRV 和静息心率，判断会更准 ›': 'Log HRV and resting heart rate for a better read ›',
   '恢复：{label} ›': 'Recovery: {label} ›',
 
   // app/_layout.tsx
@@ -243,7 +242,6 @@ export const en: Record<string, string> = {
   '退出登录': 'Sign out',
   '退出登录不会删除手机上的数据，也不会删除云端的备份。': 'Signing out deletes neither the data on this phone nor the backups in the cloud.',
   '登录后，手机上的全部数据会自动备份到你自己的云端账号。换手机、换电脑启动 Expo Go，或用网页版时，登录同一个邮箱就能恢复。': 'Once signed in, all data on this phone is backed up to your own cloud account automatically. On a new phone, in Expo Go on another computer, or in the web version, sign in with the same email to get it back.',
-  '备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的 HRV、睡眠等），存在这个平台自己的服务器上，只有你登录后能读。录像文件不上传。': 'The backup covers tests, training, profiles and recovery data (including HRV, sleep and so on imported from Apple Health). It is kept on this platform’s own server, and only you can read it once signed in. Videos are not uploaded.',
   '邮箱': 'Email',
   '密码': 'Password',
   '密码（至少 6 位）': 'Password (at least 6 characters)',
@@ -662,12 +660,7 @@ export const en: Record<string, string> = {
   // app/recovery/health.tsx
   '新建快捷指令': 'Create a shortcut',
   '打开「快捷指令」App，点右上角「+」，命名为「恢复数据」。': 'Open the Shortcuts app, tap “+” at the top right and name it “Recovery data”.',
-  '读取 HRV、静息心率、呼吸': 'Read HRV, resting heart rate, respiration',
-  '添加操作「查找健康样本」，类型选「心率变异性」，排序方式「开始日期」，顺序「最新优先」，打开「限制」设为 1。再用同样的设置各加一个「静息心率」和「呼吸速率」。': 'Add the action “Find Health Samples”, type “Heart Rate Variability”, sort by “Start Date”, order “Latest First”, and turn on “Limit” set to 1. Add one each for “Resting Heart Rate” and “Respiratory Rate” the same way.',
-  '读取昨晚睡眠（可选）': 'Read last night’s sleep (optional)',
-  '再加一个「查找健康样本」，类型选「睡眠分析」，条件选「全部满足」：开始日期在最近 1 天、值不是「在床上」、值不是「清醒」。接着加「获取健康样本的详细信息」取「时长」，再加「计算统计数据」选「总和」。不加这一步也行，睡眠到时手填。': 'Add another “Find Health Samples”, type “Sleep Analysis”, with “All of the following are true”: Start Date is in the last 1 day, Value is not “In Bed”, Value is not “Awake”. Then add “Get Details of Health Sample” for “Duration”, and “Calculate Statistics” with “Sum”. You can skip this and type sleep in by hand.',
   '拼成文本': 'Put it into text',
-  '添加「文本」操作，每行写一个名称加冒号，冒号后面插入上面对应的结果（点键盘上方的变量）：\n\nHRV: 〔心率变异性〕\n静息心率: 〔静息心率〕\n睡眠: 〔总和〕\n呼吸: 〔呼吸速率〕': 'Add a “Text” action and write one name and a colon per line, inserting the matching result after the colon (tap the variables above the keyboard):\n\nHRV: [Heart Rate Variability]\nResting heart rate: [Resting Heart Rate]\nSleep: [Sum]\nRespiration: [Respiratory Rate]',
   '复制并回到 App': 'Copy and return to the app',
   '添加「拷贝到剪贴板」。想跑完直接回来，可以再加「打开 App」选 Expo Go。': 'Add “Copy to Clipboard”. To come straight back afterwards, also add “Open App” and choose Expo Go.',
   '第一次运行': 'First run',
@@ -676,7 +669,6 @@ export const en: Record<string, string> = {
   '回到恢复页点「从苹果健康导入」试一下。': 'Go back to Recovery and tap “Import from Apple Health” to try it.',
   'Expo Go 里的 App 不能直接读「健康」，所以借 iPhone 自带的「快捷指令」读出今天的数据并复制，回到恢复页点一下就能填好。设置一次，以后每天起床跑一下就行，也可以加到主屏幕或设成自动化。': 'Apps in Expo Go can’t read Health directly, so the iPhone’s own Shortcuts app reads today’s data and copies it; back on the Recovery page one tap fills it in. Set it up once, then run it each morning when you get up; you can also add it to the home screen or make it an automation.',
   '格式': 'Format',
-  '每行「名称: 数字」，单位可带可不带。名称认 HRV/心率变异性、静息心率、睡眠、呼吸；睡眠可以是小时、分钟、秒或「7小时24分钟」。没有的项留空即可。': 'One “name: number” per line, with or without units. Names recognised: HRV / heart rate variability, resting heart rate, sleep, respiration; sleep can be in hours, minutes, seconds or like “7 hr 24 min”. Leave out what you don’t have.',
   '复制示例试一下': 'Copy an example to try',
   '隐私': 'Privacy',
   '导入的数据存在这台手机的 App 里；登录了云端同步时会随全部数据备份到你自己的账号。App 只在你点导入时读一次剪贴板。{p}': 'Imported data is kept in the app on this phone; if you’re signed in to cloud sync it is backed up with everything else to your own account. The app reads the clipboard once, only when you tap import. {p}',
@@ -685,10 +677,7 @@ export const en: Record<string, string> = {
   '撤回同意': 'Withdraw consent',
 
   // app/recovery/index.tsx
-  '早上醒来，「健康」App → 浏览 → 心脏 → 心率变异性': 'On waking: Health app → Browse → Heart → Heart Rate Variability',
-  '「健康」App → 心脏 → 静息心率，或手表上的晨起心率': 'Health app → Heart → Resting Heart Rate, or the morning heart rate on your watch',
   '昨晚实际睡着的时间': 'Time actually asleep last night',
-  '「健康」App → 呼吸 → 呼吸速率（可不填）': 'Health app → Respiratory → Respiratory Rate (optional)',
   '不同意': 'Don’t agree',
   '同意并导入': 'Agree and import',
   '剪贴板里没有健康数据': 'No health data on the clipboard',
@@ -699,14 +688,10 @@ export const en: Record<string, string> = {
   '已从健康导入{names}，核对后点保存。': 'Imported {names} from Health; check them and tap Save.',
   '今日恢复状态': 'Today’s recovery',
   '今天还没记': 'Not logged today',
-  '记满 3 天后显示基线': 'Baseline shows after 3 days of entries',
-  '基线 {low}–{high}': 'Baseline {low}–{high}',
-  '比 7 天平均 {p}{v}': '{p}{v} vs 7-day mean',
   '记录': 'Log',
   '昨天': 'Yesterday',
   '{date} · 起床后记一次。可以从苹果健康导入、选截图识读，也可以手填。': '{date} · Log once after getting up. Import from Apple Health, read a screenshot, or type it in.',
   '怎么设置快捷指令 · 隐私说明': 'How to set up the shortcut · privacy',
-  '在「历史」查看 HRV 与心率趋势': 'See HRV and heart rate trends in History',
 
   // app/speed/index.tsx
   '冲刺': 'Sprint',
@@ -1461,7 +1446,6 @@ export const en: Record<string, string> = {
   '日期写成 2026-12-01 这样': 'Write the date like 2026-12-01',
 
   // domain/healthImport.ts
-  'HRV: 58 毫秒\n静息心率: 52 次/分\n睡眠: 7小时24分钟\n呼吸: 14.5 次/分': 'HRV: 58 ms\nResting heart rate: 52 bpm\nSleep: 7 hr 24 min\nRespiratory rate: 14.5 /min',
 
   // domain/jumpAnalysis.ts
   '脚在画面边上，可能出画了': 'Feet at the edge of the frame, may have left it',
@@ -1527,7 +1511,6 @@ export const en: Record<string, string> = {
   'VO2max · RSA 反复冲刺': 'VO2max · RSA repeated sprints',
   '10 m · 30 m · 50 m · 100 m 冲刺': '10 m · 30 m · 50 m · 100 m sprint',
   '踝 · 髋 · 腘绳肌 · 胸椎 · 肩': 'Ankle · hip · hamstrings · thoracic spine · shoulder',
-  'HRV · 静息心率 · 睡眠 · 呼吸频率': 'HRV · resting heart rate · sleep · breathing rate',
   '离扣篮还差多少就看它': 'This shows how far you are from dunking',
   '输入摸到的高度：从地面量到手指摸到的刻度。跳 6 次，每次都填，成绩取最好 3 次的平均': 'Enter the height you touched, measured from the floor to the mark your fingers reached. Jump 6 times and enter each one; the result is the average of the best 3',
   '输入跳高：用 My Jump 等按腾空时间计算的 App 测的读数': 'Enter the jump height from an app that uses flight time, such as My Jump',
@@ -1687,14 +1670,36 @@ export const en: Record<string, string> = {
   'CMJ 比近期均值低 {dropPct}%（超过 {FATIGUE_DROP}%）': 'CMJ is {dropPct}% below its recent average (more than {FATIGUE_DROP}%)',
 
   // domain/recovery.ts
-  'HRV {hrv} ms，低于你 30 天基线 {range}，{p}': 'HRV {hrv} ms, below your 30-day baseline {range}; {p}',
-  '7 天平均也偏低': 'the 7-day average is low too',
-  '前一次也偏低': 'the last reading was low too',
-  'HRV {hrv} ms，低于你 30 天基线 {range}（7 天平均还正常）': 'HRV {hrv} ms, below your 30-day baseline {range} (7-day average still normal)',
-  'HRV 在你 30 天基线范围内（{range}）': 'HRV within your 30-day baseline ({range})',
-  '静息心率比 7 天平均高 {d} bpm': 'Resting heart rate {d} bpm above the 7-day average',
-  '静息心率略低于平时': 'Resting heart rate a little lower than usual',
-  '睡眠只有 {sleep} 小时': 'Only {sleep} hours of sleep',
+  // domain/recovery.ts（每日监控只记睡眠时长和睡眠分数）
+  '昨晚睡了 {sleep} 小时，少于 {SHORT_SLEEP_H} 小时': 'Slept {sleep} h last night, under {SHORT_SLEEP_H} h',
+  '昨晚睡了 {sleep} 小时，少于你近 7 天的 {range} 小时': 'Slept {sleep} h last night, under your last 7 days’ {range} h',
+  '睡眠在你近 7 天的范围内（{range} 小时）': 'Sleep inside your last 7 days’ range ({range} h)',
+  '睡眠分数 {score}，低于 {LOW_SLEEP_SCORE}': 'Sleep score {score}, under {LOW_SLEEP_SCORE}',
+  '睡眠分数 {score}，低于你近 7 天的 {range}': 'Sleep score {score}, under your last 7 days’ {range}',
+  '睡眠分数在你近 7 天的范围内（{range}）': 'Sleep score inside your last 7 days’ range ({range})',
+  '记录几天睡眠后就能判断': 'A few days of sleep and this can be judged',
+  // domain/metrics.ts
+  '睡眠分数': 'Sleep score',
+  'Apple Watch 和 iPhone 算出来的睡眠分数，无量纲': 'The sleep score Apple Watch and iPhone work out, with no unit',
+  '已停用，只保留历史记录': 'No longer recorded; kept in the history',
+  '睡眠时长 · 睡眠分数': 'Sleep hours · Sleep score',
+  // app/recovery/index.tsx · app/recovery/health.tsx · domain/healthImport.ts · domain/geminiVision.ts
+  '昨晚实际睡着的时间，「健康」App → 睡眠里能看到': 'Time actually asleep last night; the Health app shows it under Sleep',
+  '手表或手机给出的睡眠分数，只填数字': 'The sleep score from your watch or phone, digits only',
+  '记满 3 天后显示你平时的范围': 'Your usual range shows after 3 days',
+  '平时 {low}–{high}': 'Usually {low}–{high}',
+  '在「历史」查看睡眠趋势': 'See the sleep trend in History',
+  '读取昨晚睡眠': 'Read last night’s sleep',
+  '添加操作「查找健康样本」，类型选「睡眠分析」，条件选「全部满足」：开始日期在最近 1 天、值不是「在床上」、值不是「清醒」。接着加「获取健康样本的详细信息」取「时长」，再加「计算统计数据」选「总和」。': 'Add the action “Find Health Samples”, type “Sleep Analysis”, with “all” conditions: start date within the last 1 day, value is not “In Bed”, value is not “Awake”. Then add “Get Details of Health Sample” for “Duration”, and “Calculate Statistics” with “Sum”.',
+  '读取睡眠分数（有就加）': 'Read the sleep score (if you have one)',
+  '睡眠分数由手表和第三方 App 算出来，健康里不一定有。有的话再加一个「查找健康样本」或从那个 App 复制当天分数，手填也一样。': 'The sleep score comes from the watch or a third-party app, so Health may not have it. If it does, add another “Find Health Samples”; if not, copy today’s score from that app — typing it in works just as well.',
+  '添加「文本」操作，每行写一个名称加冒号，冒号后面插入上面对应的结果（点键盘上方的变量）：\n\n睡眠: 〔总和〕\n睡眠分数: 〔睡眠分数〕': 'Add a “Text” action: one name and a colon per line, with the matching result inserted after the colon (tap the variable above the keyboard):\n\nSleep: [Sum]\nSleep score: [Sleep score]',
+  '每行「名称: 数字」，单位可带可不带。名称认「睡眠」和「睡眠分数」；睡眠可以是小时、分钟、秒或「7小时24分钟」。没有的项留空即可。': 'One “name: number” per line, units optional. Two names are understood: the sleep hours and the sleep score; the hours may be written as hours, minutes, seconds or “7 h 24 min”. Lines you have nothing for can be left out.',
+  '睡眠: 7小时24分钟\n睡眠分数: 82': 'Sleep: 7 h 24 min\nSleep score: 82',
+  '这张图里没认出恢复数据（睡眠或睡眠分数）。': 'No recovery data recognised in this picture (sleep or sleep score).',
+  // app/(tabs)/train.tsx · app/backup.tsx
+  '记录昨晚睡眠，判断会更准 ›': 'Log last night’s sleep and the call gets sharper ›',
+  '备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的睡眠等），存在这个平台自己的服务器上，只有你登录后能读。录像文件不上传。': 'Backups cover tests, workouts, the profile and recovery data (sleep imported from Apple Health and the like), kept on this platform’s own server where only you can read them after signing in. Video files are never uploaded.',
   '良好': 'Good',
   '适合高强度训练': 'Fine for hard training',
   '一般': 'Fair',
@@ -1702,7 +1707,6 @@ export const en: Record<string, string> = {
   '疲劳': 'Fatigued',
   '今天的训练会自动减量': 'Today’s training is reduced automatically',
   '数据不足': 'Not enough data',
-  '记录几天 HRV 和静息心率后就能判断': 'Log HRV and resting heart rate for a few days to get a reading',
 
   // domain/target.ts
   '差': 'poor',
@@ -2083,7 +2087,6 @@ export const en: Record<string, string> = {
   '没有收到识读结果，请确认图片清晰后再试。': 'No numbers came back; check that the screenshot is legible and try again.',
   '识读结果格式异常，请重试。': 'Unexpected response format; please try again.',
   '无法解析识读结果，请重试。': 'Couldn’t parse the reading result; please try again.',
-  '这张图里没认出恢复数据（HRV、静息心率、睡眠或呼吸频率）。': 'No recovery numbers (HRV, resting heart rate, sleep, or breathing rate) were found in this image.',
   '重量一般在 0–400 kg，检查一下识读数字': 'Weight is usually 0–400 kg; check the read number',
   '这张图里没认出测速读数（重量或平均速度）。': 'No velocity numbers (load or mean velocity) were found in this image.',
   '同意并识别': 'Agree and read',

@@ -122,9 +122,9 @@ describe('with results', () => {
   });
 
   it('says how far a poor day relaxes the strength targets, and opens today’s training', async () => {
-    // HRV well under a steady week: a poor day.
-    for (let i = 5; i >= 1; i--) await saveRecoveryDay(mockDb, 1, { date: addDays(today, -i), hrv: 65, rhr: 52, sleep: 7.5, resp: null });
-    await saveRecoveryDay(mockDb, 1, { date: today, hrv: 45, rhr: 52, sleep: 7.5, resp: null });
+    // A short night with a low sleep score: a poor day.
+    for (let i = 5; i >= 1; i--) await saveRecoveryDay(mockDb, 1, { date: addDays(today, -i), sleep: 7.5, sleepScore: 78 });
+    await saveRecoveryDay(mockDb, 1, { date: today, sleep: 5, sleepScore: 55 });
 
     const r = await render(<Home />);
     expect(texts(r.root)).toContain('今天状态差 · 力量达标线放宽 10%');
