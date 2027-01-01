@@ -40,8 +40,9 @@ const levels = (input: AdviceInput) => sessionAdvice(input).map((i) => i.level);
 const joined = (input: AdviceInput) => sessionAdvice(input).map((i) => i.text).join('\n');
 
 describe('sessionAdvice', () => {
-  it('says the day is normal when nothing flags', () => {
-    expect(levels(base)).toEqual(['good']);
+  it('says the day is normal when nothing flags, with sleep named first', () => {
+    expect(levels(base)).toEqual(['good', 'good']);
+    expect(sessionAdvice(base).map((i) => i.id)).toEqual(['sleep-enough', 'ready']);
     expect(joined(base)).toContain('准备度正常');
   });
 

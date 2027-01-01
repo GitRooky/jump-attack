@@ -150,7 +150,6 @@ export const en: Record<string, string> = {
   '高': 'higher',
   '再测一次 CMJ': 'Test CMJ again',
   '今日 CMJ 均值': 'Today’s mean CMJ',
-  '恢复：{label} ›': 'Recovery: {label} ›',
 
   // app/_layout.tsx
   '正在准备本地数据库…': 'Preparing the local database…',
@@ -1797,11 +1796,8 @@ export const en: Record<string, string> = {
   '记录昨晚睡眠，判断会更准 ›': 'Log last night’s sleep and the call gets sharper ›',
   '备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的睡眠等），存在这个平台自己的服务器上，只有你登录后能读。录像文件不上传。': 'Backups cover tests, workouts, the profile and recovery data (sleep imported from Apple Health and the like), kept on this platform’s own server where only you can read them after signing in. Video files are never uploaded.',
   '良好': 'Good',
-  '适合高强度训练': 'Fine for hard training',
   '一般': 'Fair',
-  '可以按计划练，注意强度': 'Train as planned, but watch the intensity',
   '疲劳': 'Fatigued',
-  '今天的训练会自动减量': 'Today’s training is reduced automatically',
   '数据不足': 'Not enough data',
 
   // domain/target.ts
@@ -2535,4 +2531,21 @@ export const en: Record<string, string> = {
   '每节点一下 RPE、填上分钟，这天的负荷是各节相加。': 'Tap an RPE and fill in the minutes for each session; the day’s load is their sum.',
   '按各节记负荷': 'Log the load per session',
   '今天排了 {n} 节课：整节 RPE 和时长按各节记 ›': '{n} sessions today: log the RPE and minutes per session ›',
+
+  // domain/recovery.ts, domain/rules.ts — sleep comes first
+  '昨晚只睡了 {sleep} 小时，少于 {VERY_SHORT_SLEEP_H} 小时': 'Only {sleep} h of sleep last night, under {VERY_SHORT_SLEEP_H} h',
+  '睡眠分数 {score}，低于 {VERY_LOW_SLEEP_SCORE}（很低）': 'Sleep score {score}, under {VERY_LOW_SLEEP_SCORE} (very low)',
+  '最近 {n} 晚有 {k} 晚没睡够（少于 {SHORT_SLEEP_H} 小时或分数低于 {LOW_SLEEP_SCORE}）：睡眠债还没还上': '{k} of the last {n} nights were short (under {SHORT_SLEEP_H} h or a score under {LOW_SLEEP_SCORE}): the sleep debt is still there',
+  '睡够了，适合高强度训练': 'Well slept: fine for hard training',
+  '可以按计划练，今晚优先补觉': 'Train as planned, and go to bed early tonight',
+  '今天的训练会自动减量，今晚早点睡': 'Today’s training is reduced automatically; go to bed early tonight',
+  '睡了 {h} 小时': '{h} h of sleep',
+  '睡眠分数 {s}': 'sleep score {s}',
+  '昨晚{slept}：睡眠太少，今天按减量练（总量减约 30%，取消最大强度）；能午睡就补 20–30 分钟，今晚提前 1 小时上床。': 'Last night: {slept}. Too little sleep: train cut back today (about 30 % less volume, no maximal work); nap 20–30 minutes if you can, and go to bed an hour earlier tonight.',
+  '最近 {n} 晚里有 {k} 晚没睡够：睡眠债还没还上，这几天先把觉补回来（今晚睡够 8–10 小时），训练量按减量周处理。': '{k} of the last {n} nights were short: the sleep debt is still there. Pay it back first these days (8–10 h tonight) and treat the training volume as a deload week.',
+  '昨晚{slept}，在你自己近 7 天的范围里：睡眠够，今天可以按计划练。': 'Last night: {slept}, inside your own last-7-day range. Sleep is enough: train as planned today.',
+  '{h} 小时': '{h} h',
+  '分数 {s}': 'score {s}',
+  '昨晚睡眠': 'Last night’s sleep',
+  '昨晚睡眠 {slept}（{label}）›': 'Last night: {slept} ({label}) ›',
 };

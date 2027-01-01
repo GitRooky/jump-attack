@@ -20,6 +20,15 @@ export const MIN_BASELINE_DAYS = 3;
 export const SHORT_SLEEP_H = 6;
 /** A score under this is flagged on its own, before there is a week of history to compare with. */
 export const LOW_SLEEP_SCORE = 60;
+/**
+ * Sleep comes first: a night this short, or a score this low, makes the day a poor one on its own (not just a softer
+ * one), so the session is cut back rather than only noted.
+ */
+export const VERY_SHORT_SLEEP_H = 5;
+export const VERY_LOW_SLEEP_SCORE = 50;
+/** Short nights among this many (last night included) that make a sleep debt: {@link SLEEP_DEBT_NIGHTS} of them. */
+export const SLEEP_DEBT_LOOKBACK = 3;
+export const SLEEP_DEBT_NIGHTS = 2;
 
 export type Baseline = { mean: number; low: number; high: number; n: number };
 
@@ -43,15 +52,35 @@ export type RecoveryRead = {
   warnings: string[];
   sleep: Baseline | null;
   sleepScore: Baseline | null;
+  /** Last night's own numbers, as logged; null in either when that one is missing. */
+  lastNight: { sleep: number | null; sleepScore: number | null };
+  /** How many of the last {@link SLEEP_DEBT_LOOKBACK} nights were short (see {@link shortNight}). */
+  debtNights: number;
 };
+
+/** A night that counts as short: under {@link SHORT_SLEEP_H} hours, or a sleep score under {@link LOW_SLEEP_SCORE}. */
+export function shortNight(d: RecoveryDay | null | undefined): boolean {
+  return d != null && ((d.sleep != null && d.sleep < SHORT_SLEEP_H) || (d.sleepScore != null && d.sleepScore < LOW_SLEEP_SCORE));
+}
+
+/** Short nights among the last {@link SLEEP_DEBT_LOOKBACK} nights, last night included. */
+export function debtNights(days: RecoveryDay[], date: ISODate): number {
+  let n = 0;
+  for (let i = 0; i < SLEEP_DEBT_LOOKBACK; i++) if (shortNight(days.find((d) => d.date === addDays(date, -i)))) n++;
+  return n;
+}
 
 /** "6.8–7.9" for hours, "68–82" for the score. */
 const rangeText = (b: Baseline, digits: number) => `${decimal(b.low, digits)}–${decimal(b.high, digits)}`;
 
 /**
  * Today's recovery from the two things the daily log holds: last night's sleep hours and its score, each against the
- * week before it. A night under {@link SHORT_SLEEP_H} hours, or under its own usual range, is a warning; so is a score
- * under its range or under {@link LOW_SLEEP_SCORE}. One warning makes a softer day, two a poor one.
+ * week before it. Sleep is read first, because it is the signal the day turns on: a night under
+ * {@link SHORT_SLEEP_H} hours, or under its own usual range, is a warning, and so is a score under its range or under
+ * {@link LOW_SLEEP_SCORE}. A night under {@link VERY_SHORT_SLEEP_H} hours, or a score under
+ * {@link VERY_LOW_SLEEP_SCORE}, is two warnings — a poor day on its own — and so is a sleep debt
+ * ({@link SLEEP_DEBT_NIGHTS} short nights among the last {@link SLEEP_DEBT_LOOKBACK}). One warning makes a softer day,
+ * two a poor one.
  */
 export function readRecovery(days: RecoveryDay[], date: ISODate): RecoveryRead {
   const today = days.find((d) => d.date === date);
@@ -64,7 +93,10 @@ export function readRecovery(days: RecoveryDay[], date: ISODate): RecoveryRead {
 
   if (today?.sleep != null) {
     const hours = decimal(today.sleep, 1);
-    if (today.sleep < SHORT_SLEEP_H) {
+    if (today.sleep < VERY_SHORT_SLEEP_H) {
+      soft += 2;
+      warn(tr('昨晚只睡了 {sleep} 小时，少于 {VERY_SHORT_SLEEP_H} 小时', { sleep: hours, VERY_SHORT_SLEEP_H }));
+    } else if (today.sleep < SHORT_SLEEP_H) {
       soft++;
       warn(tr('昨晚睡了 {sleep} 小时，少于 {SHORT_SLEEP_H} 小时', { sleep: hours, SHORT_SLEEP_H }));
     } else if (sleep && today.sleep < sleep.low) {
@@ -76,7 +108,10 @@ export function readRecovery(days: RecoveryDay[], date: ISODate): RecoveryRead {
   }
   if (today?.sleepScore != null) {
     const score = Math.round(today.sleepScore);
-    if (today.sleepScore < LOW_SLEEP_SCORE) {
+    if (today.sleepScore < VERY_LOW_SLEEP_SCORE) {
+      soft += 2;
+      warn(tr('睡眠分数 {score}，低于 {VERY_LOW_SLEEP_SCORE}（很低）', { score, VERY_LOW_SLEEP_SCORE }));
+    } else if (today.sleepScore < LOW_SLEEP_SCORE) {
       soft++;
       warn(tr('睡眠分数 {score}，低于 {LOW_SLEEP_SCORE}', { score, LOW_SLEEP_SCORE }));
     } else if (sleepScore && today.sleepScore < sleepScore.low) {
@@ -86,10 +121,23 @@ export function readRecovery(days: RecoveryDay[], date: ISODate): RecoveryRead {
       reasons.push(tr('睡眠分数在你近 7 天的范围内（{range}）', { range: rangeText(sleepScore, 0) }));
     }
   }
+  // Sleep debt: short nights add up, and one long night afterwards does not pay them back on its own.
+  const debt = debtNights(days, date);
+  if (debt >= SLEEP_DEBT_NIGHTS) {
+    soft = Math.max(soft, 2);
+    warn(
+      tr('最近 {n} 晚有 {k} 晚没睡够（少于 {SHORT_SLEEP_H} 小时或分数低于 {LOW_SLEEP_SCORE}）：睡眠债还没还上', {
+        n: SLEEP_DEBT_LOOKBACK,
+        k: debt,
+        SHORT_SLEEP_H,
+        LOW_SLEEP_SCORE,
+      }),
+    );
+  }
 
   const known = today?.sleep != null || today?.sleepScore != null;
   const status: RecoveryStatus = !known ? 'unknown' : soft >= 2 ? 'poor' : soft === 1 ? 'fair' : 'good';
-  return { status, reasons, warnings, sleep, sleepScore };
+  return { status, reasons, warnings, sleep, sleepScore, lastNight: { sleep: today?.sleep ?? null, sleepScore: today?.sleepScore ?? null }, debtNights: debt };
 }
 
 export type RecoveryIndex = {
@@ -157,12 +205,18 @@ export function createRecoveryIndex(days: RecoveryDay[]): RecoveryIndex {
       let soft = 0;
       if (today.sleep != null) {
         const low = sleepLowAt(dayNum);
-        if (today.sleep < SHORT_SLEEP_H || (low != null && today.sleep < low)) soft++;
+        if (today.sleep < VERY_SHORT_SLEEP_H) soft += 2;
+        else if (today.sleep < SHORT_SLEEP_H || (low != null && today.sleep < low)) soft++;
       }
       if (today.sleepScore != null) {
         const low = scoreLowAt(dayNum);
-        if (today.sleepScore < LOW_SLEEP_SCORE || (low != null && today.sleepScore < low)) soft++;
+        if (today.sleepScore < VERY_LOW_SLEEP_SCORE) soft += 2;
+        else if (today.sleepScore < LOW_SLEEP_SCORE || (low != null && today.sleepScore < low)) soft++;
       }
+      // The same sleep debt readRecovery takes: short nights among the last few, last night included.
+      let debt = 0;
+      for (let i = 0; i < SLEEP_DEBT_LOOKBACK; i++) if (shortNight(firstByDay.get(dayNum - i))) debt++;
+      if (debt >= SLEEP_DEBT_NIGHTS) soft = Math.max(soft, 2);
       const known = today.sleep != null || today.sleepScore != null;
       return !known ? 'unknown' : soft >= 2 ? 'poor' : soft === 1 ? 'fair' : 'good';
     },
@@ -170,8 +224,8 @@ export function createRecoveryIndex(days: RecoveryDay[]): RecoveryIndex {
 }
 
 export const STATUS_TEXT: Record<RecoveryStatus, { label: string; advice: string }> = localized({
-  good: { label: '良好', advice: '适合高强度训练' },
-  fair: { label: '一般', advice: '可以按计划练，注意强度' },
-  poor: { label: '疲劳', advice: '今天的训练会自动减量' },
+  good: { label: '良好', advice: '睡够了，适合高强度训练' },
+  fair: { label: '一般', advice: '可以按计划练，今晚优先补觉' },
+  poor: { label: '疲劳', advice: '今天的训练会自动减量，今晚早点睡' },
   unknown: { label: '数据不足', advice: '记录几天睡眠后就能判断' },
 });

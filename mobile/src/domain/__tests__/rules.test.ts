@@ -47,8 +47,17 @@ const loadDays = (last: number, hot: number): DailyLoad[] => {
 
 const knee: InjuryEntry[] = [{ date: addDays(TODAY, -1), kind: 'session', site: 'knee', pain: 6, impact: 0, onset: 'overuse' }];
 
+/** A week of normal nights but two short ones just before a well-slept last night: sleep debt, nothing else wrong. */
+const debtWeek = (): RecoveryDay[] =>
+  [1, 2, 3, 4, 5]
+    .map((i) => ({ date: addDays(TODAY, -i), sleep: i <= 2 ? 5.2 : 7.5, sleepScore: i <= 2 ? 55 : 78 }))
+    .concat([{ date: TODAY, sleep: 7.5, sleepScore: 78 }]);
+
 /** One set of facts that fires each rule. */
 const TRIGGERS: Record<RuleId, { facts: RuleFacts; level: RuleLevel }> = {
+  'sleep-very-short': { facts: baseFacts({ readiness: { ...dayReadiness([], week(4.5, 45), TODAY), streak: 0 } }), level: 'warn' },
+  'sleep-debt': { facts: baseFacts({ readiness: { ...dayReadiness([], debtWeek(), TODAY), streak: 0 } }), level: 'warn' },
+  'sleep-enough': { facts: baseFacts(), level: 'good' },
   'deload-week': { facts: baseFacts({ deloadWeek: true }), level: 'info' },
   'fatigue-streak': { facts: baseFacts({ readiness: { ...baseFacts().readiness, streak: 3 } }), level: 'warn' },
   fatigued: { facts: baseFacts({ readiness: { ...dayReadiness(cmj(34), week(7.5, 78), TODAY), streak: 0 } }), level: 'warn' },
@@ -100,13 +109,16 @@ describe('the rule library', () => {
     }
   });
 
-  it('stays silent when nothing is wrong: only the all-clear line', () => {
-    expect(runRules(baseFacts()).map((i) => [i.id, i.level])).toEqual([['ready', 'good']]);
+  it('stays silent when nothing is wrong: only the all-clear lines', () => {
+    expect(runRules(baseFacts()).map((i) => [i.id, i.level])).toEqual([
+      ['sleep-enough', 'good'],
+      ['ready', 'good'],
+    ]);
   });
 
   it('invents nothing on a device that has not synced yet', () => {
     const items = runRules(freshDevice());
-    expect(items.map((i) => i.id)).toEqual(['readiness-unknown', 'sleep-missing']);
+    expect(items.map((i) => i.id)).toEqual(['sleep-missing', 'readiness-unknown']);
     expect(items.every((i) => i.level === 'info')).toBe(true);
   });
 
@@ -170,8 +182,8 @@ describe('the rule library', () => {
   it('keeps the depth jump gate on the strength line and the weight note off strength work', () => {
     expect(ids(baseFacts({ plan: { contacts: 40, depthJump: true }, squatRatio: 1.6 }))).not.toContain('strength-base');
     // The gate is on the depth jump itself, not on how many contacts the session holds.
-    expect(ids(baseFacts({ plan: { contacts: 0, depthJump: true }, squatRatio: 1.2 }))).toEqual(['strength-base', 'ready']);
-    expect(ids(baseFacts({ plan: { contacts: 40, depthJump: false }, bodyMassKg: 104 }))).toEqual(['heavy-athlete', 'ready']);
+    expect(ids(baseFacts({ plan: { contacts: 0, depthJump: true }, squatRatio: 1.2 }))).toEqual(['strength-base', 'sleep-enough', 'ready']);
+    expect(ids(baseFacts({ plan: { contacts: 40, depthJump: false }, bodyMassKg: 104 }))).toEqual(['heavy-athlete', 'sleep-enough', 'ready']);
     expect(textOf(TRIGGERS['heavy-athlete'].facts, 'heavy-athlete')).toContain('104');
   });
 
@@ -180,7 +192,7 @@ describe('the rule library', () => {
     expect(textOf(TRIGGERS['reach-technique'].facts, 'reach-technique')).toContain('助跑只多跳了 1.0 cm');
     expect(textOf(baseFacts({ reach: [{ date: TODAY, reach: { stand: 300, step3: 298 } }] }), 'reach-technique')).toContain('助跑没有比原地高');
     // A record older than two weeks is history, not today's advice.
-    expect(ids(baseFacts({ reach: [{ date: addDays(TODAY, -30), reach: { stand: 300, step3: 312 } }] }))).toEqual(['ready']);
+    expect(ids(baseFacts({ reach: [{ date: addDays(TODAY, -30), reach: { stand: 300, step3: 312 } }] }))).toEqual(['sleep-enough', 'ready']);
   });
 
   it('keeps the CMJ drop on the same 5 % line as readiness', () => {

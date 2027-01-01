@@ -18,18 +18,21 @@
 ## 规则表
 
 级别：`warn` 要改今天的安排，`info` 说明情况，`good` 是一切正常那一句。输出按 warn → info → good 排，
-同级按表内顺序。
+同级按表内顺序 —— 睡眠排在最前，因为它是决定这一天的那一项。
 
 | id | 什么时候说 | 级别 | 出处 |
 |---|---|---|---|
+| `sleep-very-short` | 昨晚不到 5 小时，或睡眠分数低于 50（单独就够减量） | warn | 03 p.78（多数运动员需要约 10 小时睡眠）；Mah 2011（连续 5–7 周多睡，冲刺与反应都变好）；`domain/recovery.ts` `VERY_SHORT_SLEEP_H` |
+| `sleep-debt` | 最近 3 晚里有 ≥ 2 晚没睡够（< 6 小时或分数 < 60），哪怕昨晚睡得不错 | warn | Mah 2011（睡眠债会累积，一晚长睡还不回来）；`domain/recovery.ts` `SLEEP_DEBT_NIGHTS` |
+| `sleep-warnings` | 昨晚睡眠时长或睡眠分数低于线或个人范围；两条都低算 warn（已被上面两条说过的就不再重复） | info / warn | 03 p.78（多数运动员需要约 10 小时睡眠）；`domain/recovery.ts` 的 7 天基线 |
+| `sleep-missing` | 昨晚睡眠还没记 | info | `domain/recovery.ts`（一天就读这两项） |
+| `sleep-enough` | 昨晚睡眠在你自己近 7 天的范围里 | good | 03 p.78；`domain/recovery.ts` 的 7 天基线 |
 | `deload-week` | 本周被标成减载周 | info | 01 表 21.1；`ref/text/07` §4（每个中周期都要有 deload 周） |
 | `fatigue-streak` | 连续 ≥ 3 次测量都有疲劳信号，且本周还不是减载周 | warn | 01 p.1680；`ref/text/07` §4 |
 | `fatigued` | 今天的准备度是疲劳（CMJ 掉 > 5 % 或睡眠差） | warn | 01 p.1708 图 24.15（自感恢复最灵敏，几天内就有变化） |
 | `ready` | 准备度正常 | good | `domain/readiness.ts`（CMJ 在近 7 次 ±5 % 内、睡眠在本人的范围里） |
 | `readiness-unknown` | CMJ 基线不足 3 天 | info | `domain/assess.ts` `cmjReadiness` |
 | `cmj-drop` | 今天 CMJ 低于近期均值；掉过 5 % 变 warn | info / warn | 01 p.1708（跳跃高度本身是钝指标，要和别的一起看）；`FATIGUE_DROP` |
-| `sleep-warnings` | 昨晚睡眠时长或睡眠分数低于线或个人范围；两条都低算 warn | info / warn | 03 p.78（多数运动员需要约 10 小时睡眠）；`domain/recovery.ts` 的 7 天基线 |
-| `sleep-missing` | 昨晚睡眠还没记 | info | `domain/recovery.ts`（一天就读这两项） |
 | `load-high` | 某条负荷的急:慢比 > 1.5 | warn | `domain/load.ts`（EWMA 7 / 28 天）；Impellizzeri 2020（这个比值不是受伤风险） |
 | `load-usual` | 负荷比在 ±10 % 内，或还没记满 28 天 | info | `domain/load.ts` |
 | `injury` | 最近 7 天有不是绿的伤病记录；red、stop 算 warn | info / warn | Silbernagel 2007（疼痛监控模型）；Clarsen 2013（OSTRC 四级） |
@@ -53,6 +56,11 @@
 
 | 数字 | 值 | 在哪 |
 |---|---|---|
+| 睡得太少（单独就减量） | < 5 小时 | `domain/recovery.ts` `VERY_SHORT_SLEEP_H` |
+| 睡眠分数很低（单独就减量） | < 50 | `domain/recovery.ts` `VERY_LOW_SLEEP_SCORE` |
+| 睡眠不够（一条警告） | < 6 小时，或分数 < 60 | `domain/recovery.ts` `SHORT_SLEEP_H` / `LOW_SLEEP_SCORE` |
+| 睡眠债 | 最近 3 晚里 ≥ 2 晚没睡够 | `domain/recovery.ts` `SLEEP_DEBT_LOOKBACK` / `SLEEP_DEBT_NIGHTS` |
+| 睡眠基线 | 前 7 天，至少 3 天 | `domain/recovery.ts` `BASELINE_DAYS` / `MIN_BASELINE_DAYS` |
 | CMJ 疲劳线 | 5 % | `domain/assess.ts` `FATIGUE_DROP` |
 | 连续疲劳信号 → 建议减载 | 3 次 | `domain/readiness.ts` `DELOAD_STREAK` |
 | 负荷比高 | > 1.5 | `domain/load.ts` `ACWR_HIGH` |
@@ -72,6 +80,8 @@
 每条规则自己判断，不够就不说话。需要历史的条件写在这里，免得以后有人把「没说话」当成「没问题」：
 
 - CMJ 基线要 3 天（`domain/assess.ts`）——不到就出 `readiness-unknown`，请运动员练前测一次；
+- 睡眠基线也要 3 天（`domain/recovery.ts` `MIN_BASELINE_DAYS`）——不到就只按 6 / 5 小时与 60 / 50 分这些硬线判，
+  不和个人范围比；
 - 负荷比要 28 天（`domain/load.ts`）——不到就只给最近 7 天和前 7 天的比较；
 - 摸高基线要再往前 3 次（`domain/rules.ts` `reachDrop`）——不到就不出 `reach-down`；
 - 摸高记录 14 天后就不再当成今天的建议（`REACH_MEMORY_DAYS`）——它是当天状态的读数，不是能力档案；

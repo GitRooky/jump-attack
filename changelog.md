@@ -2,6 +2,34 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(recovery): 睡眠优先——睡太少、睡眠债单独就把今天判成疲劳，建议也先说睡眠
+
+睡眠是最灵敏、也最该先看的那一项，所以把它从「两条警告之一」提到「单独就能决定这一天」：
+
+- `domain/recovery.ts`：
+  - 新阈值：`VERY_SHORT_SLEEP_H = 5`（不到 5 小时）、`VERY_LOW_SLEEP_SCORE = 50`（分数低于 50）各算两条警告，
+    单独就把当天判成 `poor`；`SLEEP_DEBT_LOOKBACK = 3` / `SLEEP_DEBT_NIGHTS = 2`：最近 3 晚有 2 晚没睡够
+    （< 6 小时或分数 < 60）也算 `poor`，哪怕昨晚睡得不错（睡眠债一晚长睡还不回来，Mah 2011）。
+  - `RecoveryRead` 多带 `lastNight`（昨晚的时长与分数）和 `debtNights`（最近 3 晚里几晚没睡够），给建议和界面用；
+    `createRecoveryIndex` 与 `readRecovery` 用同一套判法（测试逐日对齐）。
+  - `STATUS_TEXT` 的 advice 都改成先说睡眠：良好「睡够了，适合高强度训练」、一般「可以按计划练，今晚优先补觉」、
+    疲劳「今天的训练会自动减量，今晚早点睡」。
+- `domain/rules.ts`：规则库从 19 条加到 22 条，睡眠三条排在最前：
+  - `sleep-very-short`（warn）：昨晚不到 5 小时或分数低于 50 → 今天按减量练、能午睡补 20–30 分钟、今晚提前 1 小时上床；
+  - `sleep-debt`（warn）：最近 3 晚有 ≥ 2 晚没睡够 → 先把觉补回来，训练量按减量周；
+  - `sleep-enough`（good）：昨晚在你自己近 7 天的范围里 → 睡眠够，可以按计划练；
+  - `sleep-warnings` 只在没被上面两条说过时才说（不重复），新增 `sleptText` 把昨晚的数字写进句子里。
+- `app/(tabs)/train.tsx`：准备度卡片改成**先睡眠**：状态标签下面第一行就是「昨晚睡眠 7.5 小时 · 分数 78（良好）›」，
+  按状态上色（疲劳橙、良好绿），点一下进「恢复」；CMJ 的说明挪到它后面。
+- `docs/advice-rules.md`：规则表补三条、表头注明「睡眠排在最前」，阈值表补 5 h / 50 / 6 h / 60 / 3 晚 2 晚 / 7 天基线，
+  「数据不够的时候」补睡眠基线要 3 天。
+- `README.md` / `README.en.md`、`site/index.html` / `site/i18n.js`：规则数 19 → 22，写明睡眠优先与三条硬线。
+- `i18n/en.ts`：新增词条配了英文，去掉改掉的旧词条。
+- 测试：`domain/__tests__/recovery.test.ts` 加「< 5 小时单独 poor」「分数 < 50 单独 poor」「睡眠债」「lastNight」四组；
+  `domain/__tests__/rules.test.ts` 的触发表加三条、顺序断言（睡眠在最前）；`domain/__tests__/advice.test.ts` 全清那天
+  变成 `sleep-enough` → `ready`；新增 `app/__tests__/sleepFirst.test.tsx`（卡片先显示昨晚数字、睡 4.5 小时当天自动
+  减量并在建议里写明「睡眠太少」、睡眠债在睡好一晚后仍被点名）。
+
 ## 2027-01-01 · feat(load): 一天多节课时，每节各记 RPE × 时长，这天的负荷是各节相加
 
 一天可以排好几节课了，负荷不能再一天只有一个数：两节课各有各的 RPE 和分钟，这天的负荷（sRPE）是它们**相加**，

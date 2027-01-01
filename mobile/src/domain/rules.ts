@@ -6,6 +6,7 @@ import { JUMP_WARN, type InjuryStatus } from './injury';
 import { loadNote, type DailyLoad, type LoadKey } from './load';
 import { reachEntries, reachGain, type Reach } from './reach';
 import { DELOAD_STREAK, type DayReadiness } from './readiness';
+import { SLEEP_DEBT_LOOKBACK, SLEEP_DEBT_NIGHTS, VERY_LOW_SLEEP_SCORE, VERY_SHORT_SLEEP_H } from './recovery';
 
 import { decimal, tr } from '@/i18n';
 
@@ -24,14 +25,17 @@ import { decimal, tr } from '@/i18n';
 export type RuleLevel = 'good' | 'info' | 'warn';
 
 export type RuleId =
+  | 'sleep-very-short'
+  | 'sleep-debt'
+  | 'sleep-warnings'
+  | 'sleep-missing'
+  | 'sleep-enough'
   | 'deload-week'
   | 'fatigue-streak'
   | 'fatigued'
   | 'ready'
   | 'readiness-unknown'
   | 'cmj-drop'
-  | 'sleep-warnings'
-  | 'sleep-missing'
   | 'load-high'
   | 'load-usual'
   | 'injury'
@@ -166,10 +170,71 @@ export function reachDrop(f: RuleFacts): ReachDrop | null {
 }
 
 /**
- * The rules, in the order a reader of the advice card reads them: recovery first, then load, injuries, the goal, the
- * jump work, and the touch heights. `runRules` moves warnings to the top; inside a level this order holds.
+ * Sleep comes first in the library: it is the signal the day turns on. Last night's numbers in words, out of whatever
+ * was logged ("睡了 4.5 小时，睡眠分数 45").
+ */
+export function sleptText(f: RuleFacts): string {
+  const n = f.readiness.recovery.lastNight;
+  const sleep = n.sleep != null ? tr('睡了 {h} 小时', { h: decimal(n.sleep, 1) }) : '';
+  const score = n.sleepScore != null ? tr('睡眠分数 {s}', { s: Math.round(n.sleepScore) }) : '';
+  return [sleep, score].filter(Boolean).join(tr('，'));
+}
+
+/** A night under 5 h, or a score under 50: a poor day on its own (domain/recovery.ts). */
+const veryShortNight = (f: RuleFacts) => {
+  const n = f.readiness.recovery.lastNight;
+  return (n.sleep != null && n.sleep < VERY_SHORT_SLEEP_H) || (n.sleepScore != null && n.sleepScore < VERY_LOW_SLEEP_SCORE);
+};
+
+/** Short nights among the last few, last night included (domain/recovery.ts sleep debt). */
+const sleepDebt = (f: RuleFacts) => f.readiness.recovery.debtNights >= SLEEP_DEBT_NIGHTS;
+
+/**
+ * The rules, in the order a reader of the advice card reads them: sleep first, then the rest of recovery, then load,
+ * injuries, the goal, the jump work, and the touch heights. `runRules` moves warnings to the top; inside a level this
+ * order holds.
  */
 export const RULES: Rule[] = [
+  {
+    id: 'sleep-very-short',
+    source: '03 Bompa & Buzzichelli p.78 (most athletes need about 10 h of sleep); Mah 2011 (sleep extension over 5–7 weeks improved sprint and reaction); domain/recovery.ts VERY_SHORT_SLEEP_H',
+    level: 'warn',
+    when: veryShortNight,
+    say: (f) =>
+      tr('昨晚{slept}：睡眠太少，今天按减量练（总量减约 30%，取消最大强度）；能午睡就补 20–30 分钟，今晚提前 1 小时上床。', { slept: sleptText(f) }),
+  },
+  {
+    id: 'sleep-debt',
+    source: 'Mah 2011 (sleep debt carries over; one long night does not clear it); domain/recovery.ts SLEEP_DEBT_NIGHTS',
+    level: 'warn',
+    when: sleepDebt,
+    say: (f) =>
+      tr('最近 {n} 晚里有 {k} 晚没睡够：睡眠债还没还上，这几天先把觉补回来（今晚睡够 8–10 小时），训练量按减量周处理。', {
+        n: SLEEP_DEBT_LOOKBACK,
+        k: f.readiness.recovery.debtNights,
+      }),
+  },
+  {
+    id: 'sleep-warnings',
+    source: '03 Bompa & Buzzichelli p.78 (most athletes need about 10 h of sleep); domain/recovery.ts baselines',
+    level: (f) => (f.readiness.recovery.status === 'poor' ? 'warn' : 'info'),
+    when: (f) => f.readiness.recovery.warnings.length > 0 && !veryShortNight(f) && !sleepDebt(f),
+    say: (f) => f.readiness.recovery.warnings,
+  },
+  {
+    id: 'sleep-missing',
+    source: 'domain/recovery.ts (sleep hours and sleep score are the two inputs a day is read from)',
+    level: 'info',
+    when: (f) => f.readiness.recovery.status === 'unknown',
+    say: () => tr('昨晚睡眠还没记：记一次，睡眠时长的判断会更准。'),
+  },
+  {
+    id: 'sleep-enough',
+    source: '03 Bompa & Buzzichelli p.78 (most athletes need about 10 h of sleep); domain/recovery.ts baselines',
+    level: 'good',
+    when: (f) => f.readiness.recovery.status === 'good',
+    say: (f) => tr('昨晚{slept}，在你自己近 7 天的范围里：睡眠够，今天可以按计划练。', { slept: sleptText(f) }),
+  },
   {
     id: 'deload-week',
     source: '01 Essentials 5e table 21.1; ref/text/07 §4 (every mesocycle needs a deload week)',
@@ -215,20 +280,6 @@ export const RULES: Rule[] = [
         pct: decimal(f.readiness.dropPct * 100, 1),
         FATIGUE_DROP: FATIGUE_DROP * 100,
       }),
-  },
-  {
-    id: 'sleep-warnings',
-    source: '03 Bompa & Buzzichelli p.78 (most athletes need about 10 h of sleep); domain/recovery.ts baselines',
-    level: (f) => (f.readiness.recovery.status === 'poor' ? 'warn' : 'info'),
-    when: (f) => f.readiness.recovery.warnings.length > 0,
-    say: (f) => f.readiness.recovery.warnings,
-  },
-  {
-    id: 'sleep-missing',
-    source: 'domain/recovery.ts (sleep hours and sleep score are the two inputs a day is read from)',
-    level: 'info',
-    when: (f) => f.readiness.recovery.status === 'unknown',
-    say: () => tr('昨晚睡眠还没记：记一次，睡眠时长的判断会更准。'),
   },
   {
     id: 'load-high',
