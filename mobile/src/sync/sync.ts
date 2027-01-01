@@ -68,6 +68,14 @@ function classifySyncError(err: unknown): string {
     // i18n-ignore: sync error classification added in phase 1
     return '云端权限不足，请重新登录或检查云端配置。';
   }
+  if (status === 409 || code === 'hash_conflict') {
+    // The server refused the upload because another device of this account stored a snapshot in the meantime. The
+    // phone keeps its data; the next round reads the new cloud hash and asks which one to keep.
+    return tr('另一台设备刚更新了云端，这次没有覆盖；下次同步会让你选保留哪一份。');
+  }
+  if (status === 429 || code === 'too_many_requests') {
+    return tr('试得太频繁了，过几分钟再同步。');
+  }
   if (status === 413 || code === '53100' || /payload too large|entity too large|disk full|quota|storage limit/i.test(msg)) {
     // i18n-ignore: sync error classification added in phase 1
     return '云端备份空间不足或数据过大，未能上传；手机上的数据不受影响。';

@@ -1,4 +1,4 @@
-import { toISODate } from './dates';
+import { toISODate, toISODateTime } from './dates';
 
 import { localized, tr } from '@/i18n';
 
@@ -139,7 +139,35 @@ export function describeBackup(b: Pick<Backup, 'tables'>): string {
 }
 
 export function backupFileName(now: Date): string {
-  return `jump-attack-backup-${toISODate(now)}.json`;
+  const day = toISODate(now);
+  if (!day) return '';
+  return `jump-attack-backup-${day}-${toClock(now)}.json`;
+}
+
+/** `1830`: the local hour and minute, for the file name. */
+function toClock(d: Date): string {
+  const two = (n: number) => (n < 10 ? `0${n}` : `${n}`);
+  return `${two(d.getHours())}${two(d.getMinutes())}`;
+}
+
+/**
+ * When a backup file was made, as local "2026-10-28 18:30" — the file in iCloud Drive and the data on this device can
+ * be told apart by eye. `''` when the time is not in the file (an older or hand-edited one).
+ */
+export function exportedAtText(iso: string): string {
+  return iso ? toISODateTime(new Date(iso)) : '';
+}
+
+/** How long ago that was, in words: 刚刚, 6 分钟前, 3 小时前, and the day and minute from a day on. */
+export function agoText(iso: string, now: Date): string {
+  const exact = exportedAtText(iso);
+  if (!exact) return '';
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60000);
+  if (minutes < 1) return tr('刚刚');
+  if (minutes < 60) return tr('{n} 分钟前', { n: minutes });
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return tr('{n} 小时前', { n: hours });
+  return exact;
 }
 
 /**

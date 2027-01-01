@@ -87,7 +87,7 @@ export default function Me() {
           {Platform.OS !== 'web' && <OldVideos />}
 
           {Platform.OS === 'web' && (
-            <Text style={styles.footnote}>{tr('网页版的数据保存在这个浏览器里，换浏览器或清除网站数据就看不到了，登录上面的云端同步就不怕丢。iPhone 上用 Safari 点「分享 → 添加到主屏幕」，之后从主屏幕图标打开，数据保存更稳。')}</Text>
+            <Text style={styles.footnote}>{tr('网页版的数据保存在这个浏览器里，换浏览器或清除网站数据就看不到了：在「数据备份与同步」里导出一份备份文件，或登录自己的云端账号，就不怕丢。iPhone 上用 Safari 点「分享 → 添加到主屏幕」，之后从主屏幕图标打开，数据保存更稳。')}</Text>
           )}
         </ScrollView>
       </KeyboardAvoidingView>

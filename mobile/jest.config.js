@@ -34,6 +34,9 @@ module.exports = {
       transform: {
         '^.+\\.[jt]sx?$': ['babel-jest', { presets: ['babel-preset-expo'] }],
       },
+      // babel-preset-expo turns process.env.EXPO_PUBLIC_* into an import of expo's virtual env module, so that one
+      // package has to be transformed here too (the app's own tests still run in plain node, without React Native).
+      transformIgnorePatterns: ['/node_modules/(?!expo/virtual/)'],
     },
     {
       displayName: 'expo',

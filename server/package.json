@@ -1,0 +1,15 @@
+{
+  "name": "jump-attack-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Jump Attack's own backend: accounts, coach/athlete teams and whole-database backups.",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types src/index.ts",
+    "test": "node --experimental-strip-types --test test/*.test.ts",
+    "typecheck": "../mobile/node_modules/.bin/tsc -p tsconfig.json"
+  }
+}

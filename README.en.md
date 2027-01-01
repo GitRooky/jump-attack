@@ -5,8 +5,8 @@
 <img src="docs/assets/banner.en.png" alt="Jump Attack · Vertical jump training: find the gap to the dunk line, fix the weakness, dunk" width="880">
 
 <p>
-<a href="https://minglu-prime.github.io/jump-attack/intro/"><img src="https://img.shields.io/badge/Product_page-English_%7C_中文-D9541E?style=flat-square&labelColor=17130E" alt="Product page"></a>
-<a href="https://minglu-prime.github.io/jump-attack/"><img src="https://img.shields.io/badge/Web_app-Open_now-2340C8?style=flat-square&labelColor=17130E" alt="Web app"></a>
+<a href="https://gitrooky.github.io/jump-attack/intro/"><img src="https://img.shields.io/badge/Product_page-English_%7C_中文-D9541E?style=flat-square&labelColor=17130E" alt="Product page"></a>
+<a href="https://gitrooky.github.io/jump-attack/"><img src="https://img.shields.io/badge/Web_app-Open_now-2340C8?style=flat-square&labelColor=17130E" alt="Web app"></a>
 <img src="https://img.shields.io/badge/Expo_SDK-58-2340C8?style=flat-square&labelColor=17130E" alt="Expo SDK 58">
 <img src="https://img.shields.io/badge/React_Native-0.88-2340C8?style=flat-square&labelColor=17130E" alt="React Native 0.88">
 <img src="https://img.shields.io/badge/TypeScript-6.0-2340C8?style=flat-square&labelColor=17130E" alt="TypeScript 6.0">
@@ -66,7 +66,7 @@ Four ways, **none require Xcode or an Apple / Google developer account to use**:
 | Way | Best for | How |
 |---|---|---|
 | 🤖 **Android APK** | Standalone Android use, without Expo Go or a running computer | Open the **[APK download](https://expo.dev/artifacts/eas/wu10IYV8sd7gTaDn_2e_k9ymnRmiE-RkfEwvrDg4Dj8.apk)** on your phone, allow that browser to install apps, then install; [QR code and detailed guide (Chinese)](docs/android-install.md) |
-| 🌐 **Web app** | A quick look or a demo | Open **[minglu-prime.github.io/jump-attack](https://minglu-prime.github.io/jump-attack/)** in Safari on iPhone, then Share → Add to Home Screen to run it full screen |
+| 🌐 **Web app** | A quick look or a demo | Open **[gitrooky.github.io/jump-attack](https://gitrooky.github.io/jump-attack/)** in Safari on iPhone, then Share → Add to Home Screen to run it full screen |
 | 📱 **Expo Go cloud build** | Daily use without a computer | Sign in to Expo Go with your Expo account and open `exp://u.expo.dev/589a8a7c-8269-46a9-a6f1-a9fa25be2636?channel-name=main` |
 | 💻 **From your computer** | Changing code, trying a branch | See the collapsed section below |
 
@@ -76,13 +76,15 @@ GitHub Actions updates the web app and Expo Go cloud build whenever code is merg
 
 Each entry point keeps separate local data. To bring records from Expo Go or the web app, use the same email under Me → Backup and sync, or export a backup there and restore it in the APK. Restoring replaces current records; video files must be saved separately. See the [migration and update guide (Chinese)](docs/android-install.md).
 
+**No server needed — backup files in iCloud Drive.** Keep them in `backups/` inside this project: the repository sits in iCloud Drive, so the Files app on the phone and the iPad sees the same folder. Export under Me → Backup and sync and pick “Save to Files” into `backups/`; the file name carries the date and minute (`jump-attack-backup-2027-01-01-1830.json`), so the newest file sorts last, and the screen says when this device last exported or restored. On the next device, restore from the newest file — it replaces everything rather than merging, videos are not included, and it stays manual (syncing by itself would need the iCloud APIs, an Apple Developer account and a custom build). Details in the Chinese README section 不架服务器的同步.
+
 <details>
 <summary><b>💻 Start from your computer (scan with Expo Go)</b></summary>
 
 <br>
 
 1. Install **Expo Go** from the App Store on iPhone, and [Node.js](https://nodejs.org) LTS on your computer.
-2. Download [main.zip](https://github.com/minglu-prime/jump-attack/archive/refs/heads/main.zip) and unzip it (delete the old `jump-attack-main` folder before downloading again).
+2. Download [main.zip](https://github.com/GitRooky/jump-attack/archive/refs/heads/main.zip) and unzip it (delete the old `jump-attack-main` folder before downloading again).
 3. In a terminal, go to `jump-attack-main/mobile`, run `npm install`, then `npm start`.
 4. Put phone and computer on the same Wi-Fi and scan the QR code in the terminal with the camera.
 
@@ -157,7 +159,7 @@ Layering, testing and the Git workflow (Conventional Commits, feature branches, 
 
 ## Docs
 
-- [Product page](https://minglu-prime.github.io/jump-attack/intro/): English and Chinese, source in [site/](site/)
+- [Product page](https://gitrooky.github.io/jump-attack/intro/): English and Chinese, source in [site/](site/)
 - [System design](docs/system-design.md) (Chinese): the loop, data model, open-source choices
 - [UI design](https://claude.ai/artifact/TdA5bEMuYhctBQhrrQeKv9): sources in [design/](design/)
 - [Privacy](docs/privacy.md) (Chinese)

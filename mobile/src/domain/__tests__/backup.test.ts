@@ -1,4 +1,4 @@
-import { athleteFileName, ATHLETE_FORMAT, backupFileName, BACKUP_FORMAT, backupHash, describeBackup, fitsColumn, isPristine, parseAthleteFile, parseBackup, parseBackupObject, retargetId, type Backup } from '../backup';
+import { agoText, athleteFileName, ATHLETE_FORMAT, backupFileName, BACKUP_FORMAT, backupHash, describeBackup, exportedAtText, fitsColumn, isPristine, parseAthleteFile, parseBackup, parseBackupObject, retargetId, type Backup } from '../backup';
 
 function backup(overrides: Partial<Backup> = {}): Backup {
   return {
@@ -96,8 +96,46 @@ describe('describeBackup', () => {
 });
 
 describe('backupFileName', () => {
-  it('dates the file by the local day so several backups sort in order', () => {
-    expect(backupFileName(new Date(2026, 9, 28, 23, 30))).toBe('jump-attack-backup-2026-10-28.json');
+  it('dates the file by the local day and minute so several backups sort in order', () => {
+    expect(backupFileName(new Date(2026, 9, 28, 23, 30))).toBe('jump-attack-backup-2026-10-28-2330.json');
+    expect(backupFileName(new Date(2026, 9, 28, 9, 5))).toBe('jump-attack-backup-2026-10-28-0905.json');
+    expect(backupFileName(new Date(2026, 9, 29, 8, 0))).toBe('jump-attack-backup-2026-10-29-0800.json');
+  });
+
+  it('is empty for a date that cannot be read rather than writing NaN into a file name', () => {
+    expect(backupFileName(new Date(NaN))).toBe('');
+  });
+});
+
+describe('exportedAtText', () => {
+  it('shows the local day and minute, so two files from one day can be told apart', () => {
+    const at = new Date(2026, 9, 28, 18, 30).toISOString();
+    expect(exportedAtText(at)).toBe('2026-10-28 18:30');
+  });
+
+  it('says nothing for a backup that does not carry a time', () => {
+    expect(exportedAtText('')).toBe('');
+    expect(exportedAtText('not a date')).toBe('');
+  });
+});
+
+describe('agoText', () => {
+  const at = new Date(2026, 9, 28, 18, 30);
+  const iso = at.toISOString();
+  const later = (minutes: number) => new Date(at.getTime() + minutes * 60000);
+
+  it('counts minutes, then hours, then falls back to the day and minute', () => {
+    expect(agoText(iso, later(0.5))).toBe('刚刚');
+    expect(agoText(iso, later(6))).toBe('6 分钟前');
+    expect(agoText(iso, later(59))).toBe('59 分钟前');
+    expect(agoText(iso, later(60))).toBe('1 小时前');
+    expect(agoText(iso, later(60 * 23))).toBe('23 小时前');
+    expect(agoText(iso, later(60 * 24))).toBe('2026-10-28 18:30');
+  });
+
+  it('treats a clock that runs behind as just now, and says nothing without a time', () => {
+    expect(agoText(iso, later(-5))).toBe('刚刚');
+    expect(agoText('', later(5))).toBe('');
   });
 });
 

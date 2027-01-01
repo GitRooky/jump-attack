@@ -1,32 +1,53 @@
+import { router } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Keyboard, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card } from '@/components/ui';
 import { exportBackup, restoreBackup } from '@/db/backup';
 import { LATEST_VERSION } from '@/db/migrations';
-import { describeBackup, parseBackup } from '@/domain/backup';
+import { agoText, describeBackup, exportedAtText, parseBackup } from '@/domain/backup';
 import { tr } from '@/i18n';
 import { pickBackupText, shareBackupFile } from '@/sync/files';
+import { lastBackupAligned, rememberBackupAligned } from '@/sync/lastBackup';
 import { useSync } from '@/state/sync';
 import { colors, text } from '@/theme';
 
-/** Cloud sign-in and sync, and backup files as the fallback. */
+/**
+ * Backup files through iCloud Drive — export on one device, restore on another — and cloud sign-in when a server is set
+ * up (sync/config.ts). Without a server this screen is the whole story, so it comes first and says when this device
+ * last agreed with the file.
+ */
 export default function BackupScreen() {
   const db = useSQLiteContext();
   const sync = useSync();
   const [exporting, setExporting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  /** `exported_at` of the last file this device wrote or read. */
+  const [aligned, setAligned] = useState<string | null>(null);
   const exportingRef = useRef(false);
   const restoringRef = useRef(false);
+
+  useEffect(() => {
+    let live = true;
+    lastBackupAligned().then((at) => {
+      if (live) setAligned(at);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
 
   async function exportFile() {
     if (exportingRef.current) return;
     exportingRef.current = true;
     setExporting(true);
     try {
-      await shareBackupFile(await exportBackup(db));
+      const backup = await exportBackup(db);
+      await shareBackupFile(backup);
+      await rememberBackupAligned(backup.exported_at);
+      setAligned(backup.exported_at);
     } catch (e) {
       console.error('Could not export backup:', e);
       Alert.alert(tr('导出失败：{p}', { p: e instanceof Error ? e.message : String(e) }));
@@ -60,7 +81,7 @@ export default function BackupScreen() {
       Alert.alert(tr('没有恢复'), e instanceof Error ? e.message : String(e));
       return;
     }
-    const made = parsed.backup.exported_at.slice(0, 10);
+    const made = exportedAtText(parsed.backup.exported_at);
     Alert.alert(
       tr('用这份备份替换手机上的数据？'),
       tr('备份里：{backup}{p}\n手机上现在：{current}\n\n替换后不能撤销，需要的话先导出一份现在的数据。', { backup: describeBackup(parsed.backup), p: made ? tr('（{made}）', { made }) : '', current: describeBackup(current) }),
@@ -80,7 +101,9 @@ export default function BackupScreen() {
                 return;
               }
               await sync.dataReplaced();
-              Alert.alert(tr('已恢复'), sync.email ? tr('下次同步时会把它备份到云端。') : undefined);
+              await rememberBackupAligned(parsed.backup.exported_at);
+              setAligned(parsed.backup.exported_at);
+              Alert.alert(tr('已恢复'), sync.email ? tr('下次同步时会把它备份到云端。') : tr('在这台设备改完后，记得再导出一份到 iCloud 云盘，另一台设备才能拿到最新的。'));
             } catch (e) {
               console.error('Could not restore backup:', e);
               Alert.alert(tr('没有恢复'), e instanceof Error ? e.message : String(e));
@@ -98,16 +121,24 @@ export default function BackupScreen() {
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={text.section}>{tr('云端同步')}</Text>
-          <CloudCard />
-
-          <Text style={[text.section, { paddingTop: 8 }]}>{tr('备份文件')}</Text>
+          <Text style={text.section}>{tr('备份到 iCloud 云盘')}</Text>
           <Card style={{ gap: 10 }}>
-            <Text style={text.body}>{tr('把全部数据存成一个文件，可以存到「文件」App、iCloud 云盘，或隔空投送到另一台手机。换手机、云端连不上时用它恢复。')}</Text>
+            <Text style={text.body}>{tr('点「导出备份文件」，在分享面板里选「存储到文件」，存进 iCloud 云盘里固定的那个文件夹。另一台设备点「从备份文件恢复」，选最新的那份。')}</Text>
             <Text style={text.caption}>{tr('录像文件不在备份里，只备份测试结果、训练记录、恢复数据和档案。')}</Text>
+            <Text style={text.caption}>{tr('恢复会替换整台手机的数据，不会合并：在这台设备改完，记得再导出一次，另一台设备才能拿到最新的。')}</Text>
+            <Text style={text.body}>{aligned ? tr('上次导出或恢复：{when}', { when: agoText(aligned, new Date()) }) : tr('还没有导出或恢复过。')}</Text>
             <Button label={tr('导出备份文件')} variant="secondary" onPress={exportFile} busy={exporting} />
             <Button label={tr('从备份文件恢复')} variant="ghost" onPress={restoreFile} busy={restoring} />
           </Card>
+
+          {sync.configured ? (
+            <>
+              <Text style={[text.section, { paddingTop: 8 }]}>{tr('云端同步')}</Text>
+              <CloudCard />
+            </>
+          ) : (
+            <Text style={text.caption}>{tr('想自动同步的话，可以自己跑一个服务器（见 server/README.md），把地址写进 EXPO_PUBLIC_API_URL；没有服务器时就用上面的备份文件。')}</Text>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -121,14 +152,6 @@ function CloudCard() {
   const [busy, setBusy] = useState<'in' | 'up' | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const submitting = useRef(false);
-
-  if (!sync.configured) {
-    return (
-      <Card style={{ gap: 8 }}>
-        <Text style={text.body}>{tr('云端还没接好：现在先用下面的备份文件保存数据，换手机时用它恢复。')}</Text>
-      </Card>
-    );
-  }
 
   if (sync.email) {
     return (
@@ -146,6 +169,7 @@ function CloudCard() {
           </View>
         )}
         <Button label={tr('立即同步')} variant="secondary" onPress={() => sync.syncNow()} busy={sync.busy} />
+        <Button label={tr('队伍与教练')} variant="ghost" onPress={() => router.push('/roster')} />
         <Button label={tr('退出登录')} variant="ghost" onPress={sync.signOut} />
         <Text style={text.caption}>{tr('退出登录不会删除手机上的数据，也不会删除云端的备份。')}</Text>
       </Card>
@@ -172,7 +196,7 @@ function CloudCard() {
   return (
     <Card style={{ gap: 10 }}>
       <Text style={text.body}>{tr('登录后，手机上的全部数据会自动备份到你自己的云端账号。换手机、换电脑启动 Expo Go，或用网页版时，登录同一个邮箱就能恢复。')}</Text>
-      <Text style={text.caption}>{tr('备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的 HRV、睡眠等），存在你自己的 Supabase 项目里（欧洲服务器），只有你登录后能读。录像文件不上传。')}</Text>
+      <Text style={text.caption}>{tr('备份的内容包括测试、训练、档案和恢复数据（含从苹果健康导入的 HRV、睡眠等），存在这个平台自己的服务器上，只有你登录后能读。录像文件不上传。')}</Text>
       <TextInput accessibilityLabel={tr('邮箱')} value={email} onChangeText={setEmail} placeholder={tr('邮箱')} placeholderTextColor={colors.textFaint} autoCapitalize="none" autoComplete="email" keyboardType="email-address" style={styles.input} />
       <TextInput accessibilityLabel={tr('密码')} value={password} onChangeText={setPassword} placeholder={tr('密码（至少 6 位）')} placeholderTextColor={colors.textFaint} secureTextEntry autoComplete="password" style={styles.input} />
       {problem && <Text style={styles.problem}>{problem}</Text>}

@@ -1,9 +1,9 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
-
 import type { Backup } from '@/domain/backup';
 import type { ISODate } from '@/domain/dates';
 
-export type CloudMeta = { hash: string; updatedAt: string; device: string };
+import { api, type BackupMeta } from './http';
+
+export type CloudMeta = BackupMeta;
 
 /** The signed-in person's backups in the cloud: one row per day, the newest is what sync compares with. */
 export interface CloudBackups {
@@ -13,37 +13,30 @@ export interface CloudBackups {
   upload(b: { backup: Backup; hash: string; device: string; date: ISODate }): Promise<void>;
 }
 
-type CloudError = Error & { code?: string; status?: number };
-
-function check<T>(r: { data: T; error: { message: string; code?: string } | null; status?: number }): T {
-  if (r.error) {
-    const err: CloudError = new Error(r.error.message);
-    if (r.error.code) err.code = r.error.code;
-    if (typeof r.status === 'number') err.status = r.status;
-    throw err;
-  }
-  return r.data;
-}
-
-export function supabaseBackups(client: SupabaseClient, userId: string): CloudBackups {
-  const newest = (columns: string) => client.from('backups').select(columns).order('updated_at', { ascending: false }).limit(1).maybeSingle();
+/**
+ * The account's snapshots on this platform's own server (see server/), over plain JSON.
+ *
+ * `upload` sends the hash the last `latest()` saw, so the server can refuse a write that would silently replace a
+ * snapshot another device stored in the meantime: it answers 409 with the hash it holds, which the next sync reads
+ * as a conflict for the person to settle. Nothing is lost either way — the phone still has its own data.
+ */
+export function apiBackups(token: string): CloudBackups {
+  let compared: string | null = null;
   return {
     async latest() {
-      const row = check(await newest('hash, updated_at, device')) as { hash: string; updated_at: string; device: string } | null;
-      return row && { hash: row.hash, updatedAt: row.updated_at, device: row.device };
+      const meta = await api<CloudMeta | null>('GET', '/api/v1/backups/latest', { token });
+      compared = meta?.hash ?? null;
+      return meta;
     },
     async download() {
-      return check(await newest('data, hash')) as { data: unknown; hash: string } | null;
+      const found = await api<{ hash: string; data: unknown } | null>('GET', '/api/v1/backups/latest/data', { token });
+      return found ? { data: found.data, hash: found.hash } : null;
     },
     async upload({ backup, hash, device, date }) {
-      check(
-        await client
-          .from('backups')
-          .upsert(
-            { user_id: userId, backup_date: date, updated_at: new Date().toISOString(), device, schema_version: backup.schema_version, hash, data: backup },
-            { onConflict: 'user_id,backup_date' },
-          ),
-      );
+      await api('POST', '/api/v1/backups', {
+        token,
+        body: { date, hash, device, schemaVersion: backup.schema_version, data: backup, expectedHash: compared },
+      });
     },
   };
 }

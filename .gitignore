@@ -1,0 +1,10 @@
+# Backup files made by the app, kept next to the code because this folder lives in iCloud Drive (README: 不架服务器的同步).
+# They hold real athlete data, so they never go into git; only the folder itself is tracked.
+backups/*
+!backups/.gitkeep
+
+# Reference books kept next to the code for reading, not part of the project.
+ref/
+
+# macOS / iCloud
+.DS_Store

@@ -17,14 +17,14 @@ it('adds the cross-origin isolation headers and keeps the response', async () =>
 });
 
 it('only handles same-origin GET requests', () => {
-  const origin = 'https://sam18069272581.github.io';
+  const origin = 'https://gitrooky.github.io';
   expect(shouldHandle({ method: 'GET', url: `${origin}/jump-attack/` }, origin)).toBe(true);
   expect(shouldHandle({ method: 'POST', url: `${origin}/jump-attack/` }, origin)).toBe(false);
   expect(shouldHandle({ method: 'GET', url: 'https://example.com/a.js' }, origin)).toBe(false);
 });
 
 it('excludes Range requests and .mp4 video URLs to prevent 206 cache errors and cache bloat', () => {
-  const origin = 'https://sam18069272581.github.io';
+  const origin = 'https://gitrooky.github.io';
   expect(shouldHandle({ method: 'GET', url: `${origin}/jump-attack/intro/assets/promo-zh.mp4` }, origin)).toBe(false);
   expect(shouldHandle({ method: 'GET', url: `${origin}/jump-attack/video.MP4` }, origin)).toBe(false);
   expect(

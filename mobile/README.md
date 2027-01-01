@@ -10,7 +10,8 @@
 - **速度、VBT、灵活度、体能耐力**：冲刺计时（录像、光电门、秒表分开比较）、杠铃速度和 1RM 估算、7 项灵活度左右对比、Yo-Yo / Cooper / RSA。
 - **恢复**：每天记 HRV、静息心率、睡眠、呼吸频率，可以用「快捷指令」从苹果健康导入。
 - **历史**：摸高曲线在最上面，其余每个指标有趋势和逐次记录，点开一次记录可以改错或删除。
-- **数据备份与同步**（「我的」→ 数据备份与同步）：登录自己的云端账号后自动备份，换手机、换电脑或用网页版，登录同一个邮箱就能恢复；也能导出、导入备份文件。云端用自己的 Supabase 免费项目，建表 SQL 在 [supabase/backups.sql](supabase/backups.sql)，地址和 key 在 `src/sync/config.ts`。
+- **数据备份与同步**（「我的」→ 数据备份与同步）：登录自己的云端账号后自动备份，换手机、换电脑或用网页版，登录同一个邮箱就能恢复；也能导出、导入备份文件。服务器是这个平台自己的后端（[../server](../server/README.md)，Node 22，零依赖），地址用 `EXPO_PUBLIC_API_URL` 指定，见 `src/sync/config.ts`。
+- **队伍与教练**（「数据备份与同步」→ 队伍与教练）：教练建队并生成邀请码，运动员输入邀请码加入；加入后教练能看到该运动员同步到云端的数据，退出队伍立刻收回。
 
 ## 怎么运行
 
@@ -25,7 +26,7 @@ Expo 标注此构建保留至 **2026-12-15**。当前 APK 使用 `preview` 渠�
 ### 电脑开发：用 Expo Go 扫码
 
 1. iPhone 从 App Store 装 **Expo Go**；电脑装 [Node.js](https://nodejs.org) LTS。
-2. 下载 https://github.com/minglu-prime/jump-attack/archive/refs/heads/main.zip 并解压（重新下载前先删掉旧的 `jump-attack-main` 文件夹）。
+2. 下载 https://github.com/GitRooky/jump-attack/archive/refs/heads/main.zip 并解压（重新下载前先删掉旧的 `jump-attack-main` 文件夹）。
 3. 终端进入 `mobile` 文件夹，运行：
 
    ```sh
@@ -41,7 +42,7 @@ Expo 标注此构建保留至 **2026-12-15**。当前 APK 使用 `preview` 渠�
 
 合并到 main 后由 GitHub Actions 自动更新，两种都免费：
 
-- **网页版**：https://minglu-prime.github.io/jump-attack/ 。iPhone 用 Safari 打开，点「分享 → 添加到主屏幕」，之后全屏打开，断网也能用。数据存在这个浏览器里。录像只能从相册导入，逐帧定位不如 App 精确；量角度要先点「允许使用运动传感器」。微信、QQ 内置浏览器打不开。
+- **网页版**：https://gitrooky.github.io/jump-attack/ 。iPhone 用 Safari 打开，点「分享 → 添加到主屏幕」，之后全屏打开，断网也能用。数据存在这个浏览器里。录像只能从相册导入，逐帧定位不如 App 精确；量角度要先点「允许使用运动传感器」。微信、QQ 内置浏览器打不开。
 - **Expo Go 云端版**：Expo Go 登录自己的 Expo 账号，打开 `exp://u.expo.dev/589a8a7c-8269-46a9-a6f1-a9fa25be2636?channel-name=main`。只能打开自己账号（或所在组织）的项目。
 
 网页版、云端版和电脑启动的版本各存各的数据，登录同一个云端账号就能同步。

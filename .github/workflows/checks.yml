@@ -4,10 +4,10 @@ name: Checks
 
 on:
   pull_request:
-    paths: ['mobile/**', '.github/workflows/checks.yml']
+    paths: ['mobile/**', 'server/**', '.github/workflows/checks.yml']
   push:
     branches: [main]
-    paths: ['mobile/**', '.github/workflows/checks.yml']
+    paths: ['mobile/**', 'server/**', '.github/workflows/checks.yml']
   workflow_dispatch:
 
 permissions:
@@ -86,3 +86,22 @@ jobs:
             eslint-${{ runner.os }}-
       - run: npm ci
       - run: npx expo lint -- --cache-location .eslintcache
+
+  # The server has no dependencies of its own: node:http, node:sqlite and node:crypto all ship with Node 22, so the
+  # whole job is one test run. It borrows the app's TypeScript for the typecheck, hence the npm ci in mobile.
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --prefix ../mobile
+      - run: npm test
+      - run: npm run typecheck

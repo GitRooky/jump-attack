@@ -53,5 +53,8 @@ jobs:
           eas-version: 27.4.1
           token: ${{ secrets.EXPO_TOKEN }}
       # Channel "main" is what the Expo Go link opens: exp://u.expo.dev/<project id>?channel-name=main
+      # EXPO_PUBLIC_API_URL is baked into the bundle as well, so the phone opens against the same server as the site.
       - if: steps.ready.outputs.ok == 'true'
         run: eas update --channel main --environment production --non-interactive --message "$(git log -1 --pretty=%s)"
+        env:
+          EXPO_PUBLIC_API_URL: ${{ vars.JUMP_ATTACK_API_URL }}
