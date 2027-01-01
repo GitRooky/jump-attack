@@ -2,6 +2,34 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · feat(train): 一步 / 两步 / 三步摸高进「历史」，训练页上直接填昨晚睡眠
+
+**摸高按助跑长度**（原地 / 一步 / 两步 / 三步）本来只在训练课里记（`workout.reach`），历史里看不到；现在四档各自
+成一条曲线：
+
+- `domain/reach.ts`：`REACH_TESTS` 带上卡片用的短名（原地 / 一步 / 两步 / 三步）；新增 `REACH_METRICS`（四档的
+  `reach_stand` / `reach_step1` / `reach_step2` / `reach_step3` 与颜色，越长的助跑越接近助跑摸高的橙色）、
+  `reachMetric(code)`（历史页按 code 找它）与 `reachSeries(days, key)`（一档按天取值）。
+- `db/training.ts`：新增 `listReachDays(db, athleteId)`，从训练课里读出记过摸高的日子（旧到新）；`state/dbCache.ts`
+  的 `cachedReachDays` 缓存它。
+- `components/reachHistory.tsx` + `app/history/[metric].tsx`：`reach_*` 走 `ReachMetricHistory`，和体测指标一样
+  有区间、最新值、首次以来变化、曲线和逐条记录（没测过的档说「这段区间里没有记录」）。
+- `app/(tabs)/history.tsx`：新增「摸高 · 按助跑长度」这一组，只列测过的档，点一行进它的曲线。
+- `app/workout/[date].tsx`：录摸高从「训练完成」卡片里挪出来，**训练中也在页面上**（未完成的课底部一张卡，完成
+  后仍在完成卡片里），所以两组之间的摸高可以随手填。
+- `app/(tabs)/train.tsx`：当天卡片加一行 —— 记过就写「这天的摸高 原地 318.0 · 三步 330.0 cm · 改 ›」，没记过写
+  「记这天的摸高（原地 / 一步 / 两步 / 三步）›」，点一下进那天的训练课（还没开始的会自动开始）。
+
+**昨晚睡眠**可以直接在训练页填：
+
+- `app/(tabs)/train.tsx` 的 `SleepCard`：两格（小时 / 睡眠分数）＋保存，写的就是 `saveRecoveryDay` 那两列，存完
+  准备度卡片立刻按新数字重算（睡得少会当场变成疲劳）；苹果健康导入和其他日子仍在「恢复」页。
+- 训练页的 ScrollView 补上 `keyboardShouldPersistTaps` / `automaticallyAdjustKeyboardInsets`（页面有输入框了）。
+
+测试：`domain/__tests__/reach.test.ts` 加四档的 code / 名称 / 短名 / 译文 / 按天取值；`db/__tests__/training.test.ts`
+加「按训练课列出摸高、旧到新、别人的不算」；新增 `app/__tests__/reachHistory.test.tsx`（历史的分组与跳转、单档
+曲线、当天卡片那一行与入口、训练中录摸高、训练页填睡眠后准备度跟着变）。i18n 补了 14 条英文。
+
 ## 2027-01-01 · feat(tools): 把 Apple Pages 里的周期训练日志转成 App 能恢复的备份文件
 
 这一期的训练本来就是记在 Pages 里的（`ref/period training log.pages`），要让 App 从 2026-10-28 起接着用，先得把
