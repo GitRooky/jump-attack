@@ -97,6 +97,12 @@ describe('before any test', () => {
     expect(shown('体能耐力')).toBe(true);
   });
 
+  it('offers the body-test log among the modules', async () => {
+    const r = await render(<Home />);
+    expect(r.root.findAll((n) => n.props.accessibilityLabel === '体测数据记录').length).toBeGreaterThan(0);
+    expect(texts(r.root)).toContain('1RM · 测力台 · Keiser，按天手录，画多指标曲线');
+  });
+
   it('keeps the history tab empty but tells how to get a touch curve', async () => {
     const r = await render(<History />);
     const t = texts(r.root);

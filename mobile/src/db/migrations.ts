@@ -209,6 +209,30 @@ const MIGRATIONS: string[] = [
   -- Null stands for the dunk line (rim + clearance), so a device that never set one reads as before.
   ALTER TABLE athlete ADD COLUMN target_touch_cm REAL;
   `,
+  `
+  -- 体测数据记录: one number per athlete, day and metric. The metric is a preset code (domain/bodyTests.ts) or custom:<id>.
+  CREATE TABLE body_test (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    date TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    value REAL NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (athlete_id, date, metric)
+  );
+  CREATE INDEX body_test_athlete ON body_test(athlete_id, date);
+  -- The athlete's own body-test metrics: a name in the athlete's language, a unit and which way is better.
+  CREATE TABLE body_test_metric (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    unit TEXT NOT NULL DEFAULT '',
+    decimals INTEGER NOT NULL DEFAULT 1,
+    lower_is_better INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    UNIQUE (athlete_id, name)
+  );
+  `,
 ];
 
 /**

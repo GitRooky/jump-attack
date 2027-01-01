@@ -172,6 +172,7 @@ export default function Home() {
             {MAIN_CATEGORIES.map((c) => (
               <ModuleRow key={c.key} category={c} />
             ))}
+            <BodyTestRow />
             <PressScale accessibilityLabel={tr('辅助')} accessibilityState={{ expanded: supportOpen }} style={styles.support} onPress={() => {
                 nextLayout();
                 setSupportOpen((open) => !open);
@@ -334,6 +335,28 @@ function AttemptsRow({ summary: s }: { summary: AttemptSummary | null }) {
       </View>
       <Icon name="chevronRight" size={18} color={colors.textMuted} />
     </PressScale>
+  );
+}
+
+/** 体测数据记录: hand-typed 1RM, force-plate and Keiser numbers, plotted against each other. Not a metric category. */
+function BodyTestRow() {
+  return (
+    <Link href="/bodytest" asChild>
+      <PressScale accessibilityLabel={tr('体测数据记录')}>
+        <View style={styles.module}>
+          <View style={[styles.tile, { backgroundColor: colors.accentTile }]}>
+            <Icon name="trend" size={22} color={colors.accent} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.moduleTitle}>{tr('体测数据记录')}</Text>
+            <Text style={styles.moduleSub} numberOfLines={1}>
+              {tr('1RM · 测力台 · Keiser，按天手录，画多指标曲线')}
+            </Text>
+          </View>
+          <Icon name="chevronRight" size={18} color={colors.textMuted} />
+        </View>
+      </PressScale>
+    </Link>
   );
 }
 

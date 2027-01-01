@@ -12,6 +12,7 @@ import type { InjuryEntry } from '@/domain/injury';
 import type { RecoveryDay } from '@/domain/recovery';
 import { getLang } from '@/i18n';
 
+import { loadBodyTest, type BodyTestData } from './bodyTest';
 import { loadTrainingLoads, type NamedLoad } from './load';
 import { loadReadiness, loadTraining, type DayReadiness, type TrainingData } from './training';
 
@@ -172,4 +173,8 @@ export function cachedDunkAttempts(db: SQLiteDatabase, athleteId: number, syncEp
 
 export function cachedRecoveryDays(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<RecoveryDay[]> {
   return getCached(db, `recovery:${athleteId}`, syncEpoch, () => listRecoveryDays(db, athleteId));
+}
+
+export function cachedBodyTest(db: SQLiteDatabase, athleteId: number, syncEpoch = 0): Promise<BodyTestData> {
+  return getCached(db, `bodytest:${athleteId}`, syncEpoch, () => loadBodyTest(db, athleteId));
 }
