@@ -3,6 +3,9 @@ import {
   adjustForInjury,
   createInjuryIndex,
   entryLight,
+  injuryCode,
+  injurySeries,
+  injurySiteOf,
   injuryStatus,
   JUMP_WARN,
   jumpVolumeNote,
@@ -161,6 +164,55 @@ describe('painProblem', () => {
     expect(painProblem(10)).toBeNull();
     expect(painProblem(11)).not.toBeNull();
     expect(painProblem(2.5)).not.toBeNull();
+  });
+});
+
+describe('injurySeries (伤病走势)', () => {
+  it('gives every site its records oldest first, the newest site first, with the numbers read off them', () => {
+    const series = injurySeries([
+      s('2026-12-10', 3),
+      s('2026-11-27', 6),
+      m('2026-11-28', 4),
+      s('2026-12-01', 2, 1, 'ankle'),
+      m('2026-11-27', 7), // the morning before the session logged that day
+    ]);
+    // Knee was recorded most recently, so it comes first; ankle after it.
+    expect(series.map((x) => x.site)).toEqual(['knee', 'ankle']);
+    const knee = series[0];
+    // Oldest first; the morning and the session of one day read as session → morning.
+    expect(knee.points.map((p) => [p.date, p.kind, p.pain])).toEqual([
+      ['2026-11-27', 'session', 6],
+      ['2026-11-27', 'morning', 7],
+      ['2026-11-28', 'morning', 4],
+      ['2026-12-10', 'session', 3],
+    ]);
+    expect(knee).toMatchObject({
+      name: '膝 / 髌腱',
+      count: 4,
+      firstDate: '2026-11-27',
+      lastDate: '2026-12-10',
+      lastPain: 3,
+      maxPain: 7,
+    });
+    const ankle = series[1];
+    expect(ankle).toMatchObject({ site: 'ankle', count: 1, lastPain: 2, maxPain: 2 });
+    // The onset and the impact travel with the point, for the list under the curve.
+    expect(ankle.points[0]).toMatchObject({ impact: 1, onset: 'overuse' });
+  });
+
+  it('has nothing to draw without records', () => {
+    expect(injurySeries([])).toEqual([]);
+  });
+});
+
+describe('injury history codes', () => {
+  it('names a site’s curve injury:<site>, and only real sites', () => {
+    expect(injuryCode('knee')).toBe('injury:knee');
+    expect(injurySiteOf('injury:knee')).toBe('knee');
+    expect(injurySiteOf('injury:low_back')).toBe('low_back');
+    expect(injurySiteOf('injury:nope')).toBeNull();
+    expect(injurySiteOf('bt_dsi')).toBeNull();
+    expect(injurySiteOf('injury:')).toBeNull();
   });
 });
 

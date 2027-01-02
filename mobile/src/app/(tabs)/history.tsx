@@ -16,19 +16,21 @@ import { bodyTestLatest, bodyTestMetrics } from '@/domain/bodyTests';
 import { MISSING_TEXT, type DunkDiagnosis } from '@/domain/dunk';
 import { standingTouches } from '@/domain/dunkSummary';
 import { goalLine } from '@/domain/goalLine';
+import { injuryCode, injurySeries, PAIN_LIMIT, type InjuryEntry } from '@/domain/injury';
+import { shortDate } from '@/domain/dates';
 import { APPROACH_TOUCH, CATEGORIES, METRICS, formatValue, getMetric, metricColor, resultNote, type MetricDef } from '@/domain/metrics';
 import { REACH_METRICS, reachSeries } from '@/domain/reach';
 import type { Timing } from '@/domain/timing';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import type { BodyTestData } from '@/state/bodyTest';
-import { athleteProfileKey, cachedBodyTest, cachedDiagnosis, cachedReachDays, type ReachDay } from '@/state/dbCache';
+import { athleteProfileKey, cachedBodyTest, cachedDiagnosis, cachedInjuries, cachedReachDays, type ReachDay } from '@/state/dbCache';
 import { useSyncEpoch } from '@/state/sync';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts, radius, text } from '@/theme';
 
 type Row = { def: MetricDef; color: string; results: SessionResult[]; timings?: Record<string, Timing> };
-type HistoryData = { rows: Row[]; diagnosis: DunkDiagnosis; offset: number | null; body: BodyTestData; reach: ReachDay[] };
+type HistoryData = { rows: Row[]; diagnosis: DunkDiagnosis; offset: number | null; body: BodyTestData; reach: ReachDay[]; injuries: InjuryEntry[] };
 
 /** The sprint the speed tile shows: the shortest distance tested, closest to a run-up. */
 const SPRINT_ORDER = ['sprint_10', 'sprint_30'];
@@ -49,7 +51,7 @@ export default function History() {
       .map(getMetric)
       .filter((m): m is MetricDef => m != null);
     const defs = [...known, ...extra];
-    const [nextRows, nextDiagnosis, nextOffset, body, reach] = await Promise.all([
+    const [nextRows, nextDiagnosis, nextOffset, body, reach, injuries] = await Promise.all([
       Promise.all(
         defs.map(async (m) => ({
           def: m,
@@ -62,8 +64,9 @@ export default function History() {
       touchOffsetFor(db, athlete.id),
       cachedBodyTest(db, athlete.id, syncEpoch),
       cachedReachDays(db, athlete.id, syncEpoch),
+      cachedInjuries(db, athlete.id, syncEpoch),
     ]);
-    return { rows: nextRows, diagnosis: nextDiagnosis, offset: nextOffset, body, reach };
+    return { rows: nextRows, diagnosis: nextDiagnosis, offset: nextOffset, body, reach, injuries };
   }, [db, current, syncEpoch]);
 
   const { data, error, reload } = useAsyncLoad<HistoryData>({
@@ -97,6 +100,8 @@ export default function History() {
   }).filter((r): r is { metric: (typeof REACH_METRICS)[number]; count: number; last: number } => r.count > 0 && r.last != null);
   // 体测 numbers (body_test) are not in the METRICS registry: they are listed in their own group below the others.
   const bodyLatest = data ? bodyTestLatest(data.body.rows, bodyTestMetrics(data.body.custom)) : [];
+  // 伤病走势: one row per body site ever recorded, newest record first, each opening its own pain curve.
+  const injuryRows = data ? injurySeries(data.injuries) : [];
 
   return (
     <SafeAreaView style={styles.screen} edges={topEdges}>
@@ -156,7 +161,9 @@ export default function History() {
         {error && <LoadFailed title={tr('历史没加载出来')} error={error} onRetry={reload} />}
         {!loaded && !error && <Loading />}
 
-        {loaded && withData.length === 0 && bodyLatest.length === 0 && <Empty title={tr('还没有记录')} hint={tr('去首页做一次测试，成绩会出现在这里。')} />}
+        {loaded && withData.length === 0 && bodyLatest.length === 0 && injuryRows.length === 0 && (
+          <Empty title={tr('还没有记录')} hint={tr('去首页做一次测试，成绩会出现在这里。')} />
+        )}
 
         {CATEGORIES.map((g, gi) => {
           const groupRows = withData.filter((r) => r.def.category === g.key);
@@ -208,8 +215,34 @@ export default function History() {
           </Rise>
         )}
 
-        {bodyLatest.length > 0 && (
+        {injuryRows.length > 0 && (
           <Rise index={CATEGORIES.length + 2} style={{ gap: 10 }}>
+            <Text style={text.section}>{tr('伤病')}</Text>
+            {injuryRows.map((s) => (
+              <PressScale
+                key={s.site}
+                scale={0.98}
+                accessibilityLabel={s.name}
+                onPress={() => router.push({ pathname: '/history/[metric]', params: { metric: injuryCode(s.site) } })}
+                style={styles.row}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.rowName}>{s.name}</Text>
+                  <Text style={text.caption}>
+                    {tr('{length} 次记录 · 最近 {date}', { length: s.count, date: shortDate(s.lastDate) })}
+                  </Text>
+                </View>
+                <Text style={[styles.rowValue, { color: s.lastPain > PAIN_LIMIT ? colors.warn : colors.textSoft }]}>
+                  {s.lastPain} <Text style={styles.rowUnit}>{tr('分')}</Text>
+                </Text>
+                <Icon name="chevronRight" size={18} color={colors.textMuted} />
+              </PressScale>
+            ))}
+          </Rise>
+        )}
+
+        {bodyLatest.length > 0 && (
+          <Rise index={CATEGORIES.length + 3} style={{ gap: 10 }}>
             <Text style={text.section}>{tr('体测')}</Text>
             {bodyLatest.map(({ metric, last, count }) => (
               <PressScale

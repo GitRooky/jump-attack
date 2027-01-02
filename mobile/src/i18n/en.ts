@@ -1675,6 +1675,18 @@ export const en: Record<string, string> = {
   // app/injury.tsx · app/(tabs)/train.tsx · app/(tabs)/index.tsx · app/workout/[date].tsx
   '伤病记录': 'Injury log',
   '伤病记录没加载出来': 'The injury log did not load',
+
+  // components/injuryHistory.tsx 和 app/(tabs)/history.tsx 的伤病那一组（每个部位一条疼痛曲线）
+  '伤病': 'Injuries',
+  '训练中': 'In training',
+  '次日早上': 'Next morning',
+  '分': 'pts',
+  '{from} – {to} · 最高 {max} 分 · 最近 {date}': '{from} – {to} · worst {max} pts · last {date}',
+  '减跳线 {n} 分': 'Jumps cut above {n}',
+  '每一次记录': 'Every record',
+  '这个部位还没有记录': 'No records for this site yet',
+  '在「伤病记录」里记一条，这里就会出现它的走势。': 'Log one in the injury log and its trend shows up here.',
+  '去「伤病记录」记一条': 'Log one in the injury log',
   '本次课伤病': 'Injuries for this session',
   '这次课的伤病情况': 'Injury state for this session',
   '最近一周没有伤病记录。开练前记一条，明天的训练会按它调整。': 'No injury logged in the last week. Log one before training and tomorrow’s session follows it.',
