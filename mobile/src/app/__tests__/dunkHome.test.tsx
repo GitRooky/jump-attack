@@ -279,25 +279,25 @@ describe('身高 and 体重 in the history tab', () => {
 
 describe('体测 numbers in the history tab', () => {
   beforeAll(async () => {
-    await saveBodyTestDay(mockDb, 1, addDays(today, -60), { bt_squat_1rm: 140 });
-    await saveBodyTestDay(mockDb, 1, addDays(today, -25), { bt_squat_1rm: 142.5, bt_cmj_free: 50.5 });
-    await saveBodyTestDay(mockDb, 1, today, { bt_squat_1rm: 145, bt_cmj_free: 55 });
+    await saveBodyTestDay(mockDb, 1, addDays(today, -60), { bt_bench_1rm: 140 });
+    await saveBodyTestDay(mockDb, 1, addDays(today, -25), { bt_bench_1rm: 142.5, bt_ht_rsi: 1.43 });
+    await saveBodyTestDay(mockDb, 1, today, { bt_bench_1rm: 145, bt_ht_rsi: 1.55 });
   });
 
   it('lists every body-test metric with its latest reading, and opens the same metric page', async () => {
     const r = await render(<History />);
     const t = texts(r.root);
     expect(t).toContain('体测');
-    expect(t).toContain('全蹲 1RM');
+    expect(t).toContain('卧推 1RM');
     expect(t).toContain('3 次记录');
-    expect(t).toContain('CMJ 无摆臂跳高');
+    expect(t).toContain('连续直腿跳 RSI');
     expect(t).toContain('2 次记录');
-    await press(r.root, '全蹲 1RM');
-    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'bt_squat_1rm' } });
+    await press(r.root, '卧推 1RM');
+    expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'bt_bench_1rm' } });
   });
 
   it('draws the metric’s own numbers on its page, with the change and every reading listed', async () => {
-    mockParams = { metric: 'bt_squat_1rm' };
+    mockParams = { metric: 'bt_bench_1rm' };
     const r = await render(<MetricHistory />);
     const chart = r.root.findByType(TrendChart);
     expect(chart.props.points.map((p: { value: number }) => p.value)).toEqual([140, 142.5, 145]);
@@ -314,7 +314,7 @@ describe('体测 numbers in the history tab', () => {
   });
 
   it('narrows to the chosen stretch of days, and says so when nothing is inside it', async () => {
-    mockParams = { metric: 'bt_squat_1rm' };
+    mockParams = { metric: 'bt_bench_1rm' };
     const r = await render(<MetricHistory />);
     // 最近 30 天: the reading 60 days ago drops out.
     await pressText(r.root, '最近 30 天');

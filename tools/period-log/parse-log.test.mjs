@@ -302,3 +302,38 @@ test('the three step touches land on the day they were jumped, off cues and the 
   const plain = buildTables(parseLog(['Day1 2026.11.05', 'A1 深蹲 4x8 100kg']).days);
   assert.equal(plain.workout[0].reach, null);
 });
+
+test('the jumps a sheet measures go to the app metrics, not to the body-test sheet', () => {
+  const day = {
+    date: '2026-12-20',
+    dayNo: 58,
+    rest: false,
+    deload: false,
+    sessions: [{ part: null, items: [{ name: '深蹲', sets: 3, reps: 5, loadKg: 100, note: '' }], notes: [], rpe: 4, minutes: 60 }],
+    injuries: [],
+    sleepH: null,
+    sleepQuality: null,
+    bodyKg: null,
+    notes: [],
+    tests: [
+      { kind: 'cmjFree', cm: 50 },
+      { kind: 'sj', cm: 45 },
+      { kind: 'imtpPeak', n: 3332 },
+      { kind: 'imtp200', n: 2463 },
+      { kind: 'keiserSquat', kg: 190, w: 2850 },
+    ],
+    block: null,
+  };
+  const tables = buildTables([day]);
+  // CMJ and SJ are the app's own jump tests; IMTP and Keiser are numbers only the sheet has.
+  assert.deepEqual(tables.test_session.map((s) => s.metric_code).sort(), ['cmj', 'sj']);
+  assert.deepEqual(tables.trial.map((t) => t.value).sort(), [45, 50]);
+  assert.deepEqual(tables.body_test.map((r) => [r.metric, r.value]), [
+    ['bt_imtp_peak_force', 3332],
+    ['bt_imtp_200ms', 2463],
+    ['bt_keiser_squat_power', 2850],
+    ['bt_dsi', 0.74],
+  ]);
+  // EUR is worked out by the diagnosis off cmj and sj, so nothing named bt_eur is stored.
+  assert.equal(tables.body_test.some((r) => r.metric === 'bt_eur'), false);
+});

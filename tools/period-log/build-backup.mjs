@@ -100,13 +100,13 @@ export function injurySite(what) {
   return 'other';
 }
 
-/** Tests that belong in test_session/trial (the jump and strength tests) rather than the body-test sheet. */
-const TEST_METRICS = { squat1rm: 'squat_1rm', approachTouch: 'approach_touch' };
-/** Tests that belong on the body-test sheet (force plate and Keiser numbers). */
+/**
+ * Tests that belong in test_session/trial: the jump tests and the strength tests, each under the metric the app
+ * already has for it (domain/metrics.ts) — the body-test sheet keeps only what has no metric of its own.
+ */
+const TEST_METRICS = { squat1rm: 'squat_1rm', approachTouch: 'approach_touch', cmjFree: 'cmj', sj: 'sj' };
+/** Tests that belong on the body-test sheet: the numbers with no metric of their own (IMTP, Keiser). */
 const BODY_TESTS = {
-  cmjFree: 'bt_cmj_free',
-  cmjArm: 'bt_cmj_arm',
-  sj: 'bt_sj',
   imtpPeak: 'bt_imtp_peak_force',
   imtp200: 'bt_imtp_200ms',
   keiserSquat: 'bt_keiser_squat_power',
@@ -347,7 +347,8 @@ export function buildTables(days) {
       const key = `${test.kind}:${test.run ?? ''}:${value0}`;
       if (seenTests.has(key)) continue;
       if (test.kind === 'touch' && test.run !== 'approach') continue;
-      const metric = test.kind === 'touch' ? TEST_METRICS.approachTouch : test.kind === 'squat1rm' ? TEST_METRICS.squat1rm : null;
+      const metric =
+        test.kind === 'touch' ? TEST_METRICS.approachTouch : (TEST_METRICS[test.kind] ?? null);
       if (metric) {
         seenTests.add(key);
         addTrial(day.date, metric, test.cm ?? test.kg, {});
@@ -360,10 +361,8 @@ export function buildTables(days) {
         if (value != null) bodyTest(day.date, bodyMetric, value);
       }
     }
-    // EUR and DSI are ratios of the day's own numbers (domain/bodyTests.ts: CMJ ÷ SJ, 200 ms ÷ peak force).
-    const cmj = bodyValue(day.date, BODY_TESTS.cmjFree);
-    const sj = bodyValue(day.date, BODY_TESTS.sj);
-    if (cmj != null && sj) bodyTest(day.date, 'bt_eur', Math.round((cmj / sj) * 100) / 100);
+    // DSI is the 200 ms force over the peak force of the day's own sheet. EUR (CMJ ÷ SJ) is not stored: the diagnosis
+    // works it out of the cmj and sj tests themselves (domain/dunk.ts).
     const peak = bodyValue(day.date, BODY_TESTS.imtpPeak);
     const early = bodyValue(day.date, BODY_TESTS.imtp200);
     if (peak && early != null) bodyTest(day.date, 'bt_dsi', Math.round((early / peak) * 100) / 100);

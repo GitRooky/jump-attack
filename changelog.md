@@ -2,6 +2,25 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-01 · refactor(tests): 同一个项目只用一个指标——体测表去掉和跳跃测试 / VBT 重复的行
+
+首页「当前短板」那几项（跳深 RSI、跳深触地、CMJ ÷ SJ、深蹲 ÷ 体重）以前在「跳跃测试 / VBT」和「体测记录」里各存一份：
+`cmj / sj / dj_rsi / squat_1rm` 一份，`bt_cmj_free / bt_sj / bt_dj30·45·60_rsi / bt_dj_contact_ms / bt_eur / bt_squat_1rm`
+一份。现在只留一份，记在跳跃测试 / VBT 的指标里：
+
+- `domain/bodyTests.ts`：预设 17 → 8 条。去掉 `bt_squat_1rm`、`bt_cmj_free`、`bt_cmj_arm`、`bt_sj`、`bt_dj30_rsi`、
+  `bt_dj45_rsi`、`bt_dj60_rsi`、`bt_dj_contact_ms`、`bt_eur`；留下的都是没有对应指标的：高翻 / 卧推 1RM、连续直腿跳 RSI、
+  IMTP 峰值力 / 200 ms、DSI、Keiser 深蹲 / 小腿。首页诊断、历史曲线、测试页读的是同一批数据（`dj_rsi` 的每条试验带
+  `box_cm / contact_ms / height_cm`，换箱高、触地、跳高都在同一条里；EUR 由 `cmj ÷ sj` 算出来）。
+- `tools/period-log/build-backup.mjs`：日志里的 CMJ / SJ 写进 `cmj` / `sj` 指标，不再进体测表；不再写 `bt_eur`。
+- 备份里的 12-20 测力台数据跟着搬家：`cmj` 50.5、`sj` 45.6、`dj_rsi` 一个 session 三箱（30 cm RSI 1.51 / 触地 294 ms /
+  跳高 44.4 cm；45 cm 1.82 / 236 / 43.0；60 cm 1.61 / 240 / 38.7），原来那 9 条 `bt_*` 行删掉；有摆臂 CMJ 57.6 没有对应
+  指标，留成自定义「CMJ arm-swing jump height」；DJ 每箱的触地 / 跳高也进了试验，不再单列自定义。体测表 37 → 24 行
+  （12-16 Keiser 1850 W、12-18 小腿 997 W、12-20 的 5 条预设 + 17 条自定义）。
+- 测试：`domain/__tests__/bodyTests.test.ts` 改用留下的预设（卧推 1RM、连续直腿跳 RSI），钉住那 9 条不再在预设里、
+  「越低越好」现在只来自自定义指标；`app/__tests__/bodyTest.test.tsx`、`app/__tests__/dunkHome.test.tsx` 跟着换码；
+  `tools/period-log/parse-log.test.mjs` 加「一次测试里的 CMJ / SJ 进指标、不写 bt_eur」；`i18n/en.ts` 去掉 6 条不再用的译文。
+
 ## 2027-01-01 · feat(backup): 「我的」页加「保存全部」——把当前数据写回刚才恢复的那个备份文件
 
 以前的流程是「从备份文件恢复」，之后要更新那份文件只能「导出备份文件」——出来一份新名字的副本，iCloud 云盘里很快就一堆
