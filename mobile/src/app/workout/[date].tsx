@@ -25,7 +25,7 @@ import { roundTo } from '@/domain/interval';
 import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
 import { fromCm, itemMeasure, loggedMeasure, measureName, measureText, MEASURE_KINDS, MEASURE_UNITS, parseMeasure, toCm, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
 import { REACH_TESTS, reachNote, reachProblem, type Reach, type ReachKey } from '@/domain/reach';
-import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
+import { IMPACT_NAMES, injuryStatus, jumpLevelOf, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
 import { formatItem, formatRpe, isLoaded, itemLoad, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
 import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { allowanceText, checkSet, setTarget, STATE_LABEL, usualWarmupLoad, type DayReading } from '@/domain/target';
@@ -581,7 +581,7 @@ export default function WorkoutScreen() {
   const adjustments = plannedSession.adjustments;
   const labels = groupLabels(session.items);
   const summary = summarizeWorkout(session, sets);
-  const volume = jumpVolumeNote(summary.jumps + testJumps);
+  const volume = jumpVolumeNote(summary.jumps + testJumps, jumpLevelOf(current?.jump_level));
   const done = workout.finishedAt != null;
   const allowance = allowanceText(day.state, day.block);
 

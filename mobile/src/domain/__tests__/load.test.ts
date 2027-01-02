@@ -1,5 +1,5 @@
 import { addDays } from '../dates';
-import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, clockMinutes, ewma, jumpLoads, loadNote, loadOn, loadSeries, MIN_LOAD_DAYS, sessionLoad, sessionLoads, workoutMinutes, type DailyLoad } from '../load';
+import { acwrOn, ACWR_HIGH, ACUTE_LAMBDA, CHRONIC_LAMBDA, clockMinutes, ewma, jumpLoads, loadNote, loadOn, loadSeries, MIN_LOAD_DAYS, MONOTONY_HIGH, rpeCoverage, sessionLoad, sessionLoads, weekLoad, WEEK_DAYS, workoutMinutes, type DailyLoad } from '../load';
 import { BLOCK_PLAN_CODE, exerciseIn } from '../templates';
 
 const start = '2026-10-01';
@@ -149,6 +149,87 @@ describe('loadNote', () => {
     expect(note).toEqual({ text: `跳跃负荷：这周比你习惯的高 ${Math.round((ratio - 1) * 100)}%`, high: true });
     expect(note.text).not.toContain('伤');
     expect(loadNote('跳跃负荷', days(Array(30).fill(100)), addDays(start, 29))).toEqual({ text: '跳跃负荷：这周和你习惯的差不多', high: false });
+  });
+});
+
+describe('weekLoad (Foster 1998: monotony = mean ÷ SD of the week’s daily loads, strain = weekly load × monotony)', () => {
+  // The seven days ending on the day given: rest days are zero, the same way the EWMA series fills them.
+  const end = addDays(start, 6);
+
+  it('reads the seven days ending on the day given, weeks of 7 by default', () => {
+    expect(WEEK_DAYS).toBe(7);
+    expect(MONOTONY_HIGH).toBe(2);
+    const w = weekLoad([{ date: start, load: 1200 }], end)!;
+    expect(w).toMatchObject({ from: start, to: end, days: 7, total: 1200, daysWithLoad: 1 });
+    // One day at 1200 and six at 0: mean = 1200/7, variance = ((1200 − m)² + 6m²) / 7.
+    const mean = 1200 / 7;
+    const sd = Math.sqrt(((1200 - mean) ** 2 + 6 * mean ** 2) / 7);
+    expect(w.mean).toBeCloseTo(mean, 10);
+    expect(w.sd).toBeCloseTo(sd, 10);
+    expect(w.monotony).toBeCloseTo(mean / sd, 10);
+    expect(w.strain).toBeCloseTo(1200 * (mean / sd), 10);
+    // One hard day in an otherwise empty week is the opposite of monotonous.
+    expect(w.monotony!).toBeLessThan(MONOTONY_HIGH);
+  });
+
+  it('splits a week of six days at 100 and one at 140 into mean 105.71, SD 14.00, monotony 7.55', () => {
+    // What the load-monotony rule fires on: mean 740/7 = 105.71; variance = (6 × 5.71² + 34.29²) / 7 = 195.92; SD 14.00.
+    const loads: DailyLoad[] = [{ date: end, load: 140 }, ...[1, 2, 3, 4, 5, 6].map((d) => ({ date: addDays(end, -d), load: 100 }))];
+    const w = weekLoad(loads, end)!;
+    expect(w.total).toBe(740);
+    expect(w.daysWithLoad).toBe(7);
+    expect(w.mean).toBeCloseTo(740 / 7, 10);
+    expect(w.sd).toBeCloseTo(Math.sqrt((6 * (100 - 740 / 7) ** 2 + (140 - 740 / 7) ** 2) / 7), 10);
+    expect(w.monotony).toBeCloseTo(7.55, 2);
+    expect(w.monotony!).toBeGreaterThan(MONOTONY_HIGH);
+  });
+
+  it('has no monotony when every day is the same (SD 0), and nothing at all without a load', () => {
+    const flat = weekLoad(days(Array(7).fill(100)), end)!;
+    expect(flat).toMatchObject({ total: 700, mean: 100, sd: 0, monotony: null, strain: null, daysWithLoad: 7 });
+    expect(weekLoad([], end)).toBeNull();
+    // Load outside the window is not part of the week.
+    expect(weekLoad([{ date: addDays(end, 1), load: 500 }, { date: addDays(end, -7), load: 500 }], end)).toBeNull();
+  });
+
+  it('adds a day’s sessions up and takes the window length it is given', () => {
+    const two: DailyLoad[] = [{ date: end, load: 300 }, { date: end, load: 200 }];
+    expect(weekLoad(two, end)!.total).toBe(500);
+    expect(weekLoad(two, end, 3)!.from).toBe(addDays(end, -2));
+    expect(weekLoad(two, end)!.mean).toBeCloseTo(500 / 7, 10);
+    expect(weekLoad(two, 'not-a-date')).toBeNull();
+  });
+});
+
+describe('rpeCoverage (how many of the week’s days have a session RPE logged)', () => {
+  const end = addDays(start, 6);
+
+  it('counts the days with an entry and names the missing ones, oldest first', () => {
+    const logs: DailyLoad[] = [
+      { date: addDays(end, -6), load: 400 },
+      { date: addDays(end, -3), load: 300 },
+    ];
+    const c = rpeCoverage(logs, end);
+    expect(c).toEqual({
+      from: addDays(end, -6),
+      to: end,
+      days: 7,
+      logged: 2,
+      missing: [addDays(end, -5), addDays(end, -4), addDays(end, -2), addDays(end, -1), end],
+    });
+  });
+
+  it('counts an RPE of 0 (a rest day logged as such) as logged', () => {
+    const c = rpeCoverage([{ date: end, load: 0 }], end);
+    expect(c.logged).toBe(1);
+    expect(c.missing).not.toContain(end);
+  });
+
+  it('counts nothing and misses every day without any record', () => {
+    expect(rpeCoverage([], end)).toMatchObject({ days: 7, logged: 0, missing: expect.arrayContaining([end, addDays(end, -6)]) });
+    expect(rpeCoverage([], end).missing).toHaveLength(7);
+    // Today is not in the window: the week ends yesterday.
+    expect(rpeCoverage([{ date: addDays(end, 1), load: 500 }], end).logged).toBe(0);
   });
 });
 

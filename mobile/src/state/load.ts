@@ -2,9 +2,9 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { listExerciseSets, listLoggedSets, listSessionLoads, listTestJumpDays } from '@/db/load';
 import { listRecoveryDays } from '@/db/recovery';
-import { toISODate, type ISODate } from '@/domain/dates';
+import { addDays, toISODate, type ISODate } from '@/domain/dates';
 import type { ExerciseSetRow } from '@/domain/exerciseLoad';
-import { jumpLoads, loadSeries, sessionLoad, type DailyLoad, type LoadKey, type LoadPoint } from '@/domain/load';
+import { jumpLoads, loadSeries, rpeCoverage, sessionLoad, weekLoad, WEEK_DAYS, type DailyLoad, type LoadKey, type LoadPoint, type RpeCoverage, type WeekLoad } from '@/domain/load';
 import type { RecoveryDay } from '@/domain/recovery';
 import { exerciseIn } from '@/domain/templates';
 import { tr } from '@/i18n';
@@ -44,17 +44,36 @@ export type LoadCurves = {
   /** Days the chosen range covers, `from` and `to` included. */
   from: ISODate;
   to: ISODate;
+  /** 最近 7 天（到 `to` 的前一天）的整节课负荷: total, Foster's monotony and strain; null without a load. */
+  week: WeekLoad | null;
+  /** The 7 days before that one, read the same way, to compare with. */
+  prevWeek: WeekLoad | null;
+  /** 最近 7 天（到前一天）的脚触地合计, the knees' load (jump sets and jump-test attempts). */
+  contacts: WeekLoad | null;
+  /** 最近 7 天（到前一天）里记了 RPE 和时长的天，和缺的那几天. */
+  rpe: RpeCoverage;
 };
 
-/** The load and sleep curves of a chosen stretch of days, for the 「生成负荷曲线」 screen. */
+/**
+ * The load and sleep curves of a chosen stretch of days, for the 「生成负荷曲线」 screen, and the last complete week
+ * (the 7 days ending the day before `to`) read as a week: Foster's monotony and strain, the jump contacts and how
+ * many of those days have an RPE logged. The weekly numbers do not move with the range on screen: today is still
+ * being trained, so a week ends yesterday.
+ */
 export async function loadCurves(db: SQLiteDatabase, athleteId: number, from: ISODate, to: ISODate): Promise<LoadCurves> {
-  const [sessions, days] = await Promise.all([listSessionLoads(db, athleteId), listRecoveryDays(db, athleteId)]);
-  const loads: DailyLoad[] = sessions.map((s) => ({ date: s.date, load: sessionLoad(s.minutes, s.rpe)! }));
+  const [named, days] = await Promise.all([loadTrainingLoads(db, athleteId), listRecoveryDays(db, athleteId)]);
+  const sessionLoads = named.find((l) => l.key === 'session')?.entries ?? [];
+  const jumpEntries = named.find((l) => l.key === 'jump')?.entries ?? [];
+  const weekEnd = addDays(to, -1);
   return {
     from,
     to,
-    load: loadSeries(loads, from, to),
+    load: loadSeries(sessionLoads, from, to),
     sleep: sleepBetween(days, from, to),
+    week: weekLoad(sessionLoads, weekEnd),
+    prevWeek: weekLoad(sessionLoads, addDays(weekEnd, -WEEK_DAYS)),
+    contacts: weekLoad(jumpEntries, weekEnd),
+    rpe: rpeCoverage(sessionLoads, weekEnd),
   };
 }
 

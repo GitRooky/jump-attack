@@ -137,6 +137,7 @@ function RootStack() {
         <Stack.Screen name="recovery/health" options={{ title: tr('从苹果健康导入') }} />
         <Stack.Screen name="injury" options={{ title: tr('伤病记录') }} />
         <Stack.Screen name="load" options={{ title: tr('负荷曲线') }} />
+        <Stack.Screen name="load/[metric]" options={{ title: '' }} />
         <Stack.Screen name="dailyload" options={{ title: tr('登记每日负荷') }} />
         <Stack.Screen name="bodytest/index" options={{ title: tr('体测数据记录') }} />
         <Stack.Screen name="bodytest/new" options={{ title: tr('加一个体测项目') }} />

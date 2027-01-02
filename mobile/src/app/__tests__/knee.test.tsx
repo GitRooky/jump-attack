@@ -98,7 +98,8 @@ it('counts the day’s jumps after training and points at the injury log', async
   await act(async () => r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '完成训练')).props.onPress());
   await act(async () => {});
 
-  expect(texts(r.root)).toContain('今天跳了 33 次（NSCA 每节参考：初级 80–100，中级 100–120，高级 120–140）');
+  // The athlete has no level set yet, so the intermediate row of the NSCA guide is read (domain/injury.ts jumpVolumeNote).
+  expect(texts(r.root)).toContain('今天跳了 33 次（中级每节参考 100–120 次）');
   // With nothing logged today the summary offers the injury screen instead of a pain scale.
   await act(async () => r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '记录今天的伤病')).props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/injury', params: { date: '2026-11-02' } });

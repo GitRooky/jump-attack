@@ -300,15 +300,53 @@ export function adjustForInjury(session: SessionTemplate, light: InjuryLight | n
 
 /** NSCA ground contacts per session: beginner 80–100, intermediate 100–120, advanced 120–140. */
 export const JUMP_GUIDE = { beginner: [80, 100], intermediate: [100, 120], advanced: [120, 140] } as const;
-/** Past the advanced range: warn, without changing the plan. */
+
+/** How the athlete's plyometrics are read: the row of {@link JUMP_GUIDE} for their training level. */
+export type JumpLevel = keyof typeof JUMP_GUIDE;
+export const JUMP_LEVELS: readonly JumpLevel[] = ['beginner', 'intermediate', 'advanced'];
+/** The row read while the athlete has not picked one (athlete.jump_level is empty). */
+export const DEFAULT_JUMP_LEVEL: JumpLevel = 'intermediate';
+export const JUMP_LEVEL_NAMES: Record<JumpLevel, string> = localized({ beginner: '初级', intermediate: '中级', advanced: '高级' });
+
+/** The athlete's stored level (athlete.jump_level), read as intermediate when it is empty or unknown. */
+export function jumpLevelOf(raw: string | null | undefined): JumpLevel {
+  return JUMP_LEVELS.find((l) => l === raw) ?? DEFAULT_JUMP_LEVEL;
+}
+
+/** The top of a level's per-session range: the cap past which the day warns, without changing the plan. */
+export function jumpCap(level: JumpLevel): number {
+  return JUMP_GUIDE[level][1];
+}
+
+/** The bottom of a level's per-session range: where the reference band starts. */
+export function jumpFloor(level: JumpLevel): number {
+  return JUMP_GUIDE[level][0];
+}
+
+/** One level down (beginner stays there): what a sore lower limb reads today's contacts against. */
+export function lowerJumpLevel(level: JumpLevel): JumpLevel {
+  return level === 'advanced' ? 'intermediate' : 'beginner';
+}
+
+/**
+ * The level today's ground contacts are read against: a lower-limb site that is not green (pain past 2, or a session
+ * that was cut back) drops the athlete one level. Injury that stops or halves jumps already leaves fewer contacts in
+ * the session itself (adjustForInjury); this reads the remainder against the lower guide.
+ */
+export function jumpLevelFor(level: JumpLevel, status: InjuryStatus | null): JumpLevel {
+  return status && status.light !== 'green' ? lowerJumpLevel(level) : level;
+}
+
+/** The top of the highest row: the cap the app names when no level is known. */
 export const JUMP_WARN = JUMP_GUIDE.advanced[1];
 
-/** The day's ground contacts against the guide. */
-export function jumpVolumeNote(jumps: number): { text: string; warn: boolean } {
-  if (jumps > JUMP_WARN) return { text: tr('今天跳了 {jumps} 次，超过 {JUMP_WARN} 次：下次少跳一些', { jumps, JUMP_WARN }), warn: true };
-  const g = JUMP_GUIDE;
+/** The day's ground contacts against the guide of the athlete's level: past its top warns. */
+export function jumpVolumeNote(jumps: number, level: JumpLevel = DEFAULT_JUMP_LEVEL): { text: string; warn: boolean } {
+  const cap = jumpCap(level);
+  const name = JUMP_LEVEL_NAMES[level];
+  if (jumps > cap) return { text: tr('今天跳了 {jumps} 次，超过{level}每节参考上限 {cap} 次：下次少跳一些', { jumps, level: name, cap }), warn: true };
   return {
-    text: tr('今天跳了 {jumps} 次（NSCA 每节参考：初级 {beginner}，中级 {intermediate}，高级 {advanced}）', { jumps, beginner: g.beginner.join('–'), intermediate: g.intermediate.join('–'), advanced: g.advanced.join('–') }),
+    text: tr('今天跳了 {jumps} 次（{level}每节参考 {low}–{high} 次）', { jumps, level: name, low: jumpFloor(level), high: cap }),
     warn: false,
   };
 }

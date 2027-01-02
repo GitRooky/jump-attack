@@ -42,7 +42,7 @@ it('is part of the backup', async () => {
 it('carries the old knee pain records over as knee injuries, impact read off the pain', async () => {
   // A device that stopped at the version before the injury table (v18), with knee scores already in it.
   const db = await setup();
-  await db.execAsync('DROP TABLE injury; DROP TABLE body_test; DROP TABLE body_test_metric; DROP TABLE daily_load; DROP TABLE day_session; DROP TABLE session_template; ALTER TABLE plan DROP COLUMN week_marks; ALTER TABLE workout DROP COLUMN items; ALTER TABLE workout DROP COLUMN start_time; ALTER TABLE workout DROP COLUMN reach; ALTER TABLE athlete DROP COLUMN target_touch_cm; ALTER TABLE athlete DROP COLUMN height_cm; ALTER TABLE set_log DROP COLUMN height_cm; ALTER TABLE set_log DROP COLUMN distance_cm; PRAGMA user_version = 17;');
+  await db.execAsync('DROP TABLE injury; DROP TABLE body_test; DROP TABLE body_test_metric; DROP TABLE daily_load; DROP TABLE day_session; DROP TABLE session_template; ALTER TABLE plan DROP COLUMN week_marks; ALTER TABLE workout DROP COLUMN items; ALTER TABLE workout DROP COLUMN start_time; ALTER TABLE workout DROP COLUMN reach; ALTER TABLE athlete DROP COLUMN target_touch_cm; ALTER TABLE athlete DROP COLUMN height_cm; ALTER TABLE set_log DROP COLUMN height_cm; ALTER TABLE set_log DROP COLUMN distance_cm; ALTER TABLE athlete DROP COLUMN jump_level; PRAGMA user_version = 17;');
   await db.runAsync("INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (1, '2026-10-01', 'session', 6)");
   await db.runAsync("INSERT INTO knee_pain (athlete_id, date, kind, score) VALUES (1, '2026-10-02', 'morning', 2)");
   await migrate(db);

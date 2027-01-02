@@ -299,6 +299,12 @@ const MIGRATIONS: string[] = [
   );
   CREATE UNIQUE INDEX IF NOT EXISTS exercise_note_athlete_code ON exercise_note(athlete_id, code);
   `,
+  `
+  -- 训练水平: which row of the NSCA per-session ground-contact guide the athlete's plyometrics are read against
+  -- (domain/injury.ts JUMP_GUIDE: beginner / intermediate / advanced). Null until picked; an empty row reads as
+  -- intermediate.
+  ALTER TABLE athlete ADD COLUMN jump_level TEXT;
+  `,
 ];
 
 /**

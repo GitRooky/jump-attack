@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 
 import { toISODate, type ISODate } from '@/domain/dates';
+import type { JumpLevel } from '@/domain/injury';
 import { best, getMetric, type MetricDef } from '@/domain/metrics';
 import { timingOf, type Timing } from '@/domain/timing';
 
@@ -28,6 +29,8 @@ export type Athlete = {
   target_touch_cm?: number | null;
   /** 1 for the sample athlete, which stays on this device and never enters a backup. */
   is_demo?: number;
+  /** 训练水平: the row of the ground-contact guide the athlete is read against (domain/injury.ts JumpLevel); null until picked. */
+  jump_level?: string | null;
 };
 
 export type Trial = {
@@ -60,11 +63,11 @@ export function newSessionId(): string {
 }
 
 export async function listAthletes(db: SQLiteDatabase): Promise<Athlete[]> {
-  return db.getAllAsync<Athlete>('SELECT id, name, body_mass_kg, height_cm, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo FROM athlete ORDER BY id');
+  return db.getAllAsync<Athlete>('SELECT id, name, body_mass_kg, height_cm, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo, jump_level FROM athlete ORDER BY id');
 }
 
 export async function getAthlete(db: SQLiteDatabase, id: number): Promise<Athlete | null> {
-  return db.getFirstAsync<Athlete>('SELECT id, name, body_mass_kg, height_cm, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo FROM athlete WHERE id = ?', id);
+  return db.getFirstAsync<Athlete>('SELECT id, name, body_mass_kg, height_cm, standing_reach_cm, leg_length_cm, squat_height_cm, rim_height_cm, dunk_clearance_cm, goal_date, target_touch_cm, is_demo, jump_level FROM athlete WHERE id = ?', id);
 }
 
 export async function createAthlete(db: SQLiteDatabase, name: string): Promise<number> {
@@ -90,6 +93,16 @@ export async function updateAthlete(db: SQLiteDatabase, a: Athlete): Promise<voi
       a.target_touch_cm ?? null,
       a.id,
     );
+  });
+}
+
+/**
+ * 训练水平: the row of the ground-contact guide (domain/injury.ts JUMP_GUIDE) the athlete's plyometrics are read
+ * against. Kept on the athlete row so it follows the account to another device and into a backup.
+ */
+export async function setJumpLevel(db: SQLiteDatabase, athleteId: number, level: JumpLevel): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('UPDATE athlete SET jump_level = ? WHERE id = ?', level, athleteId);
   });
 }
 

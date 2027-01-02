@@ -25,6 +25,7 @@ const baseFacts = (over: Partial<RuleFacts> = {}): RuleFacts => ({
   deloadWeek: false,
   daysToGoal: null,
   plan: null,
+  jumpLevel: 'intermediate',
   squatRatio: null,
   bodyMassKg: null,
   reach: [],
@@ -68,6 +69,22 @@ const TRIGGERS: Record<RuleId, { facts: RuleFacts; level: RuleLevel }> = {
   'sleep-missing': { facts: freshDevice(), level: 'info' },
   'load-high': { facts: baseFacts({ loads: [{ key: 'session', name: '整体负荷', entries: loadDays(600, 5) }] }), level: 'warn' },
   'load-usual': { facts: baseFacts({ loads: [{ key: 'session', name: '整体负荷', entries: loadDays(100, 40) }] }), level: 'info' },
+  // A week of six days at 100 and one at 140: mean 105.7, SD 14.0, monotony 7.6 — far past the 2 line (Foster 1998).
+  'load-monotony': {
+    facts: baseFacts({
+      loads: [
+        {
+          key: 'session',
+          name: '整体负荷',
+          entries: [
+            { date: addDays(TODAY, -1), load: 140 },
+            ...[2, 3, 4, 5, 6, 7].map((d) => ({ date: addDays(TODAY, -d), load: 100 })),
+          ],
+        },
+      ],
+    }),
+    level: 'info',
+  },
   injury: { facts: baseFacts({ injury: injuryStatus(knee, TODAY) }), level: 'warn' },
   taper: { facts: baseFacts({ daysToGoal: 7 }), level: 'info' },
   'jump-cap': { facts: baseFacts({ plan: { contacts: 160, depthJump: false } }), level: 'warn' },
@@ -200,6 +217,38 @@ describe('the rule library', () => {
     const big = baseFacts({ readiness: { ...dayReadiness(cmj(34), week(7.5, 78), TODAY), streak: 0 } });
     expect(levelsOf(big, 'cmj-drop')).toEqual(['warn']);
     expect(textOf(baseFacts({ readiness: { ...dayReadiness(cmj(39), week(7.5, 78), TODAY), streak: 0 } }), 'cmj-drop')).toContain('2.5%');
+  });
+
+  it('reads today’s contacts against the athlete’s level, one level down on a sore lower limb', () => {
+    // 130 contacts: past the intermediate cap (120) an athlete with no level set reads, inside the advanced one (140).
+    expect(ids(baseFacts({ plan: { contacts: 130, depthJump: false } }))).toEqual(['jump-cap', 'sleep-enough', 'ready']);
+    expect(ids(baseFacts({ plan: { contacts: 130, depthJump: false }, jumpLevel: 'beginner' }))).toContain('jump-cap');
+    expect(ids(baseFacts({ plan: { contacts: 130, depthJump: false }, jumpLevel: 'advanced' }))).not.toContain('jump-cap');
+    // A lower-limb site past 2 drops the level one row: an intermediate athlete reads the beginner cap of 100.
+    expect(ids(baseFacts({ plan: { contacts: 110, depthJump: false }, injury: injuryStatus(knee, TODAY) }))).toContain('jump-cap');
+    expect(textOf(baseFacts({ plan: { contacts: 130, depthJump: false }, injury: injuryStatus(knee, TODAY) }), 'jump-cap')).toContain('初级每节参考上限 100 次');
+    // A clean bill of health keeps the athlete's own row.
+    const clear = [{ date: addDays(TODAY, -1), kind: 'session' as const, site: 'knee' as const, pain: 1, impact: 0 as const, onset: 'overuse' as const }];
+    expect(ids(baseFacts({ plan: { contacts: 110, depthJump: false }, injury: injuryStatus(clear, TODAY) }))).not.toContain('jump-cap');
+  });
+
+  it('reads monotony over the seven complete days, leaving today out of the week', () => {
+    const week = TRIGGERS['load-monotony'].facts;
+    expect(textOf(week, 'load-monotony')).toContain('单调性 7.6');
+    // A heavy session today is still being trained: it does not touch yesterday's week.
+    const withToday = baseFacts({
+      loads: [
+        {
+          key: 'session',
+          name: '整体负荷',
+          entries: [...week.loads[0].entries, { date: TODAY, load: 9000 }],
+        },
+      ],
+    });
+    expect(textOf(withToday, 'load-monotony')).toContain('单调性 7.6');
+    // A week with a rest day and a heavy day has the swing monotony reads for: 0,0,0,0,0,0,700 is not monotonous.
+    const varied = baseFacts({ loads: [{ key: 'session', name: '整体负荷', entries: [{ date: addDays(TODAY, -3), load: 700 }] }] });
+    expect(ids(varied)).not.toContain('load-monotony');
   });
 });
 
