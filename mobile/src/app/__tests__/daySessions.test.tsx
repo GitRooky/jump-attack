@@ -213,18 +213,34 @@ it('adds an exercise of the athlete’s own to a session, taking a weight', asyn
   const r = await render(<SessionEdit />);
   await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
   const name = r.root.find((n) => n.props.accessibilityLabel === '自定义动作名' && typeof n.props.onChangeText === 'function');
+  const box = (label: string) => r.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.props.onChangeText === 'function')[0];
   await act(async () => name.props.onChangeText('Keiser 小腿推'));
   await act(async () => byLabel(r.root, '新动作负重').props.onPress());
+  await act(async () => box('新动作起始重量（kg）').props.onChangeText('25'));
+  await act(async () => byLabel(r.root, '新动作距离').props.onPress());
+  await act(async () => box('新动作距离（cm）').props.onChangeText('250'));
   await act(async () => byLabel(r.root, '加入自定义动作').props.onPress());
-  // The row carries the load switch, so the weight is typed in when the sets are logged.
+  // The row carries the load switch, so the weight is typed in when the sets are logged; what it starts at is written
+  // on the row itself.
   expect(r.root.findAllByType(Chip).find((c) => c.props.accessibilityLabel === 'Keiser 小腿推 负重')!.props.selected).toBe(true);
+  expect(texts(r.root)).toContain('25 kg · 距离 250 cm');
 
   await act(async () => pressableWithText(r.root, '保存').props.onPress());
   await act(async () => {});
   const day = await listDaySessions(mockDb, 1, sunday);
   expect(day).toHaveLength(1);
   expect(day[0].items).toEqual([
-    expect.objectContaining({ code: 'Keiser 小腿推', name: 'Keiser 小腿推', kind: 'accessory', sets: 3, reps: 8, loaded: true, group: 'A' }),
+    expect.objectContaining({
+      code: 'Keiser 小腿推',
+      name: 'Keiser 小腿推',
+      kind: 'accessory',
+      sets: 3,
+      reps: 8,
+      loaded: true,
+      loadKg: 25,
+      distanceCm: 250,
+      group: 'A',
+    }),
   ]);
   await act(async () => r.unmount());
 });

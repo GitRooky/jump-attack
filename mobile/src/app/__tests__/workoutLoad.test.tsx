@@ -129,3 +129,24 @@ it('leaves an exercise added as bodyweight without a kg box', async () => {
   expect(texts(r.root)).toContain('地雷杆侧向弓步');
   await act(async () => r.unmount());
 });
+
+it('starts a custom item’s sets at the weight, the height or the distance it was added with', async () => {
+  // 选今天的训练项 writes the numbers beside a new name (domain/exercises.ts customItem); the sets start at them.
+  // Names of their own, so nothing logged above is this item's history: no set to prefill from.
+  await setWorkoutItems(mockDb, workoutId, [customItem('两步跳', { heightCm: 76.2 })!, customItem('负重跳箱', { loaded: true, loadKg: 20 })!]);
+  const r = await render(<WorkoutScreen />);
+  const heightBoxes = () => r.root.findAll((n) => n.type === TextInput && n.props.accessibilityLabel === '高度');
+  // 两步跳 is measured over 76.2 cm: every set's box already says so, and ticking one logs it as it stands.
+  expect(heightBoxes()[0].props.value).toBe('76.2');
+  await act(async () => byLabel(r.root, '两步跳 第 1 组').props.onPress());
+  // 负重跳箱 starts at 20 kg: the kg box offers it, the way it offers last time's weight, so ticking logs 20.
+  expect(kgBoxes(r.root)[0].props.placeholder).toBe('20');
+  await act(async () => byLabel(r.root, '负重跳箱 第 1 组').props.onPress());
+  await act(async () => {});
+
+  const sets = await listSets(mockDb, workoutId);
+  expect(sets.find((s) => s.exercise_code === '两步跳' && s.set_no === 1)).toMatchObject({ height_cm: 76.2, load_kg: null });
+  expect(sets.find((s) => s.exercise_code === '负重跳箱' && s.set_no === 1)).toMatchObject({ load_kg: 20 });
+  await act(async () => r.unmount());
+});
+

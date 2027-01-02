@@ -48,6 +48,21 @@ describe('the exercise library', () => {
     expect(exerciseByName('no such exercise')).toBeUndefined();
   });
 
+  it('keeps the weight, the height or the distance written beside a new name as the item’s starting point', () => {
+    expect(customItem('Keiser 小腿推', { loaded: true, loadKg: 20 })).toMatchObject({ loaded: true, loadKg: 20 });
+    // A weight alone makes the item loaded.
+    expect(customItem('高拉 2', { loadKg: 60 })).toMatchObject({ loaded: true, loadKg: 60 });
+    expect(customItem('两步跳', { heightCm: 76.2 })).toMatchObject({ name: '两步跳', heightCm: 76.2 });
+    expect(customItem('跨步跳 2', { distanceCm: 250 })).toMatchObject({ distanceCm: 250 });
+    // The numbers ride along when the name is one the library has.
+    expect(customItem('跨步跳', { distanceCm: 250 })).toMatchObject({ code: 'bound', distanceCm: 250 });
+    // A height or a distance nobody could jump is dropped, and an item is measured one way or the other, not both.
+    expect(customItem('跳箱 2', { heightCm: 900 })).not.toHaveProperty('heightCm');
+    expect(customItem('跳远 2', { distanceCm: 9000 })).not.toHaveProperty('distanceCm');
+    expect(customItem('写了两样', { heightCm: 60, distanceCm: 300 })).not.toHaveProperty('heightCm');
+    expect(customItem('写了两样', { heightCm: 60, distanceCm: 300 })).not.toHaveProperty('distanceCm');
+  });
+
   it('lets anything but a strength lift be switched between bodyweight and loaded', () => {
     expect(canToggleLoad(exerciseDef('back_squat')!)).toBe(false);
     expect(canToggleLoad(exerciseDef('squat_jump')!)).toBe(true);

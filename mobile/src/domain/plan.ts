@@ -2,6 +2,7 @@ import { type Readiness } from './assess';
 import { addDays, daysBetween, mondayOf, weekday, type ISODate } from './dates';
 import type { BlockType } from './dunk';
 import { DUNK_TEST_SESSION, goalDay, TAPER } from './goal';
+import { measureText } from './measures';
 import { roundLoad } from './vbt';
 
 import { decimal, localized, tr } from '@/i18n';
@@ -36,6 +37,12 @@ export type Prescription = {
   rpe?: number;
   /** Logged with a weight. Strength lifts always are. */
   loaded?: boolean;
+  /** Weight to start at, kg: the sets' kg box is prefilled with it until one was logged. */
+  loadKg?: number;
+  /** Height the item is done over, cm (a box, a touch target): its sets start at this height. */
+  heightCm?: number;
+  /** Distance the item goes, cm: its sets start at this distance. */
+  distanceCm?: number;
   /** Maximal-intensity work, skipped in deload weeks and on fatigued days. */
   intense?: boolean;
   /** Counted as jumps in the training report. Defaults to true for plyo and reactive work. */
@@ -430,6 +437,18 @@ export function loadText(kg: number | null): string {
 export function formatItem(p: Prescription, loadKg: number | null, measure?: string | null): string {
   const base = `${formatPrescription(p)} · ${loadText(loadKg)}`;
   return measure ? `${base} · ${measure}` : base;
+}
+
+/**
+ * What an item starts at when it is picked (app/workout/items.tsx, app/session/edit.tsx): the weight written for a
+ * loaded one and the height or the distance it is done over, as 「20 kg · 高度 76.2 cm」. Null when nothing was written.
+ */
+export function itemDefaults(p: Prescription): string | null {
+  const parts: string[] = [];
+  if (p.loadKg != null && isLoaded(p)) parts.push(`${p.loadKg} kg`);
+  if (p.heightCm != null) parts.push(measureText('height', p.heightCm));
+  if (p.distanceCm != null) parts.push(measureText('distance', p.distanceCm));
+  return parts.length ? parts.join(' · ') : null;
 }
 
 export type LoggedSet = {

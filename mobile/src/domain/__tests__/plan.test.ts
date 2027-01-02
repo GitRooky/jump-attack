@@ -6,6 +6,7 @@ import {
   calendarDate,
   formatItem,
   formatPrescription,
+  itemDefaults,
   loadText,
   loggedLoad,
   isJump,
@@ -190,6 +191,17 @@ describe('an item’s load', () => {
     const squat = { code: 'back_squat', name: '杠铃后蹲', kind: 'strength' as const, sets: 4, reps: 5, loaded: true };
     expect(formatItem(squat, loggedLoad(sets, squat.code))).toBe('4 × 5 · 85 kg');
     expect(formatItem({ ...squat, code: 'pogo', name: 'Pogo 跳', sets: 3, reps: 10 }, loggedLoad(sets, 'pogo'))).toBe('3 × 10 · 自重');
+  });
+
+  it('writes what an item starts at — a weight for a loaded one, a height or a distance', () => {
+    const own = { code: 'Keiser 小腿推', name: 'Keiser 小腿推', kind: 'accessory' as const, sets: 3, reps: 8 };
+    expect(itemDefaults(own)).toBeNull();
+    expect(itemDefaults({ ...own, loaded: true, loadKg: 20 })).toBe('20 kg');
+    // A weight without 负重 is not what the item starts at: only a loaded item takes one.
+    expect(itemDefaults({ ...own, loadKg: 20 })).toBeNull();
+    expect(itemDefaults({ ...own, heightCm: 76.2 })).toBe('高度 76.2 cm');
+    expect(itemDefaults({ ...own, distanceCm: 250 })).toBe('距离 250 cm');
+    expect(itemDefaults({ ...own, loaded: true, loadKg: 20, heightCm: 76.2 })).toBe('20 kg · 高度 76.2 cm');
   });
 });
 

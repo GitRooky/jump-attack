@@ -111,12 +111,18 @@ it('adds an exercise of the athlete’s own, and switches any item between bodyw
   mockParams = { date: day };
   const r = await render(<WorkoutItems />);
 
-  // 自己加一个动作: a name the library does not have, taking a weight, typed in one go.
+  // 自己加一个动作: a name the library does not have, with the weight and the height it starts at, typed in one go.
   const name = r.root.find((n) => n.props.accessibilityLabel === '自定义动作名' && typeof n.props.onChangeText === 'function');
+  const box = (label: string) => r.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.props.onChangeText === 'function')[0];
   await act(async () => name.props.onChangeText('地雷杆侧向弓步'));
   await act(async () => byLabel(r.root, '新动作负重').props.onPress());
+  await act(async () => box('新动作起始重量（kg）').props.onChangeText('20'));
+  await act(async () => byLabel(r.root, '新动作高度').props.onPress());
+  await act(async () => box('新动作高度（cm）').props.onChangeText('76.2'));
   await act(async () => byLabel(r.root, '加入自定义动作').props.onPress());
   expect(texts(r.root)).toContain('地雷杆侧向弓步');
+  // What it starts at is written on its row, so it is not typed again for every set.
+  expect(texts(r.root)).toContain('20 kg · 高度 76.2 cm');
   // It lands in the session with the load on, and its own switch says so.
   expect(loadChip(r.root, '地雷杆侧向弓步 负重').props.selected).toBe(true);
 
@@ -131,7 +137,15 @@ it('adds an exercise of the athlete’s own, and switches any item between bodyw
   await act(async () => {});
 
   const picked = (await getWorkout(mockDb, plan!.id, day))!.items!;
-  expect(picked.find((p) => p.code === '地雷杆侧向弓步')).toMatchObject({ name: '地雷杆侧向弓步', kind: 'accessory', sets: 3, reps: 8, loaded: true });
+  expect(picked.find((p) => p.code === '地雷杆侧向弓步')).toMatchObject({
+    name: '地雷杆侧向弓步',
+    kind: 'accessory',
+    sets: 3,
+    reps: 8,
+    loaded: true,
+    loadKg: 20,
+    heightCm: 76.2,
+  });
   expect(picked.find((p) => p.code === 'pogo')).toMatchObject({ loaded: true });
   expect(picked.map((p) => p.group)).toEqual(picked.map((_, i) => String.fromCharCode(65 + i)));
   mockParams = { date: today };
