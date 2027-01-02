@@ -1041,7 +1041,6 @@ const SetRow = memo(function SetRow({
   const checkPress = usePressScale(0.94);
   const [reps, setReps] = useState(entry ? String(entry.reps) : '');
   const [kg, setKg] = useState(entry?.load_kg != null ? String(entry.load_kg) : '');
-  const [rpe, setRpe] = useState(entry?.rpe != null ? formatRpe(entry.rpe) : '');
   const [v, setV] = useState(entry?.mean_velocity != null ? decimal(entry.mean_velocity, 2) : '');
   // What was logged, else the height / distance the item was added with — the box is ready to tick as it stands.
   const measText = (e: LoggedSet | undefined) => measureInput(entryMeasure(e, measureKind) ?? measureStart, measureUnit);
@@ -1054,7 +1053,6 @@ const SetRow = memo(function SetRow({
     if (entry) {
       setReps(String(entry.reps));
       setKg(entry.load_kg != null ? String(entry.load_kg) : '');
-      setRpe(entry.rpe != null ? formatRpe(entry.rpe) : '');
       setV(entry.mean_velocity != null ? decimal(entry.mean_velocity, 2) : '');
       setMeas(measText(entry));
     }
@@ -1080,14 +1078,15 @@ const SetRow = memo(function SetRow({
     const r = num(reps) ?? suggestedReps;
     const load = loaded ? (num(kg) ?? suggestedKg) : null;
     const velocity = tracksVelocity ? num(v) : null;
-    const rpeLogged = num(rpe) ?? p.rpe ?? null;
     // The height / distance typed in, cm whatever unit it was typed in; blank leaves the set without one.
     const parsed = measureKind ? parseMeasure(meas, measureUnit, measureKind) : ({ ok: true, cm: null } as const);
     if (!parsed.ok) {
       Alert.alert(tr('请检查数字'), parsed.problem);
       return;
     }
-    const problem = setProblem({ reps: r, loadKg: load, rpe: rpeLogged, velocity });
+    // RPE is the session's own number (整节课多累，记在完成训练 / 登记每日负荷里): a set records reps, weight, speed
+    // and the height or the distance it was done over, never an effort rating of its own.
+    const problem = setProblem({ reps: r, loadKg: load, rpe: null, velocity });
     if (problem) {
       Alert.alert(tr('请检查数字'), problem);
       return;
@@ -1097,7 +1096,7 @@ const SetRow = memo(function SetRow({
       set_no: setNo,
       reps: Math.round(r),
       load_kg: load,
-      rpe: rpeLogged,
+      rpe: null,
       mean_velocity: velocity,
       ...(measureKind === 'height' ? { height_cm: parsed.cm } : {}),
       ...(measureKind === 'distance' ? { distance_cm: parsed.cm } : {}),
@@ -1118,7 +1117,6 @@ const SetRow = memo(function SetRow({
       <View style={styles.fields}>
         <Field value={reps} onChange={setReps} placeholder={String(suggestedReps)} unit={p.perSide ? tr('次/侧') : tr('次')} editable={!checked && !locked} />
         {loaded && <Field value={kg} onChange={setKg} placeholder={suggestedKg != null ? String(suggestedKg) : '—'} unit="kg" editable={!checked && !locked} decimal />}
-        {p.rpe != null && <Field value={rpe} onChange={setRpe} placeholder={formatRpe(p.rpe)} unit="RPE" editable={!checked && !locked} decimal />}
         {tracksVelocity && <Field value={v} onChange={setV} placeholder={minV != null ? decimal(minV, 2) : '—'} unit="m/s" editable={!checked && !locked} decimal />}
         {measureKind && (
           <Field value={meas} onChange={setMeas} placeholder="—" unit={unitName(measureUnit)} label={measureName(measureKind)} editable={!checked && !locked} decimal />

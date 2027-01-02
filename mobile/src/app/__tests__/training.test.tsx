@@ -120,13 +120,14 @@ it('cuts the session when today’s CMJ is more than 5% down, and freezes that w
   expect(await getWorkout(mockDb, plan!.id, today)).toMatchObject({ readiness: 'fatigued', sessionCode: 'A' });
 });
 
-it('does not log a set with a weight or RPE no one lifts at', async () => {
+it('does not log a set with a weight no one lifts at, and asks for no RPE on a set', async () => {
   mockParams = { date: today };
   const r = await render(<WorkoutScreen />);
   const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
   const checks = r.root.findAll((n) => n.props.accessibilityRole === 'checkbox' && typeof n.props.onPress === 'function');
   const kg = r.root.findAll((n) => n.type === TextInput && n.props.accessibilityLabel === 'kg');
-  const rpe = r.root.findAll((n) => n.type === TextInput && n.props.accessibilityLabel === 'RPE');
+  // RPE is the session's number: a set's row carries reps, kg and (for a jump) the height / distance — never an RPE.
+  expect(r.root.findAll((n) => n.type === TextInput && n.props.accessibilityLabel === 'RPE')).toEqual([]);
   // Back squat, set 1 (after the two squat-jump sets): −20 kg was saved and counted as training volume.
   await act(async () => kg[0].props.onChangeText('-20'));
   await act(async () => checks[2].props.onPress());
@@ -134,10 +135,6 @@ it('does not log a set with a weight or RPE no one lifts at', async () => {
   await act(async () => kg[0].props.onChangeText('1e3'));
   await act(async () => checks[2].props.onPress());
   expect(alert).toHaveBeenLastCalledWith('请检查数字', '重量一般在 0–500 kg，检查一下输入');
-  await act(async () => kg[0].props.onChangeText('100'));
-  await act(async () => rpe[0].props.onChangeText('15'));
-  await act(async () => checks[2].props.onPress());
-  expect(alert).toHaveBeenLastCalledWith('请检查数字', 'RPE一般在 1–10，检查一下输入');
 
   const plan = await mockDb.getFirstAsync<{ id: number }>('SELECT id FROM plan');
   const workout = (await getWorkout(mockDb, plan!.id, today))!;
@@ -159,12 +156,17 @@ it('logs sets with the prescribed reps and finishes with a report', async () => 
   const workout = (await getWorkout(mockDb, plan!.id, today))!;
   expect(await listSets(mockDb, workout.id)).toEqual([{ exercise_code: 'squat_jump', set_no: 1, reps: 5, load_kg: null, rpe: null, mean_velocity: null, height_cm: null, distance_cm: null }]);
 
+  // 杠铃后蹲 carries a target RPE in the plan (7.5); the set that is logged records none — RPE is the session's own.
+  await act(async () => checks[2].props.onPress());
+  await act(async () => {});
+  expect((await listSets(mockDb, workout.id)).find((s) => s.exercise_code === 'back_squat')).toMatchObject({ set_no: 1, reps: 5, rpe: null });
+
   jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons) => buttons?.find((b) => b.text === '结束')?.onPress?.());
   await act(async () => pressable(r.root, '完成训练').props.onPress());
   await act(async () => {});
   const t = texts(r.root);
   expect(t).toContain('训练完成');
-  expect(t).toContain('1/9');
+  expect(t).toContain('2/9');
   expect((await getWorkout(mockDb, plan!.id, today))!.finishedAt).not.toBeNull();
 });
 
