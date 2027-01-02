@@ -189,9 +189,10 @@ it('edits one session’s content: sets, a block letter and a new exercise from 
 
   const sets = r.root.findAllByType(TextInput).filter((i) => String(i.props.accessibilityLabel ?? '').endsWith(' 的组数'));
   await act(async () => sets[0].props.onChangeText('6'));
-  // The letter chip moves the exercise to the next block, so A1 and A2 can sit together.
-  const chip = r.root.find((n) => typeof n.props.onPress === 'function' && n.props.accessibilityState?.selected === true && n.findAllByType(Text).some((t) => t.props.children === 'A'));
-  await act(async () => chip.props.onPress());
+  // A tap on a row's letter opens the whole set of blocks; pick B so A1 and A2 can sit together.
+  await act(async () => byLabel(r.root, 'approach_run 的环节（点开换）').props.onPress());
+  expect(texts(r.root)).toContain('放到哪个环节：');
+  await act(async () => byLabel(r.root, '把 approach_run 放到 B 环节').props.onPress());
   await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
   await act(async () => byLabel(r.root, '加入 保加利亚分腿蹲').props.onPress());
   await act(async () => pressableWithText(r.root, '保存').props.onPress());

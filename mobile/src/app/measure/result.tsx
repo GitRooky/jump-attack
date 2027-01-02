@@ -7,10 +7,11 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon } from '@/components/Icon';
 import { RecordHero } from '@/components/RecordHero';
 import { FadeIn } from '@/components/motion';
+import { DayField } from '@/components/DayField';
 import { Button, LoadFailed, Loading } from '@/components/ui';
 import { deleteSession, deleteTrial, listMetricResults, listTrials, sessionDate, sessionTimings, setSessionDate, updateTrialValue, type Trial } from '@/db/repo';
 import { trendBaseline } from '@/domain/assess';
-import { addDays, shortDate, type ISODate } from '@/domain/dates';
+import type { ISODate } from '@/domain/dates';
 import { manualProblem, parseNumber } from '@/domain/entry';
 import { getCategory, getMetric, sessionValue } from '@/domain/metrics';
 import { personalRecord, recordable } from '@/domain/record';
@@ -81,10 +82,8 @@ export default function Result() {
   }
 
   /** Moves the whole session to another day: it was measured then, not the day it was typed in. */
-  async function moveDay(step: number) {
-    if (!day) return;
-    const next = addDays(day, step);
-    if (next > today) return;
+  async function moveDay(next: ISODate) {
+    if (!day || next === day || next > today) return;
     await setSessionDate(db, session, next);
     setVersion((v) => v + 1);
   }
@@ -163,21 +162,7 @@ export default function Result() {
           {fromHistory && day && (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>{tr('这次是哪天测的？')}</Text>
-              <View style={styles.dateRow}>
-                <Pressable accessibilityRole="button" accessibilityLabel={tr('前一天')} hitSlop={8} onPress={() => void moveDay(-1)}>
-                  <Text style={styles.dateStep}>{tr('‹ 前一天')}</Text>
-                </Pressable>
-                <Text style={styles.dateLabel}>{day === today ? tr('今天') : shortDate(day)}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={tr('后一天')}
-                  hitSlop={8}
-                  disabled={day >= today}
-                  onPress={() => void moveDay(1)}
-                >
-                  <Text style={[styles.dateStep, day >= today && styles.dateOff]}>{tr('后一天 ›')}</Text>
-                </Pressable>
-              </View>
+              <DayField date={day} onChange={(d) => void moveDay(d)} max={today} />
             </View>
           )}
 
@@ -293,10 +278,6 @@ const styles = StyleSheet.create({
   link: { color: colors.accent, fontSize: 14, textAlign: 'center', padding: 8 },
   editInput: { color: colors.accent, fontFamily: fonts.numericBold, fontSize: 40, padding: 0 },
   editButtons: { flexDirection: 'row', gap: 10 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  dateStep: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
-  dateOff: { color: colors.textFaint },
-  dateLabel: { color: colors.text, fontSize: 16, fontWeight: '600' },
   problem: { color: colors.warn, fontSize: 13 },
   footer: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, paddingTop: 8 },
 });

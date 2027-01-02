@@ -92,6 +92,20 @@ export function toISODate(d: Date): ISODate {
   return `${pad4(d.getFullYear())}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 }
 
+/**
+ * A day out of the three numbers a person types into 年 / 月 / 日 (2026, 11, 8) — the way a record's date is filled in
+ * when it is further back than a few taps of 前一天: `''` when they make no real day (2026 年 2 月 30 日) or fall
+ * outside a life's worth of a training log.
+ */
+export function isoOfParts(year: number, month: number, day: number): ISODate {
+  if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return '';
+  if (year < 1900 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return '';
+  // The calendar itself says whether the day exists: the day of 31 April rolls over into May.
+  const d = new Date(year, month - 1, day);
+  if (d.getFullYear() !== year || d.getMonth() !== month - 1 || d.getDate() !== day) return '';
+  return toISODate(d);
+}
+
 /** The local day and minute of an instant, e.g. "2026-10-28 18:30": two backups from one day told apart by eye. */
 export function toISODateTime(d: Date): string {
   if (!Number.isFinite(d.getTime())) return '';

@@ -6,7 +6,7 @@ import { listBodyTestRows, listCustomMetrics } from '@/db/bodyTest';
 import { migrate } from '@/db/migrations';
 import { getAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
-import type { ISODate } from '@/domain/dates';
+import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { todayISO } from '@/state/training';
 
 import BodyTest from '../bodytest/index';
@@ -134,5 +134,27 @@ it('sends the athlete to the history tab for the curve', async () => {
   const r = await render(<BodyTest />);
   await press(r.root, '去「历史」看曲线');
   expect(mockRouter.push).toHaveBeenCalledWith('/history');
+});
+
+
+it('jumps to a day typed in as 年 月 日, not only back an arrow at a time', async () => {
+  // Six weeks back, typed in as year, month, day.
+  const past = addDays(today, -42);
+  const [y, m, d] = past.split('-');
+  const r = await render(<BodyTest />);
+  const setBox = async (label: string, value: string) => {
+    await act(async () => field(r.root, label).props.onChangeText(value));
+    await act(async () => field(r.root, label).props.onBlur());
+  };
+  await setBox('年', y);
+  await setBox('月', String(Number(m)));
+  await setBox('日', String(Number(d)));
+  // The screen now reads that day, and what is typed is saved on it.
+  expect(texts(r.root)).toContain(shortDate(past));
+  expect(field(r.root, '年').props.value).toBe(y);
+  await type(r.root, '卧推 1RM', '138');
+  await press(r.root, '保存今天的数字');
+  expect(await listBodyTestRows(mockDb, 1)).toContainEqual({ date: past, metric: 'bt_bench_1rm', value: 138 });
+  await act(async () => r.unmount());
 });
 

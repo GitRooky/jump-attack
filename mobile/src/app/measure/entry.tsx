@@ -1,12 +1,13 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DayField } from '@/components/DayField';
 import { Button, Chip, Empty } from '@/components/ui';
 import { addTrial, ensureSession, setSessionDate } from '@/db/repo';
-import { addDays, shortDate, type ISODate } from '@/domain/dates';
+import type { ISODate } from '@/domain/dates';
 import { manualProblem, parseNumber } from '@/domain/entry';
 import { getMetric } from '@/domain/metrics';
 import { TIMING_NAME, TYPED_TIMINGS } from '@/domain/timing';
@@ -54,24 +55,7 @@ export default function ManualEntry() {
       {/* The button sits right under the field: the number pad has no return key and would cover anything lower. */}
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="on-drag">
         <Text style={text.muted}>{def.entryHint ?? tr('输入这一次的成绩')}</Text>
-        <View style={styles.dateRow}>
-          <Pressable accessibilityRole="button" accessibilityLabel={tr('前一天')} hitSlop={8} onPress={() => setDate(addDays(date, -1))}>
-            <Text style={styles.dateStep}>{tr('‹ 前一天')}</Text>
-          </Pressable>
-          <View style={{ alignItems: 'center', gap: 2 }}>
-            <Text style={styles.dateLabel}>{date === today ? tr('今天') : shortDate(date)}</Text>
-            <Text style={text.caption}>{tr('往前翻可以补记前几天的成绩')}</Text>
-          </View>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={tr('后一天')}
-            hitSlop={8}
-            disabled={date >= today}
-            onPress={() => setDate(addDays(date, 1))}
-          >
-            <Text style={[styles.dateStep, date >= today && styles.dateOff]}>{tr('后一天 ›')}</Text>
-          </Pressable>
-        </View>
+        <DayField date={date} onChange={setDate} max={today} caption={tr('往前翻可以补记前几天的成绩；也可以直接填年月日')} />
         {askTiming && (
           <View style={{ gap: 8 }}>
             <Text style={text.muted}>{tr('怎么计时的？不同计时方式差 0.1–0.3 秒，成绩只和同一种方式比较。')}</Text>
@@ -105,10 +89,6 @@ export default function ManualEntry() {
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   body: { padding: 20, gap: 12 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  dateStep: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
-  dateOff: { color: colors.textFaint },
-  dateLabel: { color: colors.text, fontSize: 16, fontWeight: '600' },
   inputRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, padding: 16, borderRadius: radius.card, backgroundColor: colors.surface },
   input: { flex: 1, color: colors.accent, fontFamily: fonts.numericBold, fontSize: 64, padding: 0 },
   unit: { color: colors.textMuted, fontSize: 20 },
