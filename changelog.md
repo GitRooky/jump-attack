@@ -2,6 +2,22 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(injury): 「历史」页多一组「伤病」走势——每个部位一条疼痛曲线
+
+- `domain/injury.ts`：新增 `injurySeries(entries)`（每个记过的部位一条：记录按日期从旧到新，同一天先「训练中」再「次日早上」，
+  带 `lastPain` / `maxPain` / `count` / `firstDate` / `lastDate`，部位按最近一次记录倒序）；`injuryCode(site)` /
+  `injurySiteOf(code)`（历史页的 `injury:knee` 这类代号），`InjuryPoint` 带上 `onset`。
+- `app/(tabs)/history.tsx`：多加载 `cachedInjuries`，在「摸高 · 按助跑长度」和「体测」之间加一组「伤病」——每个部位一行：部位名、
+  `N 次记录 · 最近 2026-12-12 周六`、最近一次疼痛分（超过 5 分用警示色），点一行进它自己的曲线；「还没有记录」的空态把伤病也算上。
+- `components/injuryHistory.tsx`（新）：一个部位的走势页——最新一次疼痛（大数字 /10）、首次以来的变化、区间与最高分、
+  疼痛 0–10 的曲线（虚线是 `PAIN_LIMIT` 的「减跳线 5 分」）、逐条记录（日期 · 训练中 / 次日早上、对训练的影响 · 发生方式、
+  X 分），底部「去「伤病记录」记一条」。
+- `app/history/[metric].tsx`：`injury:<site>` 的代号路由到 `InjurySiteHistory`。
+- i18n：`伤病`、`训练中`、`次日早上`、`分`、`{from} – {to} · 最高 {max} 分 · 最近 {date}`、`减跳线 {n} 分`、`每一次记录`、
+  `这个部位还没有记录`、`在「伤病记录」里记一条，这里就会出现它的走势。`、`去「伤病记录」记一条`。
+- 测试：`domain/__tests__/injury.test.ts`（走势：部位排序、逐条顺序、`lastPain` / `maxPain`、代号解析）、
+  `app/__tests__/injuryHistory.test.tsx`（新：历史页的伤病组与跳转、一个部位的曲线与逐条记录、没记录过的部位）。
+
 ## 2027-01-02 · feat(exerciseLoad): 动作负荷改成下拉选动作；所有「几月几号」的日期都带上年份
 
 **动作负荷** 以前把练过的每个动作（一多就几十行）全铺在页面上。现在页面上只有一行：选中动作的图标（和首页那颗杠铃一样）、

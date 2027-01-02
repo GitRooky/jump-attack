@@ -176,6 +176,71 @@ export function recentInjuries(entries: InjuryEntry[], date: ISODate): InjuryEnt
   return [...newest.values()];
 }
 
+/**
+ * 伤病走势: one record of a site as its curve reads it — the pain that day (0–10), how much it changed training, and
+ * how it came on.
+ */
+export type InjuryPoint = { date: ISODate; kind: InjuryKind; pain: number; impact: InjuryImpact; onset: InjuryOnset };
+
+export type InjurySiteSeries = {
+  site: InjurySite;
+  name: string;
+  /** Every record of the site, oldest first; the morning after a session is a point of its own on its own day. */
+  points: InjuryPoint[];
+  firstDate: ISODate;
+  lastDate: ISODate;
+  /** The pain of the newest record. */
+  lastPain: number;
+  /** The worst pain ever recorded for the site. */
+  maxPain: number;
+  count: number;
+};
+
+/**
+ * Every site ever recorded, most recently recorded first, each with its records oldest first: what the 历史 tab's
+ * 伤病 rows and each site's own curve are drawn from. A session and the morning after it are two points; the pain
+ * grade is what is drawn, the impact read beside it.
+ */
+export function injurySeries(entries: InjuryEntry[]): InjurySiteSeries[] {
+  const bySite = new Map<InjurySite, InjuryPoint[]>();
+  for (const e of entries) {
+    const p: InjuryPoint = { date: e.date, kind: e.kind, pain: e.pain, impact: e.impact, onset: e.onset };
+    const list = bySite.get(e.site);
+    if (list) list.push(p);
+    else bySite.set(e.site, [p]);
+  }
+  return [...bySite.entries()]
+    .map(([site, points]) => {
+      const sorted = points
+        .slice()
+        .sort((a, b) => compareISODate(a.date, b.date) || (a.kind === b.kind ? 0 : a.kind === 'session' ? -1 : 1));
+      const last = sorted[sorted.length - 1];
+      return {
+        site,
+        name: siteName(site),
+        points: sorted,
+        firstDate: sorted[0].date,
+        lastDate: last.date,
+        lastPain: last.pain,
+        maxPain: sorted.reduce((worst, p) => (p.pain > worst ? p.pain : worst), 0),
+        count: sorted.length,
+      };
+    })
+    .sort((a, b) => (a.lastDate === b.lastDate ? (a.site < b.site ? -1 : 1) : a.lastDate < b.lastDate ? 1 : -1));
+}
+
+/** The history page code of a site's curve: `injury:knee` (app/history/[metric].tsx routes it to its own reader). */
+const INJURY_CODE_PREFIX = 'injury:';
+
+export const injuryCode = (site: InjurySite): string => `${INJURY_CODE_PREFIX}${site}`;
+
+/** The site a history code names, or null when the code is not an injury's. */
+export function injurySiteOf(code: string): InjurySite | null {
+  if (!code.startsWith(INJURY_CODE_PREFIX)) return null;
+  const site = code.slice(INJURY_CODE_PREFIX.length);
+  return INJURY_SITES.some((s) => s.code === site) ? (site as InjurySite) : null;
+}
+
 export type InjuryIndex = {
   /** Whether `injuryStatus(entries, date)` cuts jumps ('red' or 'stop') on that day. */
   isBadOnDay: (dayNum: number) => boolean;

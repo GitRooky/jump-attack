@@ -4,6 +4,7 @@ import { useCallback, useMemo } from 'react';
 import { FlatList, StyleSheet, Text, View } from 'react-native';
 
 import { BodyTestMetricHistory } from '@/components/bodyTestHistory';
+import { InjurySiteHistory } from '@/components/injuryHistory';
 import { ReachMetricHistory } from '@/components/reachHistory';
 import { FadeIn, PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
@@ -14,6 +15,7 @@ import { judgeChange, onPoorDay, trendBaseline } from '@/domain/assess';
 import type { ISODate } from '@/domain/dates';
 import { dunkLine } from '@/domain/dunk';
 import { goalLine } from '@/domain/goalLine';
+import { injurySiteOf } from '@/domain/injury';
 import { APPROACH_TOUCH, changeTone, formatValue, getMetric, metricColor, resultNote } from '@/domain/metrics';
 import { isBodyTestCode } from '@/domain/bodyTests';
 import { reachMetric } from '@/domain/reach';
@@ -48,6 +50,9 @@ type RowItem = { r: TimedResult; prev: TimedResult | null | undefined };
 export default function MetricHistoryRoute() {
   const { metric } = useLocalSearchParams<{ metric: string }>();
   const code = metric ?? '';
+  // 伤病走势: a site's pain records (injury:<site>), read off the injury log — its own curve, not a test metric.
+  const site = injurySiteOf(code);
+  if (site) return <InjurySiteHistory site={site} />;
   // 体测 numbers live in their own table (body_test), not in test_result: same page, their own numbers.
   if (isBodyTestCode(code)) return <BodyTestMetricHistory code={code} />;
   // The session's touch heights by run-up are kept on the workout (workout.reach), so they have their own reader.
