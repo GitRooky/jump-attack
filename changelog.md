@@ -2,6 +2,24 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(train): 自己加动作时就能写负重、高度、距离；训练页的组直接预填好
+
+自己起名字的动作（动作库没有的）以前只能在加的时候选「自重 / 负重」，重量、高度、距离还得进训练页一组一组填。
+
+- `domain/exercises.ts` 的 `customItem(name, { loaded, sets, reps, loadKg, heightCm, distanceCm })`：写名字时一起写的
+  数值成了这个项目的起点——`loadKg`（写了重量就算负重）、`heightCm` / `distanceCm`（只留一个：一个动作一种量法；不在
+  500 cm / 5000 cm 里的丢掉）。名字是动作库里已有的，用回库里那个动作，起点照样带上。
+- 选今天的训练项 / 自排课：「自己加一个动作」多了两行——「自重 bw / 负重」+ 起始 kg 输入框、「不涉及 / 高度 / 距离」+
+  数值输入框和 cm / 英寸切换（英寸按 2.54 折成 cm 存，和训练页同一套 `parseMeasure`）；写错会拦下来说明，留空也行。
+  每一项的说明行把这些起点也写出来：「20 kg · 高度 76.2 cm」。
+- 训练页（不改布局，只预填）：`Prescription` 新增 `loadKg / heightCm / distanceCm`——kg 框的推荐值先看这一组、再看到过
+  的重量 / 上次的重量，最后才是加动作时写的 `loadKg`；高度 / 距离没选过时按项目写的那个来，每组的框里已经是它，勾上就
+  记进 `set_log`（cm / 英寸照旧能切）。
+- 测试：`domain/__tests__/exercises.test.ts`（起点三种、写了重量就算负重、名字在库里也带上、不合理的丢掉）、
+  `domain/__tests__/plan.test.ts`（`itemDefaults` 的写法）、`app/__tests__/workoutItems.test.tsx`（加动作时写 20 kg +
+  高度 76.2 → 存下来、行上写出来）、`app/__tests__/daySessions.test.tsx`（自排课里写 25 kg + 距离 250）、
+  `app/__tests__/workoutLoad.test.tsx`（训练页预填：76.2 cm 的高度框、20 kg 的推荐值，勾上就记进 `set_log`）。
+
 ## 2027-01-02 · feat(train): 训练完弹一下问「多累、练了多久」；这节课的 RPE 和时长在会话编辑器里随时能改
 
 这节课的负荷是 RPE × 时长，以前这两个数只在「训练完成」后的卡片上方能填（页面滚回顶部才看得到），也没有别的地方改。
