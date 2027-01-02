@@ -436,14 +436,25 @@ export function loggedLoad(sets: LoggedSet[], code: string): number | null {
   return best;
 }
 
+/**
+ * The weight an item's line reads: the heaviest set logged that day, else — before a set is logged — the weight the
+ * item was set up with (its kg box beside 负重), so a session never reads 自重 for an exercise the athlete weighed.
+ */
+export function itemLoad(sets: LoggedSet[], p: Prescription): number | null {
+  const logged = loggedLoad(sets, p.code);
+  if (logged != null) return logged;
+  return isLoaded(p) ? (p.loadKg ?? null) : null;
+}
+
 /** A load the way an item line writes it: "60 kg" or 自重 (bodyweight, the default). */
 export function loadText(kg: number | null): string {
   return kg != null ? `${kg} kg` : tr('自重');
 }
 
 /**
- * A prescription with its load: "4 × 5 · 60 kg" or "3 × 30 秒 · 自重". Read off the logged sets, like 动作负荷. An
- * item measured over a height or a distance (a jump for height, a bound) says that too: "3 × 5 · 自重 · 高度 312 cm".
+ * A prescription with its load: "4 × 5 · 60 kg" or "3 × 30 秒 · 自重". Read off the logged sets (or, before a set is
+ * logged, the weight the item was set up with — domain itemLoad), like 动作负荷. An item measured over a height or a
+ * distance (a jump for height, a bound) says that too: "3 × 5 · 自重 · 高度 312 cm".
  */
 export function formatItem(p: Prescription, loadKg: number | null, measure?: string | null): string {
   const base = `${formatPrescription(p)} · ${loadText(loadKg)}`;

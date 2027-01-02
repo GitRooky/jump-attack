@@ -8,6 +8,7 @@ import {
   formatPrescription,
   formatSets,
   itemDefaults,
+  itemLoad,
   loadText,
   loggedLoad,
   isJump,
@@ -200,7 +201,20 @@ describe('an item’s load', () => {
     expect(loadText(null)).toBe('自重');
     const squat = { code: 'back_squat', name: '杠铃后蹲', kind: 'strength' as const, sets: 4, reps: 5, loaded: true };
     expect(formatItem(squat, loggedLoad(sets, squat.code))).toBe('4 × 5 · 85 kg');
-    expect(formatItem({ ...squat, code: 'pogo', name: 'Pogo 跳', sets: 3, reps: 10 }, loggedLoad(sets, 'pogo'))).toBe('3 × 10 · 自重');
+    expect(formatItem({ code: 'pogo', name: 'Pogo 跳', kind: 'plyo' as const, sets: 3, reps: 10 }, loggedLoad(sets, 'pogo'))).toBe('3 × 10 · 自重');
+  });
+
+  it('reads the weight the item was set up with before a set is logged', () => {
+    const press = { code: 'overhead_press', name: '肩上推举', kind: 'strength' as const, sets: 4, reps: 5, loaded: true, loadKg: 12.5 };
+    // Nothing logged yet: the athlete's own starting weight, not 自重.
+    expect(itemLoad(sets, press)).toBe(12.5);
+    expect(formatItem(press, itemLoad(sets, press))).toBe('4 × 5 · 12.5 kg');
+    // Once a set is logged, the log wins.
+    expect(itemLoad([{ exercise_code: 'overhead_press', set_no: 1, reps: 5, load_kg: 15, rpe: null }], press)).toBe(15);
+    // A starting weight on an item that is not switched to 负重 is not read (the switch drops it anyway).
+    expect(itemLoad([], { code: 'medball_slam', name: '药球下砸', kind: 'accessory', sets: 3, reps: 8, loadKg: 20 })).toBeNull();
+    // Bodyweight items with nothing on file stay 自重.
+    expect(itemLoad([], { code: 'pogo', name: 'Pogo 跳', kind: 'plyo', sets: 3, reps: 10 })).toBeNull();
   });
 
   it('writes the height or the distance an item was added with (its starting weight has a box of its own)', () => {

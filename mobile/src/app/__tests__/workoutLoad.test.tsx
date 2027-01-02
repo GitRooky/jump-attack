@@ -130,6 +130,16 @@ it('leaves an exercise added as bodyweight without a kg box', async () => {
   await act(async () => r.unmount());
 });
 
+it('reads the weight written on the item before any set is logged, not 自重', async () => {
+  // A session set up with its weights: nothing is logged yet, so the lines read the starting weights the athlete
+  // wrote (the same number the kg boxes are prefilled with); the bodyweight one stays 自重.
+  await setWorkoutItems(mockDb, workoutId, [customItem('负重跳箱', { loaded: true, loadKg: 20 })!, customItem('自重跳箱')!, customItem('空杠深蹲', { loadKg: 0 })!]);
+  const r = await render(<WorkoutScreen />);
+  expect(texts(r.root)).toContain('3 × 8 · 20 kg');
+  expect(texts(r.root)).toContain('3 × 8 · 自重');
+  await act(async () => r.unmount());
+});
+
 it('starts a custom item’s sets at the weight, the height or the distance it was added with', async () => {
   // 选今天的训练项 writes the numbers beside a new name (domain/exercises.ts customItem); the sets start at them.
   // Names of their own, so nothing logged above is this item's history: no set to prefill from.

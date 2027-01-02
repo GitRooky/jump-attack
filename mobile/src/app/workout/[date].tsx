@@ -26,7 +26,7 @@ import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
 import { fromCm, itemMeasure, loggedMeasure, measureName, measureText, MEASURE_KINDS, MEASURE_UNITS, parseMeasure, toCm, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
 import { REACH_TESTS, reachNote, reachProblem, type Reach, type ReachKey } from '@/domain/reach';
 import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
-import { formatItem, formatRpe, isLoaded, loggedLoad, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
+import { formatItem, formatRpe, isLoaded, itemLoad, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
 import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { allowanceText, checkSet, setTarget, STATE_LABEL, usualWarmupLoad, type DayReading } from '@/domain/target';
 import { LOAD_FROM_VBT } from '@/domain/vbt';
@@ -762,7 +762,7 @@ export default function WorkoutScreen() {
                 {labels.has(p.code) ? `${labels.get(p.code)} · ` : ''}
                 {p.name}
               </Text>
-              <Text style={styles.dose}>{formatItem(p, loggedLoad(sets, p.code), measureText0)}</Text>
+              <Text style={styles.dose}>{formatItem(p, itemLoad(sets, p), measureText0)}</Text>
               {badge ? (
                 <Text style={styles.badge} numberOfLines={1} accessibilityLabel={badge}>
                   {badge}

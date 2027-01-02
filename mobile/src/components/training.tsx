@@ -5,7 +5,7 @@ import { PressScale } from '@/components/motion';
 import { weekdayNames, type ISODate } from '@/domain/dates';
 import { FATIGUE_DROP } from '@/domain/assess';
 import { measureLine } from '@/domain/measures';
-import { formatItem, KIND_NAMES, loggedLoad, type Adjustment, type LoggedSet, type SessionTemplate } from '@/domain/plan';
+import { formatItem, itemLoad, KIND_NAMES, type Adjustment, type LoggedSet, type SessionTemplate } from '@/domain/plan';
 import { groupLabels } from '@/domain/sessionPlan';
 import { decimal, tr } from '@/i18n';
 import { colors, fonts, radius } from '@/theme';
@@ -64,7 +64,8 @@ export function WeekStrip({
 /**
  * A session's exercises: the block letter numbers them A1, A2, B1 … like the athlete's paper log, and a day made of
  * several sessions shows each session's name above its own exercises. Each line carries its load — the weight of the
- * sets logged that day, or 自重 when it was bodyweight (the default): the same set log that 动作负荷 reads.
+ * sets logged that day, else the weight the item was set up with, else 自重 (or 负重 for an item that takes a bar):
+ * the same set log that 动作负荷 reads (domain itemLoad).
  */
 export function SessionItems({ session, sets }: { session: SessionTemplate; sets?: LoggedSet[] }) {
   const labels = groupLabels(session.items);
@@ -85,7 +86,7 @@ export function SessionItems({ session, sets }: { session: SessionTemplate; sets
                   {p.name}
                 </Text>
               </View>
-              <Text style={styles.itemDose}>{formatItem(p, loggedLoad(logged, p.code), measureLine(logged, p.code))}</Text>
+              <Text style={styles.itemDose}>{formatItem(p, itemLoad(logged, p), measureLine(logged, p.code))}</Text>
             </View>
           </View>
         );

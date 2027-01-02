@@ -2,6 +2,19 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · fix(train): 课表上的重量先读你自己写的起始重量，不再一上来就写「自重」
+
+自排课 / 选今天的训练项里给动作写了起始重量（那一行的 kg 框），但当天还没记任何一组时，训练页和「训练」tab 的课表行都写
+「自重」——2027-01-02 那节课的 Overhead press（12.5 kg）、Medball toss / Medball slam（2.27 kg）、Landmine rotation（17.5 kg）
+全是这样。现在那一行读：当天记下的最重一组 → 没有就读这个动作自己的起始重量 → 都没有才写「自重」。
+
+- `domain/plan.ts`：新增 `itemLoad(sets, p)` = 当天记下的最重一组（`loggedLoad`）→ 这个动作的起始重量（`loadKg`）→ null
+  （自重）；`formatItem` 的说明跟着改。
+- `app/workout/[date].tsx`（动作卡上的剂量行）和 `components/training.tsx`（训练 tab 的课表行）都改用 `itemLoad`。
+- 测试：`domain/__tests__/plan.test.ts`（起始重量、记过的组优先、没设负重时起始重量不读）、
+  `app/__tests__/workoutLoad.test.tsx`（训练页那行在没记组时读起始重量，自重的还是自重）、
+  `components/__tests__/sessionItems.test.tsx`（新：训练 tab 课表行：记过的组 / 起始重量 / 自重）。
+
 ## 2027-01-02 · feat(bodytest): 「测试」页把体测表每一项都列出来——点进去记一次、看曲线，「加一个项目」也在那一页
 
 - `app/tests/index.tsx`：「体测」一组，体测表的每一项（8 条预设 + 自己加的，「力量 / 测力台 / Keiser」按
