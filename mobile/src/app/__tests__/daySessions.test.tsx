@@ -311,3 +311,26 @@ it('drags an exercise by its handle, and the saved session keeps the new order',
   await act(async () => r.unmount());
 });
 
+it('writes 负重 / 自重 on every exercise — in the library and in the session, strength lifts included', async () => {
+  // Monday is a rest day of the plan: the day holds only the session written here.
+  const day = addDays(today, 6);
+  mockParams = { date: day, fresh: '1' };
+  const r = await render(<SessionEdit />);
+  await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
+
+  // The library rows say what each exercise is: kind, 负重 or 自重 bw, and the dose.
+  expect(texts(byLabel(r.root, '加入 肩上推举'))).toContain('力量 · 负重 · 3 × 5');
+  expect(texts(byLabel(r.root, '加入 跳箱'))).toContain('跳跃 · 自重 bw · 4 × 4');
+
+  await act(async () => byLabel(r.root, '加入 肩上推举').props.onPress());
+  await act(async () => byLabel(r.root, '加入 跳箱').props.onPress());
+  const loadChip = (name: string) => r.root.findAllByType(Chip).find((c) => c.props.accessibilityLabel === `${name} 负重`)!;
+  // 肩上推举 is a lift: 负重, and nothing to switch; 跳箱 is bodyweight and can be switched to 负重.
+  expect(loadChip('肩上推举').props.selected).toBe(true);
+  expect(loadChip('肩上推举').props.onPress).toBeUndefined();
+  expect(loadChip('跳箱').props.selected).toBe(false);
+  expect(typeof loadChip('跳箱').props.onPress).toBe('function');
+  await act(async () => r.unmount());
+});
+
+

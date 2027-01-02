@@ -12,7 +12,7 @@ import { parseNumber } from '@/domain/entry';
 import { EXERCISES, canToggleLoad, customItem, fromLibrary, type ExerciseDef } from '@/domain/exercises';
 import { sessionLoad } from '@/domain/load';
 import { MEASURE_UNITS, measureName, parseMeasure, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
-import { formatPrescription, formatSets, isLoaded, itemDefaults, planDay, type Prescription } from '@/domain/plan';
+import { formatPrescription, formatSets, isLoaded, itemDefaults, KIND_NAMES, planDay, type Prescription } from '@/domain/plan';
 import { SESSION_LETTERS, asDaySession, groupLabels, moveItem, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -389,13 +389,16 @@ export default function SessionEdit() {
                         <Text style={text.caption}>m</Text>
                       </>
                     )}
-                    {canToggleLoad(p) && (
+                    {canToggleLoad(p) ? (
                       <Chip
                         label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
                         selected={isLoaded(p)}
                         accessibilityLabel={tr('{name} 负重', { name: p.name })}
                         onPress={() => toggleLoad(i)}
                       />
+                    ) : (
+                      // A strength lift always takes a bar: the label stays, the tap has nothing to change.
+                      <Chip label={tr('负重')} selected accessibilityLabel={tr('{name} 负重', { name: p.name })} />
                     )}
                     {isLoaded(p) && (
                       <>
@@ -539,7 +542,8 @@ export default function SessionEdit() {
                   <View style={{ flex: 1, gap: 2 }}>
                     <Text style={styles.libName}>{def.name}</Text>
                     <Text style={text.caption}>
-                      {formatPrescription(def)}
+                      {KIND_NAMES[def.kind]}
+                      {def.perSide ? tr(' · 每侧') : ''} · {isLoaded(def) ? tr('负重') : tr('自重 bw')} · {formatPrescription(def)}
                       {elsewhere ? tr(' · 今天另一节课已有') : ''}
                     </Text>
                   </View>

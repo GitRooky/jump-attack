@@ -44,19 +44,29 @@ export function Chip({
 }: {
   label: string;
   selected: boolean;
-  onPress: () => void;
+  /** Left out for a chip that only states something — a strength lift is 负重, it is not a switch to tap. */
+  onPress?: () => void;
   color?: string;
   /** What VoiceOver reads when the label alone does not say which row the chip belongs to. */
   accessibilityLabel?: string;
 }) {
+  const style = [styles.chip, selected && { backgroundColor: color, borderColor: color }];
+  const caption = <Text style={[styles.chipLabel, { color: selected ? colors.onAccent : colors.textMuted }]}>{label}</Text>;
+  if (!onPress) {
+    return (
+      <View accessible accessibilityLabel={accessibilityLabel ?? label} accessibilityState={{ selected }} style={style}>
+        {caption}
+      </View>
+    );
+  }
   return (
     <PressScale
       accessibilityState={{ selected }}
       accessibilityLabel={accessibilityLabel ?? label}
       onPress={onPress}
-      style={[styles.chip, selected && { backgroundColor: color, borderColor: color }]}
+      style={style}
     >
-      <Text style={[styles.chipLabel, { color: selected ? colors.onAccent : colors.textMuted }]}>{label}</Text>
+      {caption}
     </PressScale>
   );
 }
