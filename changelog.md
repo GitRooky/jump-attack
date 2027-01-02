@@ -2,6 +2,25 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(train): 训练完弹一下问「多累、练了多久」；这节课的 RPE 和时长在会话编辑器里随时能改
+
+这节课的负荷是 RPE × 时长，以前这两个数只在「训练完成」后的卡片上方能填（页面滚回顶部才看得到），也没有别的地方改。
+
+- `app/workout/[date].tsx` 新增 `FinishLoadPrompt`：点「完成训练」→ 记录完 → **弹出来问这两个数**（同一个 0–10 的
+  `ScoreScale` + 分钟输入框，分钟默认按开始时间算好），下面实时写「这节负荷 420（RPE × 分钟）」。**保存**写进
+  `workout.session_rpe / duration_min`（`setSessionLoad`），**先不填**什么都不写——训练完成的卡片上原来那两行照旧能补。
+  弹窗盖在页面上，标签和卡片上的分开（「这节课多累（RPE）」/「这节课练了多久（分钟）」），两者不会打架。
+- `db/sessions.ts` 的 `saveDaySession` 接 `rpe` / `minutes`：给了就写，没给就保持原样（`hasLoad` 判断），所以别的调用方
+  不会把已有的负荷冲掉。
+- `app/session/edit.tsx`（自排课 / 我的模版）多一张「这节课的负荷」卡：`ScoreScale` 选 RPE（再点一次取消）+ 时长输入框，
+  保存后写进 `day_session.rpe / minutes`。`listSessionLoads` 读的就是这张表，所以「登记每日负荷」和负荷曲线立刻跟着变。
+- 训练页（continue training）这次没有再动：负重还是选训练项时定，页面和上一版一样。
+- 测试：`app/__tests__/workoutFinish.test.tsx`（新：完成后弹窗、填 7 分 + 50 分钟 → 存进 workout，卡片写「这节负荷
+  350」；「先不填」不写，卡片上照旧能补）；`app/__tests__/daySessions.test.tsx` 加「编辑器里改 RPE 和时长 → 存下来
+  → `listSessionLoads` 跟着变」；`db/__tests__/sessions.test.ts` 加 `saveDaySession` 的 rpe / minutes（写入、改、清空、
+  不传就保持）。`app/__tests__/workoutLoad.test.tsx` 改成按现在的流程：选训练项时选负重 → 训练页出 kg → 记 40 kg →
+  动作负荷画出来。
+
 ## 2027-01-02 · feat(train): 训练项可以自己加——动作库外的名字也能排，每个项目都能切「负重」，重量进「动作负荷」
 
 动作库只有 35 个动作：日志里的「地雷杆侧向弓步」「Keiser 小腿推」这类动作既排不进课里，也没有地方记重量。
@@ -13,11 +32,10 @@
 - 自己加动作：`app/workout/items.tsx`（训练页「选今天的训练项 ›」）和 `app/session/edit.tsx`（自排课 / 我的模版）都多了
   「自己加一个动作」——写名字、选「自重 bw」/「负重」、点「加入」，重名会拦下来并说明；两个页面的**每个项目**也多了一颗
   「自重 bw / 负重」的开关，保存后跟着训练项 / 这节课一起存（`Prescription.loaded`）。
-- 训练页（`app/workout/[date].tsx`）：不是力量的项目多一行「负重：自重 / 负重」，选「负重」后每组的 kg 输入框就出来
-  （自重时不显示，下面一行小字「自重就填次数；要加重量就点「负重」，重量会进「动作负荷」。」）；项目自己选的负重、已经
-  记下的 kg 都会带出这个开关，重开页面也还在。
+- 训练页（`app/workout/[date].tsx`）不加东西：负重是选训练项时定下来的（`Prescription.loaded`），训练页照旧按
+  `isLoaded(p)` 决定每组有没有 kg 输入框，自己加的动作和动作库的动作在那里看起来一样。
 - 重量照旧写进 `set_log`，「动作负荷」按 code 分组画线：自己加的动作以自己的名字出现在列表里，负重 / 次数 / 组数三
-  条线一样画（`app/__tests__/workoutLoad.test.tsx` 钉住「点负重 → 出 kg → 记 20 kg → 动作负荷里画出 20」）。
+  条线一样画（`app/__tests__/workoutLoad.test.tsx` 钉住「选训练项时选了负重 → 出 kg → 记 40 kg → 动作负荷里画出 40」）。
 - `components/ui.tsx` 的 `Chip` 多收一个 `accessibilityLabel`（读屏能说清是哪一项的那颗），不给就用 label 本身。
 - 测试：`domain/__tests__/exercises.test.ts`（名字即 code、写库里的名字用回库里那个、谁能切负重）、
   `app/__tests__/workoutItems.test.tsx`（加自己的动作 + 切负重 + 存下来）、`app/__tests__/daySessions.test.tsx`（自排课里
