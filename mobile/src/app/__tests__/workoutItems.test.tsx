@@ -47,6 +47,19 @@ const byLabel = (root: ReactTestInstance, label: string) => root.find((n) => typ
 /** The chip that says whether an item takes a weight, and a tap on it. */
 const loadChip = (root: ReactTestInstance, label: string) => root.findAllByType(Chip).find((c) => c.props.accessibilityLabel === label)!;
 
+/** Drags a row by its handle: the row is ROW_H high, so a drag of that many pixels is one place up or down. */
+const ROW_H = 60;
+async function drag(root: ReactTestInstance, label: string, dy: number) {
+  const handle = root.find((n) => n.props.accessibilityLabel === label && typeof n.props.onResponderGrant === 'function');
+  let row: ReactTestInstance | null = handle.parent;
+  while (row && typeof row.props.onLayout !== 'function') row = row.parent;
+  await act(async () => row!.props.onLayout({ nativeEvent: { layout: { height: ROW_H } } }));
+  await act(async () => handle.props.onResponderGrant({ nativeEvent: { pageY: 200 } }));
+  await act(async () => handle.props.onResponderMove({ nativeEvent: { pageY: 200 + dy } }));
+  await act(async () => handle.props.onResponderRelease({ nativeEvent: { pageY: 200 + dy } }));
+  await act(async () => {});
+}
+
 const mounted: ReactTestRenderer[] = [];
 
 async function render(el: React.ReactElement): Promise<ReactTestRenderer> {
@@ -155,6 +168,28 @@ it('adds an exercise of the athlete’s own, and switches any item between bodyw
   });
   expect(picked.find((p) => p.code === 'pogo')).toMatchObject({ loaded: true, loadKg: 12.5 });
   expect(picked.map((p) => p.group)).toEqual(picked.map((_, i) => String.fromCharCode(65 + i)));
+  mockParams = { date: today };
+});
+
+it('drags an exercise up the list, and the letters follow the new order', async () => {
+  // Friday is session C of the plan: 六角杠铃跳, 保加利亚分腿蹲, 助跑摸高, 北欧腿弯举.
+  const plan = await mockDb.getFirstAsync<{ id: number }>('SELECT id FROM plan');
+  const day = '2026-10-23';
+  await startWorkout(mockDb, { planId: plan!.id, date: day, sessionCode: 'C', readiness: 'ready', cmjDrop: null, adjustments: [] });
+  mockParams = { date: day };
+  const r = await render(<WorkoutItems />);
+  // 保加利亚分腿蹲 is the second row: dragging it one row height up puts it first.
+  await drag(r.root, '拖动 保加利亚分腿蹲 调整顺序', -ROW_H);
+  await act(async () =>
+    r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '保存训练项')).props.onPress(),
+  );
+  await act(async () => {});
+
+  const picked = (await getWorkout(mockDb, plan!.id, day))!.items!;
+  expect(picked.slice(0, 2).map((p) => [p.code, p.group])).toEqual([
+    ['split_squat', 'A'],
+    ['trap_bar_jump', 'B'],
+  ]);
   mockParams = { date: today };
 });
 

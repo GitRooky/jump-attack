@@ -1980,6 +1980,8 @@ export const en: Record<string, string> = {
   '先在训练页点「开始训练」，再改训练项。': 'Start the session on the train tab, then change its exercises.',
   '组数、次数自己填；负重动作可以写一个起始重量（kg），记到组里时会预填好，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。': 'You fill in the sets and reps; a loaded exercise takes a starting weight (kg) that its sets are prefilled with, the rest are bodyweight (bw). A1, A2, B1 … is the group numbering.',
   '{name} 的起始重量（kg）': '{name}: starting weight (kg)',
+  // components/DragHandle.tsx — 拖动一行，把它挪到别的位置
+  '拖动 {name} 调整顺序': 'Drag {name} to move it up or down',
   '还没有训练项，从下面挑。': 'No exercises yet: pick from the list below.',
   ' · 每侧': ' · each side',
   '负重': 'Loaded',

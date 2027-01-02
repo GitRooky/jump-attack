@@ -66,6 +66,17 @@ export function sessionProblem(name: string, items: Prescription[]): string | nu
   return null;
 }
 
+/** Moves one exercise to another place in the list: the rest keep their order, and a place past either end stops at it. */
+export function moveItem<T>(items: T[], from: number, to: number): T[] {
+  if (from < 0 || from >= items.length) return items;
+  const at = Math.min(items.length - 1, Math.max(0, to));
+  if (at === from) return items;
+  const out = items.slice();
+  const [moved] = out.splice(from, 1);
+  out.splice(at, 0, moved);
+  return out;
+}
+
 /** A template or a saved session as a fresh session for a day: its own copy, block letters filled in where missing. */
 export function asDaySession(t: { name: string; focus?: string; items: Prescription[] }): SessionDef {
   const used = new Set<string>();

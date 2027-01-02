@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DragHandle } from '@/components/DragHandle';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { getWorkout, setWorkoutItems } from '@/db/training';
 import { listDaySessions } from '@/db/sessions';
@@ -11,7 +12,7 @@ import { parseNumber } from '@/domain/entry';
 import { canToggleLoad, customItem, EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
 import { MEASURE_UNITS, measureName, parseMeasure, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
 import { formatPrescription, isLoaded, itemDefaults, KIND_NAMES, planDay, planWeekOf, type Prescription } from '@/domain/plan';
-import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
+import { groupLabels, moveItem, plannedDayFor } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import { bumpDbVersion } from '@/state/dbCache';
@@ -40,6 +41,8 @@ export default function WorkoutItems() {
   // What is typed in a loaded item's kg box as it is typed: "12." is not a number yet, so the box keeps the text while
   // the item takes 12 — otherwise the dot would vanish under the finger.
   const [kgText, setKgText] = useState<Record<string, string>>({});
+  // The height of each row, measured as it is laid out: a drag of one row height moves the exercise one place.
+  const rowHeights = useRef<Record<string, number>>({});
 
   /** The workout's own list, or the plan's session as it stands. */
   const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
@@ -138,6 +141,15 @@ export default function WorkoutItems() {
     setCustomUnit('cm');
   }
 
+  /** 拖动：the handle reports how far the finger went; one row height is one place, rounded to the nearest row. The list
+   * reads A, B, C … down the page, so the letters are handed out again in the new order. */
+  function moveBy(index: number, code: string, dy: number) {
+    const row = rowHeights.current[code] ?? 48;
+    const steps = Math.round(dy / row);
+    if (steps === 0) return;
+    setItems((cur) => moveItem(cur ?? [], index, index + steps).map((p, i) => ({ ...p, group: groupLetter(i) })));
+  }
+
   /** 负重 / 自重: a lift always takes a bar, everything else can go either way. 自重 drops the starting weight with it. */
   function toggleLoad(index: number) {
     setItems((cur) =>
@@ -196,7 +208,8 @@ export default function WorkoutItems() {
           </Text>
           {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
           {chosen.map((p, i) => (
-            <View key={p.code} style={styles.row}>
+            <View key={p.code} style={styles.row} onLayout={(e) => { rowHeights.current[p.code] = e.nativeEvent.layout.height; }}>
+              <DragHandle label={tr('拖动 {name} 调整顺序', { name: p.name })} onMove={(dy) => moveBy(i, p.code, dy)} />
               <Text style={styles.tag}>{labels.get(p.code) ?? groupLetter(i)}</Text>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.name}>{p.name}</Text>

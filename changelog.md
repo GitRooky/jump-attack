@@ -2,6 +2,18 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(train): 每个动作一个拖动按钮（≡），拖上拖下调整顺序
+
+- `components/DragHandle.tsx`（新）：一行左端的「≡」手柄，按住上下拖，一格（一行高）挪一位；用 React Native 自己的
+  responder 事件，不引手势库，iOS / Android / 网页同一套，测试里直接调 responder 回调就能模拟一次拖动。拖的时候手柄高亮。
+- `domain/sessionPlan.ts`：`moveItem(items, from, to)`——挪一个、其余次序不变，越过两端就停在端上，原数组不动。
+- `app/session/edit.tsx`（这节课的动作）和 `app/workout/items.tsx`（选今天的训练项）：每行左端多了手柄。自排课里挪动
+  不改环节字母（字母是环节，位置是 A1 / A2 的编号顺序）；选今天的训练项里挪完按新顺序把 A、B、C… 重排一遍（保存时本来
+  也按位置发字母）。
+- i18n：`拖动 {name} 调整顺序`。
+- 测试：`domain/__tests__/sessionPlan.test.ts`（`moveItem`）、`app/__tests__/daySessions.test.tsx`（拖一行上去 → 保存
+  的顺序是新顺序，字母跟着走）、`app/__tests__/workoutItems.test.tsx`（选今天的训练项里拖 → 保存后字母按新顺序重排）。
+
 ## 2027-01-02 · fix(train): 每组不再记 RPE——RPE 是整节课的数
 
 每组的输入框里原来还有一个 RPE（占位是计划 / 动作库写的目标 RPE，比如 7.5、8），记一组就把那个数当成本组的 RPE 存进

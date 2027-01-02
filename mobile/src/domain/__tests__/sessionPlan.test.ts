@@ -1,4 +1,4 @@
-import { asDaySession, daySessions, groupLabels, joinGroup, mergedDaySession, nextGroupLetter, plannedDayFor, sessionProblem } from '../sessionPlan';
+import { asDaySession, daySessions, groupLabels, joinGroup, mergedDaySession, moveItem, nextGroupLetter, plannedDayFor, sessionProblem } from '../sessionPlan';
 import type { PlannedSession, Prescription, SessionTemplate } from '../plan';
 
 const item = (code: string, group?: string, sets = 4): Prescription => ({
@@ -84,5 +84,18 @@ describe('a day’s sessions', () => {
     expect(arranged?.session.name).toBe('力量');
     expect(arranged?.week).toBe(3);
     expect(plannedDayFor(null, [], '2026-12-26', 3)).toBeNull();
+  });
+
+  it('moves one exercise to another place, the rest keeping their order', () => {
+    const list = ['a', 'b', 'c', 'd'];
+    expect(moveItem(list, 0, 2)).toEqual(['b', 'c', 'a', 'd']);
+    expect(moveItem(list, 3, 1)).toEqual(['a', 'd', 'b', 'c']);
+    // Past either end stops at the end; nowhere to move is the list as it was.
+    expect(moveItem(list, 1, 99)).toEqual(['a', 'c', 'd', 'b']);
+    expect(moveItem(list, 1, -5)).toEqual(['b', 'a', 'c', 'd']);
+    expect(moveItem(list, 2, 2)).toEqual(list);
+    expect(moveItem(list, 9, 0)).toEqual(list);
+    // The list given is never touched.
+    expect(list).toEqual(['a', 'b', 'c', 'd']);
   });
 });
