@@ -232,7 +232,6 @@ export default function WorkoutItems() {
                   <Text style={text.caption}>
                     {KIND_NAMES[p.kind]}
                     {p.perSide ? tr(' · 每侧') : ''}
-                    {canToggleLoad(p) ? '' : ` · ${tr('负重')}`}
                     {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
                   </Text>
                   {(p.distanceM != null || distText[p.code] != null) && (
@@ -250,13 +249,16 @@ export default function WorkoutItems() {
                       <Text style={text.caption}>m</Text>
                     </>
                   )}
-                  {canToggleLoad(p) && (
+                  {canToggleLoad(p) ? (
                     <Chip
                       label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
                       selected={isLoaded(p)}
                       accessibilityLabel={tr('{name} 负重', { name: p.name })}
                       onPress={() => toggleLoad(i)}
                     />
+                  ) : (
+                    // A strength lift always takes a bar: the 负重 label stays on every row, with nothing to switch.
+                    <Chip label={tr('负重')} selected accessibilityLabel={tr('{name} 负重', { name: p.name })} />
                   )}
                   {isLoaded(p) && (
                     <>

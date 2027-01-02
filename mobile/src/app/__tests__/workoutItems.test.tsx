@@ -97,6 +97,12 @@ it('lists the library alphabetically and saves the exercises the athlete picks',
   const r = await render(<WorkoutItems />);
   // The plan's own session is the starting point.
   expect(texts(r.root)).toContain('杠铃后蹲');
+  // Every row says whether it takes a weight: 杠铃后蹲 is a lift (负重, nothing to switch); 深蹲跳 is bodyweight.
+  expect(loadChip(r.root, '杠铃后蹲 负重').props.selected).toBe(true);
+  expect(loadChip(r.root, '杠铃后蹲 负重').props.onPress).toBeUndefined();
+  expect(loadChip(r.root, '深蹲跳 负重').props.selected).toBe(false);
+  // And so does the library list below it.
+  expect(texts(byLabel(r.root, '加入 肩上推举'))).toContain('力量 · 负重 · 3 × 5');
 
   // Adds from the library (one 冲刺 for every sprint, its distance set right there), then takes the plan's squat out
   // and sets its own numbers.
