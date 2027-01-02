@@ -7,8 +7,8 @@ import { TrendChart } from '@/components/TrendChart';
 import { migrate } from '@/db/migrations';
 import { getAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
-import { listSets, setWorkoutItems, startPlan, startWorkout } from '@/db/training';
-import { toISODate } from '@/domain/dates';
+import { listSets, logSet, setWorkoutItems, startPlan, startWorkout } from '@/db/training';
+import { addDays, toISODate } from '@/domain/dates';
 import { customItem, fromLibrary } from '@/domain/exercises';
 
 import ExerciseLoad from '../exerciseLoad';
@@ -137,6 +137,26 @@ it('reads the weight written on the item before any set is logged, not 自重', 
   const r = await render(<WorkoutScreen />);
   expect(texts(r.root)).toContain('3 × 8 · 20 kg');
   expect(texts(r.root)).toContain('3 × 8 · 自重');
+  await act(async () => r.unmount());
+});
+
+it('offers the weight written on the item before last time’s, and the line says the same', async () => {
+  // Two days ago the press was lifted at 10 kg …
+  const plan = await mockDb.getFirstAsync<{ id: number }>('SELECT id FROM plan');
+  const earlier = await startWorkout(mockDb, { planId: plan!.id, date: addDays(today, -2), sessionCode: 'A', readiness: 'ready', cmjDrop: null, adjustments: [] });
+  await logSet(mockDb, earlier.id, { exercise_code: 'overhead_press', set_no: 1, reps: 5, load_kg: 10, rpe: null });
+  // … and today's item carries the starting weight the athlete wrote (12.5 kg): the box offers 12.5, not 10, and the
+  // item's line reads the same number — same source, same display.
+  await setWorkoutItems(mockDb, workoutId, [{ ...fromLibrary('overhead_press')!, loadKg: 12.5 }]);
+  const r = await render(<WorkoutScreen />);
+  expect(kgBoxes(r.root)[0].props.placeholder).toBe('12.5');
+  expect(texts(r.root)).toContain('12.5 kg');
+
+  // Ticking the set as it stands logs the athlete's own weight, and the line keeps reading it.
+  await act(async () => byLabel(r.root, '肩上推举 第 1 组').props.onPress());
+  await act(async () => {});
+  const sets = await listSets(mockDb, workoutId);
+  expect(sets.find((s) => s.exercise_code === 'overhead_press' && s.set_no === 1)?.load_kg).toBe(12.5);
   await act(async () => r.unmount());
 });
 
