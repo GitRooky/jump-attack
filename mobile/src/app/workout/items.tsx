@@ -43,6 +43,8 @@ export default function WorkoutItems() {
   const [kgText, setKgText] = useState<Record<string, string>>({});
   // The height of each row, measured as it is laid out: a drag of one row height moves the exercise one place.
   const rowHeights = useRef<Record<string, number>>({});
+  // What is typed in a sprint's distance box as it is typed, the way the kg box keeps its text.
+  const [distText, setDistText] = useState<Record<string, string>>({});
 
   /** The workout's own list, or the plan's session as it stands. */
   const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
@@ -141,6 +143,19 @@ export default function WorkoutItems() {
     setCustomUnit('cm');
   }
 
+  /** A sprint's distance (m), as typed: blank or a nought leaves the item without one. */
+  function setDistance(index: number, code: string, value: string) {
+    setDistText((prev) => ({ ...prev, [code]: value }));
+    const m = parseNumber(value);
+    setItems((cur) =>
+      (cur ?? []).map((p, i) => {
+        if (i !== index) return p;
+        const { distanceM: _old, ...rest } = p;
+        return m != null && m > 0 ? { ...rest, distanceM: m } : rest;
+      }),
+    );
+  }
+
   /** 拖动：the handle reports how far the finger went; one row height is one place, rounded to the nearest row. The list
    * reads A, B, C … down the page, so the letters are handed out again in the new order. */
   function moveBy(index: number, code: string, dy: number) {
@@ -220,6 +235,21 @@ export default function WorkoutItems() {
                     {canToggleLoad(p) ? '' : ` · ${tr('负重')}`}
                     {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
                   </Text>
+                  {(p.distanceM != null || distText[p.code] != null) && (
+                    <>
+                      <TextInput
+                        value={distText[p.code] ?? (p.distanceM != null ? String(p.distanceM) : '')}
+                        onChangeText={(v) => setDistance(i, p.code, v)}
+                        keyboardType="number-pad"
+                        maxLength={4}
+                        placeholder="—"
+                        placeholderTextColor={colors.textFaint}
+                        accessibilityLabel={tr('{name} 的距离（m）', { name: p.name })}
+                        style={styles.kg}
+                      />
+                      <Text style={text.caption}>m</Text>
+                    </>
+                  )}
                   {canToggleLoad(p) && (
                     <Chip
                       label={isLoaded(p) ? tr('负重') : tr('自重 bw')}

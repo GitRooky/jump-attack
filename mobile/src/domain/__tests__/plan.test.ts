@@ -6,6 +6,7 @@ import {
   calendarDate,
   formatItem,
   formatPrescription,
+  formatSets,
   itemDefaults,
   loadText,
   loggedLoad,
@@ -165,6 +166,14 @@ describe('formatPrescription', () => {
     // The target RPE stays on the item (its set's RPE box still offers it) but is not written into the item's line.
     expect(formatPrescription({ code: 'x', name: 'x', kind: 'strength', sets: 4, reps: 5, rpe: 7.5 })).toBe('4 × 5');
     expect(formatPrescription({ code: 'x', name: 'x', kind: 'plyo', sets: 3, reps: 5, perSide: true })).toBe('3 × 5/侧');
+  });
+
+  it('reads a sprint by its distance — 4 × 30 m — with the sets and reps there when the distance has its own box', () => {
+    const sprint = { code: 'sprint', name: '冲刺', kind: 'transfer' as const, sets: 4, reps: 1, distanceM: 30 };
+    expect(formatPrescription(sprint)).toBe('4 × 30 m');
+    expect(formatSets(sprint)).toBe('4 × 1');
+    // Two runs of thirty metres a set reads 4 × 2 × 30 m.
+    expect(formatPrescription({ ...sprint, reps: 2 })).toBe('4 × 2 × 30 m');
   });
 
   it('reads a timed set as seconds, per side when it is', () => {

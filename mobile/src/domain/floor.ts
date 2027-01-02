@@ -104,12 +104,12 @@ export function nextSwaps(swaps: Record<string, string>, origin: string, toCode:
 }
 
 /**
- * Rest between sets, in seconds. Depth jumps and approach jumps say "每次休息 1 分钟" and the 20 m sprint
- * says "休息 2 分钟" (templates.ts). Strength work rests 3 minutes so the next heavy set is fresh. Other
- * jumps rest 90 seconds; accessories and technique rest a minute.
+ * Rest between sets, in seconds. Depth jumps and approach jumps say "每次休息 1 分钟" and the sprint says
+ * "休息 2 分钟" (templates.ts). Strength work rests 3 minutes so the next heavy set is fresh. Other jumps rest 90
+ * seconds; accessories and technique rest a minute.
  */
 export function restSeconds(p: { code: string; kind: string }): number {
-  if (p.code === 'sprint_20') return 120;
+  if (p.code === 'sprint') return 120;
   if (p.code === 'depth_jump' || p.code === 'approach_jump') return 60;
   if (p.kind === 'strength') return 180;
   if (p.kind === 'plyo' || p.kind === 'reactive' || p.kind === 'transfer') return 90;

@@ -48,9 +48,9 @@ export const EXERCISES: ExerciseDef[] = localized<ExerciseDef[]>(
     ex({ code: 'row', name: '杠铃划船', kind: 'strength', sets: 3, reps: 8, rpe: 7.5, loaded: true }),
     ex({ code: 'single_leg_hop', name: '单腿连续跳', kind: 'reactive', sets: 3, reps: 5, perSide: true, bw: true, jump: true, cue: '触地短，膝盖对准脚尖' }),
     ex({ code: 'split_squat', name: '保加利亚分腿蹲', kind: 'strength', sets: 3, reps: 6, perSide: true, rpe: 7.5, loaded: true }),
-    ex({ code: 'sprint_10', name: '10 m 冲刺', kind: 'transfer', sets: 4, reps: 1, bw: true, cue: '站立起跑全力冲，走回来休息' }),
-    ex({ code: 'sprint_20', name: '20 m 冲刺', kind: 'transfer', sets: 4, reps: 1, intense: true, bw: true, cue: '站立起跑全力冲，每趟走回来休息 2 分钟' }),
-    ex({ code: 'sprint_30', name: '30 m 冲刺', kind: 'transfer', sets: 3, reps: 1, intense: true, bw: true }),
+    // One sprint, not a 10 m, a 20 m and a 30 m of their own: how far is its own field (distanceM), set where the
+    // exercise is picked. 20 m until the athlete says otherwise.
+    ex({ code: 'sprint', name: '冲刺', kind: 'transfer', sets: 4, reps: 1, intense: true, bw: true, distanceM: 20, cue: '站立起跑全力冲，每趟走回来休息 2 分钟' }),
     ex({ code: 'squat_jump', name: '深蹲跳', kind: 'transfer', sets: 3, reps: 3, bw: true, jump: true, cue: '每次落地站稳再跳，追求高度' }),
     ex({ code: 'step_up', name: '登箱', kind: 'strength', sets: 3, reps: 8, perSide: true, loaded: true }),
     ex({ code: 'trap_bar_deadlift', name: '六角杠铃硬拉', kind: 'strength', sets: 3, reps: 5, rpe: 8, loaded: true }),

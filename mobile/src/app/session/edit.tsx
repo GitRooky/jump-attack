@@ -12,7 +12,7 @@ import { parseNumber } from '@/domain/entry';
 import { EXERCISES, canToggleLoad, customItem, fromLibrary, type ExerciseDef } from '@/domain/exercises';
 import { sessionLoad } from '@/domain/load';
 import { MEASURE_UNITS, measureName, parseMeasure, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
-import { formatPrescription, isLoaded, itemDefaults, planDay, type Prescription } from '@/domain/plan';
+import { formatPrescription, formatSets, isLoaded, itemDefaults, planDay, type Prescription } from '@/domain/plan';
 import { SESSION_LETTERS, asDaySession, groupLabels, moveItem, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -50,6 +50,8 @@ export default function SessionEdit() {
   const [kgText, setKgText] = useState<Record<string, string>>({});
   // The height of each row, measured as it is laid out: a drag of one row height moves the exercise one place.
   const rowHeights = useRef<Record<string, number>>({});
+  // What is typed in a sprint's distance box as it is typed, the way the kg box keeps its text.
+  const [distText, setDistText] = useState<Record<string, string>>({});
   const [edited, setEdited] = useState<Draft | null>(null);
 
   /**
@@ -116,6 +118,20 @@ export default function SessionEdit() {
     setDraft((cur) => ({
       ...cur,
       items: cur.items.map((p, i) => (i === index ? { ...p, [field]: n == null ? 0 : Math.round(n) } : p)),
+    }));
+  }
+
+  /** A sprint's distance (m), as typed: blank or a nought leaves the item without one. */
+  function setDistance(index: number, code: string, value: string) {
+    setDistText((prev) => ({ ...prev, [code]: value }));
+    const m = parseNumber(value);
+    setDraft((cur) => ({
+      ...cur,
+      items: cur.items.map((p, i) => {
+        if (i !== index) return p;
+        const { distanceM: _old, ...rest } = p;
+        return m != null && m > 0 ? { ...rest, distanceM: m } : rest;
+      }),
     }));
   }
 
@@ -355,9 +371,24 @@ export default function SessionEdit() {
                   </Text>
                   <View style={styles.captionRow}>
                     <Text style={text.caption}>
-                      {formatPrescription(p)}
+                      {p.distanceM != null || distText[p.code] != null ? formatSets(p) : formatPrescription(p)}
                       {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
                     </Text>
+                    {(p.distanceM != null || distText[p.code] != null) && (
+                      <>
+                        <TextInput
+                          value={distText[p.code] ?? (p.distanceM != null ? String(p.distanceM) : '')}
+                          onChangeText={(v) => setDistance(i, p.code, v)}
+                          keyboardType="number-pad"
+                          maxLength={4}
+                          placeholder="—"
+                          placeholderTextColor={colors.textFaint}
+                          accessibilityLabel={tr('{name} 的距离（m）', { name: p.name })}
+                          style={styles.kg}
+                        />
+                        <Text style={text.caption}>m</Text>
+                      </>
+                    )}
                     {canToggleLoad(p) && (
                       <Chip
                         label={isLoaded(p) ? tr('负重') : tr('自重 bw')}

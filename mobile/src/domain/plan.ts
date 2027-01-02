@@ -37,6 +37,8 @@ export type Prescription = {
   rpe?: number;
   /** Logged with a weight. Strength lifts always are. */
   loaded?: boolean;
+  /** How far a sprint goes, in metres: one 冲刺 item, the athlete sets the distance where it is picked. */
+  distanceM?: number;
   /** Weight to start at, kg: the sets' kg box is prefilled with it until one was logged. */
   loadKg?: number;
   /** Height the item is done over, cm (a box, a touch target): its sets start at this height. */
@@ -406,12 +408,19 @@ export function personalNote(code: string, n: PersonalNumbers): string | null {
   return null;
 }
 
+/** The sets and the reps of an item on their own: "4 × 5", "3 × 5/侧", "3 × 30 秒/侧" — no distance, no weight. */
+export function formatSets(p: Prescription): string {
+  return `${p.sets} × ${p.reps}${p.seconds ? ` ${tr('秒')}` : ''}${p.perSide ? tr('/侧') : ''}`;
+}
+
 /**
- * e.g. "4 × 5" or "3 × 5/侧"; a timed set reads "3 × 30 秒/侧". The target effort (RPE) stays on the item but is not
- * written into its line: an item reads as the sets, the weight and the height / distance, nothing it wasn't given.
+ * e.g. "4 × 5" or "3 × 5/侧"; a timed set reads "3 × 30 秒/侧". A sprint reads by its distance instead of its reps —
+ * "4 × 20 m" is four runs of twenty metres. The target effort (RPE) stays on the item but is not written into its
+ * line: an item reads as the sets, the weight and the height / distance, nothing it wasn't given.
  */
 export function formatPrescription(p: Prescription): string {
-  return `${p.sets} × ${p.reps}${p.seconds ? ` ${tr('秒')}` : ''}${p.perSide ? tr('/侧') : ''}`;
+  if (p.distanceM != null) return `${p.sets} × ${p.reps > 1 ? `${p.reps} × ` : ''}${p.distanceM} m`;
+  return formatSets(p);
 }
 
 /**

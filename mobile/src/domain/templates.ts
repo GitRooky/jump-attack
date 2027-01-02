@@ -22,7 +22,7 @@ const BX = {
   approachJump: { code: 'approach_jump', name: '助跑摸高', kind: 'transfer', sets: 5, reps: 3, intense: true, jump: true, cue: '3–5 步助跑，全力起跳摸高，每次休息 1 分钟' },
   trapBarJump: { code: 'trap_bar_jump', name: '六角杠铃跳', kind: 'transfer', sets: 4, reps: 4, loaded: true, jump: true, cue: '用后蹲 1RM 的 20–30%，每次都全力跳' },
   squatJump: { code: 'squat_jump', name: '深蹲跳', kind: 'transfer', sets: 3, reps: 3, jump: true, cue: '每次落地站稳再跳，追求高度' },
-  sprint: { code: 'sprint_20', name: '20 m 冲刺', kind: 'transfer', sets: 4, reps: 1, intense: true, cue: '站立起跑全力冲，每趟走回来休息 2 分钟' },
+  sprint: { code: 'sprint', name: '冲刺', kind: 'transfer', sets: 4, reps: 1, intense: true, distanceM: 20, cue: '站立起跑全力冲，每趟走回来休息 2 分钟' },
   penultimate: { code: 'penultimate_step', name: '助跑最后两步', kind: 'technique', sets: 4, reps: 3, jump: true, cue: '最后两步一长一短，降重心、摆臂向上；先求节奏不求高度' },
   calfRaise: { code: 'calf_raise', name: '单腿提踵', kind: 'accessory', sets: 3, reps: 12, perSide: true },
   nordic: { code: 'nordic', name: '北欧腿弯举', kind: 'accessory', sets: 3, reps: 5 },
