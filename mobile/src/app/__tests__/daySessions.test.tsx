@@ -221,10 +221,14 @@ it('adds an exercise of the athlete’s own to a session, taking a weight', asyn
   await act(async () => byLabel(r.root, '新动作距离').props.onPress());
   await act(async () => box('新动作距离（cm）').props.onChangeText('250'));
   await act(async () => byLabel(r.root, '加入自定义动作').props.onPress());
-  // The row carries the load switch, so the weight is typed in when the sets are logged; what it starts at is written
-  // on the row itself.
+  // The row carries the load switch, so the weight is typed in when the sets are logged; what it starts at is on the
+  // row: the distance in the caption, the weight in a kg box of its own.
   expect(r.root.findAllByType(Chip).find((c) => c.props.accessibilityLabel === 'Keiser 小腿推 负重')!.props.selected).toBe(true);
-  expect(texts(r.root)).toContain('25 kg · 距离 250 cm');
+  expect(texts(r.root)).toContain('距离 250 cm');
+  const kgBox = (name: string) => r.root.findAll((n) => n.props.accessibilityLabel === `${name} 的起始重量（kg）` && typeof n.props.onChangeText === 'function')[0];
+  expect(kgBox('Keiser 小腿推').props.value).toBe('25');
+  // 负重 可以在这里随时改：把 25 改成 30，存下来的起点就是 30。
+  await act(async () => kgBox('Keiser 小腿推').props.onChangeText('30'));
 
   await act(async () => pressableWithText(r.root, '保存').props.onPress());
   await act(async () => {});
@@ -238,7 +242,7 @@ it('adds an exercise of the athlete’s own to a session, taking a weight', asyn
       sets: 3,
       reps: 8,
       loaded: true,
-      loadKg: 25,
+      loadKg: 30,
       distanceCm: 250,
       group: 'A',
     }),
