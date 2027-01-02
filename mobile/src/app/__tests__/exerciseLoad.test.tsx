@@ -41,6 +41,20 @@ async function press(root: ReactTestInstance, label: string) {
   );
 }
 
+/** The picker's own row: the exercise picked, with its numbers — a tap opens the whole list. */
+const pickerHead = (root: ReactTestInstance) =>
+  root.find((n) => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel ?? '').startsWith('选一个动作（现在 '));
+
+async function openPicker(root: ReactTestInstance) {
+  await act(async () => pickerHead(root).props.onPress());
+}
+
+/** Opens the picker and takes an exercise from the list it drops down. */
+async function pick(root: ReactTestInstance, name: string) {
+  await openPicker(root);
+  await press(root, name);
+}
+
 async function render(): Promise<ReactTestRenderer> {
   let r!: ReactTestRenderer;
   await act(async () => {
@@ -70,10 +84,16 @@ beforeAll(async () => {
   otherAthlete = await createAthlete(mockDb, '没练过的人');
 });
 
-it('lists everything ever trained with its days, sets and heaviest set', async () => {
+it('keeps the exercises behind a picker: the picked one, then the list it drops down', async () => {
   const r = await render();
+  // Closed, the picker is one row: the exercise picked (most recently trained first), its own numbers, no list.
+  expect(texts(r.root)).toContain('杠铃后蹲');
+  expect(texts(r.root)).not.toContain('深蹲跳');
+  expect(texts(r.root)).not.toContain('练过的动作');
+
+  await openPicker(r.root);
   const t = texts(r.root);
-  expect(t).toContain('练过的动作（3 个）');
+  expect(t).toContain('练过的动作（3 个）· 按最近一次练排；数字是记过的全部日子、组数和最重的一组。');
   expect(t).toContain('杠铃后蹲');
   expect(t).toContain('深蹲跳');
   expect(t).toContain('3 天 · 4 组 · 最近');
@@ -101,7 +121,7 @@ it('reads the picked exercise on three lines: weight, reps and sets', async () =
 
 it('switches to another exercise, and says when one has only ever been bodyweight', async () => {
   const r = await render();
-  await press(r.root, '深蹲跳');
+  await pick(r.root, '深蹲跳');
   const charts = r.root.findAllByType(TrendChart);
   // No weight line for a bodyweight exercise: reps and sets only.
   expect(charts).toHaveLength(2);
@@ -117,7 +137,7 @@ it('drops the days outside the range, and says so when none are inside', async (
   // 后蹲 inside the last 30 days: 25 days ago and today.
   expect(r.root.findAllByType(TrendChart)[0].props.points.map((p: { value: number }) => p.value)).toEqual([110, 115]);
   // Pogo was trained once, 200 days ago: nothing of it in the last 30 days.
-  await press(r.root, 'Pogo 跳');
+  await pick(r.root, 'Pogo 跳');
   expect(texts(r.root)).toContain('这段区间里没有练过这个动作，换个大一点的区间。');
   expect(r.root.findAllByType(TrendChart)).toHaveLength(0);
   // 「全部」 reaches back to it.

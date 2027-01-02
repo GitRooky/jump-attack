@@ -54,7 +54,7 @@ it('takes a day typed in as 年 月 日, so a record from weeks back is one entr
   await type(r.root, '日', '8');
   expect(dates).toEqual(['2026-08-08']);
   // The heading reads the day it moved to, and the boxes show what was typed.
-  expect(texts(r.root)).toContain('8/8');
+  expect(texts(r.root)).toContain('2026-08-08');
   // The boxes are tidied up to the day they moved to.
   expect(box(r.root, '月').props.value).toBe('08');
 

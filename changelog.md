@@ -2,6 +2,26 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(exerciseLoad): 动作负荷改成下拉选动作；所有「几月几号」的日期都带上年份
+
+**动作负荷** 以前把练过的每个动作（一多就几十行）全铺在页面上。现在页面上只有一行：选中动作的图标（和首页那颗杠铃一样）、
+名字、它自己的数字（几天 · 几组 · 最近哪天 · 最重多少），点这一行才展开完整列表 —— 每行写「N 天 · M 组 · 最近 2027-01-02」
+和「最重 X kg / 自重」（记过高度、距离的还带上），选一条就收起列表、换成它的曲线。列表最高 340，动作再多也不把页面撑开。
+
+**日期**：`shortDate` 从「12/20 周六」改成「2026-12-20 周六」；历史指标页、FVP 页、团队页各自写的日期也补上年份（2027-01-02）；
+图上刻度同样带年份，刻度标签加宽到 60、两端夹住不越界，刻度间距从最多 8 个改成 5 个，免得挤在一起。
+
+- `app/exerciseLoad.tsx`：`open` 状态 + `picker` 行（无障碍标签 `选一个动作（现在 {name}）`；折叠只显示选中项，展开是全部
+  动作的 `ScrollView`，`nestedScrollEnabled`、`maxHeight: 340`）；`rowText(u)` 统一右侧文案。动作清单从页面中部移到最上面。
+- `domain/dates.ts`：`shortDate` → `{y}-{m}-{d} 周{day}`；`app/history/[metric].tsx`、`app/jumps/fvp.tsx`、`app/team.tsx`
+  各自的日期函数补上年份。
+- `components/TrendChart.tsx`：日期刻度宽 60、左右夹边、间距 `n/5`。
+- 测试：`app/__tests__/exerciseLoad.test.tsx`（折叠时只有选中那一行、展开列出全部并带天数 / 组数 / 最近日期 / 最重、选中后
+  收起）、`exerciseLoadMeasures.test.tsx`（先展开再选）；`domain/__tests__/dates.test.ts`、`domain/__tests__/goal.test.ts`、
+  `app/__tests__/goal.test.tsx`、`components/__tests__/dayField.test.tsx` 里的日期期望都带上年份。
+- i18n：新增 `选一个动作（现在 {name}）`、`练过的动作（{n} 个）· 按最近一次练排；…`（合并原来的两条）、`{y}-{m}-{d} 周{day}`
+  （替掉 `{m}/{d} 周{day}`）。
+
 ## 2027-01-02 · fix(train): session 里的重量和录进去的是同一个数——自己写的起始重量排在建议前面
 
 训练页每组的 kg 框原来按「这次课的上一组 → VBT 建议 → 上次（按状态调过）→ 自己写的起始重量」预填，于是自排课 / 选今天的

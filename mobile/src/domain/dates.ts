@@ -177,8 +177,8 @@ export function weekdayNames(): string[] {
   return WEEKDAYS[getLang()];
 }
 
-/** e.g. "10/20 周一". */
+/** e.g. "2026-10-20 周一" — the year always, so a date reads the same from one year to the next. */
 export function shortDate(date: ISODate): string {
-  const [, m, d] = date.split('-').map(Number);
-  return tr('{m}/{d} 周{day}', { m, d, day: weekdayNames()[weekday(date) - 1] });
+  const [y, m, d] = date.split('-').map(Number);
+  return tr('{y}-{m}-{d} 周{day}', { y, m: pad2(m), d: pad2(d), day: weekdayNames()[weekday(date) - 1] });
 }

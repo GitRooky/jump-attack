@@ -36,7 +36,7 @@ describe('dates', () => {
   });
 
   it('writes short Chinese dates', () => {
-    expect(shortDate('2026-10-21')).toBe('10/21 周三');
+    expect(shortDate('2026-10-21')).toBe('2026-10-21 周三');
   });
 
   it('reads and writes the clock time a session started at', () => {
