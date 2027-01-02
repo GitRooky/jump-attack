@@ -8,8 +8,13 @@ What the current document gives: **67 day headings, 2026-10-28 … 2027-01-01, D
 twice or more), 26 of them with typed exercises and 20 more filled from screenshots — 46 training days, 48 sessions,
 1001 sets (29 of them with a height or a distance), 46 workouts, 10 days with only a load; 10 sleep nights, 1 touch +
 1 squat-1RM test, 5 body-test values, 4 injuries. The force-plate & Keiser sheet of 2026-12-20 is added on top
-(`backups/period-log-en/forceplate-2026-12-20.mjs`): 24 body-test rows (5 presets + 17 custom metrics), and CMJ, SJ
-and the drop-jump ladder moved into the jumps' own metrics.
+(`backups/period-log-en/forceplate-2026-12-20.mjs`), which also runs over the backups exported from the phone
+(`backups/jump-attack-backup-*.json`): 26 body-test rows — the log's 12-16 Keiser squat 1850 W, and on 12-20 six presets
+(hop-test RSI, IMTP peak and 200 ms, DSI, Keiser squat 2850 W and calf 997 W, the calf moved off 12-18 where the log had
+typed it) plus 19 custom metrics (takeoff forces, power per body mass, depths, contraction times, hop-test height and
+contact, stiffness left / right, IMTP 100 ms, the Keiser loads 190 / 105 kg) — and CMJ 50.5, SJ 45.6 and the drop-jump
+ladder (30 / 45 / 60 cm → RSI 1.51 / 1.82 / 1.61, contact 294 / 236 / 240 ms, height 44.4 / 43.0 / 38.7 cm) moved into
+the jumps' own metrics.
 
 ## 1. Read the document
 
