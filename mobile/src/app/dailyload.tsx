@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ScoreScale } from '@/components/ScoreScale';
+import { DayField } from '@/components/DayField';
 import { Button, Card, LoadFailed, Loading } from '@/components/ui';
 import { dailyLoadOf, listSessionLoads, saveDailyLoad, saveSessionLoad } from '@/db/load';
 import { listDaySessions, type DaySessionRow } from '@/db/sessions';
@@ -104,22 +105,12 @@ export default function DailyLoadScreen() {
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Card style={{ gap: 6 }}>
-          <View style={styles.dateRow}>
-            <Pressable accessibilityRole="button" accessibilityLabel={tr('前一天')} hitSlop={8} onPress={() => setDate(addDays(date, -1))}>
-              <Text style={styles.step}>{tr('‹ 前一天')}</Text>
-            </Pressable>
-            <Text style={text.heading}>{date === today ? tr('今天') : shortDate(date)}</Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={tr('后一天')}
-              hitSlop={8}
-              disabled={date >= today}
-              onPress={() => setDate(addDays(date, 1))}
-            >
-              <Text style={[styles.step, date >= today && styles.off]}>{tr('后一天 ›')}</Text>
-            </Pressable>
-          </View>
-          <Text style={text.caption}>{tr('负荷 = 整节课多累（RPE）× 训练时长（分钟）。一天排了好几节课就每节各记一次，这天的负荷是它们相加。')}</Text>
+          <DayField
+            date={date}
+            onChange={setDate}
+            max={today}
+            caption={tr('负荷 = 整节课多累（RPE）× 训练时长（分钟）。一天排了好几节课就每节各记一次，这天的负荷是它们相加。')}
+          />
         </Card>
 
         {data.sessions.length > 0 ? (
@@ -276,9 +267,6 @@ function DayEditor({ day, onSave }: { day: DayLoad; onSave: (v: { rpe: number | 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
-  dateRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  step: { color: colors.accent, fontSize: 14, paddingVertical: 4 },
-  off: { color: colors.textFaint },
   minutes: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   minutesLabel: { color: colors.text, fontSize: 15 },
   minutesInput: { color: colors.text, fontSize: 20, width: 72, textAlign: 'center', paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },

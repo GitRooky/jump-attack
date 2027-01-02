@@ -42,6 +42,8 @@ export default function SessionEdit() {
   const [customValue, setCustomValue] = useState('');
   const [customUnit, setCustomUnit] = useState<MeasureUnit>('cm');
   const [picking, setPicking] = useState(false);
+  // 环节字母 (A, B, C …): a tap on a row's letter opens the whole set to pick from, instead of stepping A → B → C.
+  const [letterFor, setLetterFor] = useState<string | null>(null);
   const [edited, setEdited] = useState<Draft | null>(null);
 
   /**
@@ -111,16 +113,9 @@ export default function SessionEdit() {
     }));
   }
 
-  /** A tap moves an exercise to the next block letter, so A1 and A2 can sit together (A → B → … → A). */
-  function nextLetter(index: number) {
-    setDraft((cur) => ({
-      ...cur,
-      items: cur.items.map((p, i) => {
-        if (i !== index) return p;
-        const at = SESSION_LETTERS.indexOf(p.group ?? 'A');
-        return { ...p, group: SESSION_LETTERS[(at + 1) % SESSION_LETTERS.length] };
-      }),
-    }));
+  /** Puts an exercise in the block letter picked from the row its letter opens: A, B, C … */
+  function setLetter(index: number, letter: string) {
+    setDraft((cur) => ({ ...cur, items: cur.items.map((p, i) => (i === index ? { ...p, group: letter } : p)) }));
   }
 
   function addItem(def: ExerciseDef) {
@@ -277,7 +272,7 @@ export default function SessionEdit() {
             style={styles.focus}
           />
           <Text style={text.caption}>
-            {tr('点字母换环节：同一个环节里的动作编号 A1、A2，下一个环节 B1、B2。一天可以排好几节课。')}
+            {tr('点字母展开，选这个动作放到哪个环节（A、B、C…）：同一个环节里的动作编号 A1、A2，下一个环节 B1、B2。一天可以排好几节课。')}
           </Text>
         </Card>
 
@@ -312,45 +307,69 @@ export default function SessionEdit() {
           <Text style={text.section}>{tr('这节课的动作')}</Text>
           {draft.items.length === 0 && <Text style={text.muted}>{tr('还没有动作，从下面挑。')}</Text>}
           {draft.items.map((p, i) => (
-            <View key={p.code} style={styles.row}>
-              <Chip label={p.group ?? 'A'} selected onPress={() => nextLetter(i)} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={text.body}>
-                  {labels.get(p.code) ?? p.group ?? ''} · {p.name}
-                </Text>
-                <View style={styles.captionRow}>
-                  <Text style={text.caption}>
-                    {formatPrescription(p)}
-                    {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
+            <View key={p.code} style={{ gap: 6 }}>
+              <View style={styles.row}>
+                <Chip
+                  label={p.group ?? 'A'}
+                  selected
+                  accessibilityLabel={tr('{name} 的环节（点开换）', { name: p.name })}
+                  onPress={() => setLetterFor(letterFor === p.code ? null : p.code)}
+                />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={text.body}>
+                    {labels.get(p.code) ?? p.group ?? ''} · {p.name}
                   </Text>
-                  {canToggleLoad(p) && (
-                    <Chip
-                      label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
-                      selected={isLoaded(p)}
-                      accessibilityLabel={tr('{name} 负重', { name: p.name })}
-                      onPress={() => toggleLoad(i)}
-                    />
-                  )}
+                  <View style={styles.captionRow}>
+                    <Text style={text.caption}>
+                      {formatPrescription(p)}
+                      {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
+                    </Text>
+                    {canToggleLoad(p) && (
+                      <Chip
+                        label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
+                        selected={isLoaded(p)}
+                        accessibilityLabel={tr('{name} 负重', { name: p.name })}
+                        onPress={() => toggleLoad(i)}
+                      />
+                    )}
+                  </View>
                 </View>
+                <TextInput
+                  value={String(p.sets)}
+                  onChangeText={(v) => setField(i, 'sets', v)}
+                  keyboardType="number-pad"
+                  accessibilityLabel={tr('{name} 的组数', { name: p.name })}
+                  style={styles.num}
+                />
+                <Text style={text.muted}>×</Text>
+                <TextInput
+                  value={String(p.reps)}
+                  onChangeText={(v) => setField(i, 'reps', v)}
+                  keyboardType="number-pad"
+                  accessibilityLabel={tr('{name} 的次数', { name: p.name })}
+                  style={styles.num}
+                />
+                <Pressable accessibilityRole="button" accessibilityLabel={tr('去掉{name}', { name: p.name })} onPress={() => removeItem(i)} hitSlop={8}>
+                  <Text style={styles.remove}>{tr('去掉')}</Text>
+                </Pressable>
               </View>
-              <TextInput
-                value={String(p.sets)}
-                onChangeText={(v) => setField(i, 'sets', v)}
-                keyboardType="number-pad"
-                accessibilityLabel={tr('{name} 的组数', { name: p.name })}
-                style={styles.num}
-              />
-              <Text style={text.muted}>×</Text>
-              <TextInput
-                value={String(p.reps)}
-                onChangeText={(v) => setField(i, 'reps', v)}
-                keyboardType="number-pad"
-                accessibilityLabel={tr('{name} 的次数', { name: p.name })}
-                style={styles.num}
-              />
-              <Pressable accessibilityRole="button" accessibilityLabel={tr('去掉{name}', { name: p.name })} onPress={() => removeItem(i)} hitSlop={8}>
-                <Text style={styles.remove}>{tr('去掉')}</Text>
-              </Pressable>
+              {letterFor === p.code && (
+                <View style={styles.letterRow}>
+                  <Text style={text.caption}>{tr('放到哪个环节：')}</Text>
+                  {SESSION_LETTERS.map((l) => (
+                    <Chip
+                      key={l}
+                      label={l}
+                      selected={(p.group ?? 'A') === l}
+                      accessibilityLabel={tr('把 {name} 放到 {letter} 环节', { name: p.name, letter: l })}
+                      onPress={() => {
+                        setLetter(i, l);
+                        setLetterFor(null);
+                      }}
+                    />
+                  ))}
+                </View>
+              )}
             </View>
           ))}
           <View style={styles.actions}>
@@ -464,6 +483,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
   num: { color: colors.text, fontSize: 16, width: 40, textAlign: 'center', paddingVertical: 4 },
   captionRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  letterRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6, paddingLeft: 4 },
   minutesRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   minutesInput: { width: 72, color: colors.text, fontSize: 16, textAlign: 'center', paddingVertical: 4, borderRadius: 12, backgroundColor: colors.surfaceRaised },
   customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },

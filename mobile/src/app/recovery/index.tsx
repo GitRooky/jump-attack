@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DayField } from '@/components/DayField';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { saveRecoveryDay, type RecoverySource } from '@/db/recovery';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
@@ -260,6 +261,7 @@ export default function Recovery() {
             </View>
           </View>
           <Text style={text.caption}>{tr('{date} · 起床后记一次。可以从苹果健康导入、选截图识读，也可以手填。', { date: shortDate(date) })}</Text>
+          <DayField date={date} onChange={pickDate} max={today} arrows={false} />
           <View style={styles.importRow}>
             <Button label={tr('从苹果健康导入')} variant="secondary" onPress={importFromHealth} disabled={readingShot} style={styles.importBtn} />
             <Button label={tr('从截图识读')} variant="secondary" onPress={importFromScreenshot} busy={readingShot} style={styles.importBtn} />

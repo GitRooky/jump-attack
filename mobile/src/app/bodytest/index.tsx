@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DayField } from '@/components/DayField';
 import { Icon } from '@/components/Icon';
 import { PressScale } from '@/components/motion';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
@@ -18,7 +19,7 @@ import {
   type BodyTestMetric,
   type CustomMetric,
 } from '@/domain/bodyTests';
-import { addDays, shortDate, type ISODate } from '@/domain/dates';
+import { shortDate, type ISODate } from '@/domain/dates';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import type { BodyTestData } from '@/state/bodyTest';
@@ -173,18 +174,7 @@ export default function BodyTestScreen() {
         <Text style={text.muted}>{tr('按天手录 1RM、测力台、Keiser 的数字；想看的指标点「画曲线」一起画出来。')}</Text>
 
         <Card style={{ gap: 10 }}>
-          <View style={styles.dayRow}>
-            <PressScale accessibilityLabel={tr('前一天')} hitSlop={8} onPress={() => setDate(addDays(date, -1))} style={styles.dayArrow}>
-              <Icon name="chevronLeft" size={20} color={colors.accent} />
-            </PressScale>
-            <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-              <Text style={text.heading}>{shortDate(date)}</Text>
-              <Text style={text.caption}>{date === today ? tr('今天') : date}</Text>
-            </View>
-            <PressScale accessibilityLabel={tr('后一天')} hitSlop={8} onPress={() => setDate(addDays(date, 1))} style={styles.dayArrow}>
-              <Icon name="chevronRight" size={20} color={colors.accent} />
-            </PressScale>
-          </View>
+          <DayField date={date} onChange={setDate} max={today} caption={date === today ? tr('今天') : date} />
           {date !== today && <Button label={tr('回到今天')} variant="secondary" onPress={() => setDate(today)} />}
         </Card>
 
@@ -280,8 +270,6 @@ function Field({ label, ...input }: { label: string } & React.ComponentProps<typ
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
-  dayRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dayArrow: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   field: { gap: 6 },
   fieldLabel: { color: colors.textMuted, fontSize: 12 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

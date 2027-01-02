@@ -1,8 +1,20 @@
-import { addDays, atClock, daysBetween, mondayOf, parseClock, shortDate, toClock, toISODate, weekday } from '../dates';
+import { addDays, atClock, daysBetween, isoOfParts, mondayOf, parseClock, shortDate, toClock, toISODate, weekday } from '../dates';
 
 describe('dates', () => {
   it('formats the local calendar day', () => {
     expect(toISODate(new Date(2026, 9, 19, 23, 30))).toBe('2026-10-19');
+  });
+
+  it('makes a day out of the 年 月 日 a person types, and refuses one that is no day', () => {
+    expect(isoOfParts(2026, 11, 8)).toBe('2026-11-08');
+    expect(isoOfParts(2026, 2, 29)).toBe(''); // 2026 is no leap year
+    expect(isoOfParts(2024, 2, 29)).toBe('2024-02-29');
+    expect(isoOfParts(2026, 4, 31)).toBe(''); // April has no 31st
+    expect(isoOfParts(2026, 0, 8)).toBe('');
+    expect(isoOfParts(2026, 13, 8)).toBe('');
+    expect(isoOfParts(2026, 11, 0)).toBe('');
+    expect(isoOfParts(1899, 12, 31)).toBe(''); // outside a training log's years
+    expect(isoOfParts(2026.5, 11, 8)).toBe('');
   });
 
   it('adds days across month and year ends', () => {
