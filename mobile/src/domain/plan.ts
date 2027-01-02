@@ -442,12 +442,12 @@ export function formatItem(p: Prescription, loadKg: number | null, measure?: str
 }
 
 /**
- * What an item starts at when it is picked (app/workout/items.tsx, app/session/edit.tsx): the weight written for a
- * loaded one and the height or the distance it is done over, as 「20 kg · 高度 76.2 cm」. Null when nothing was written.
+ * The height or the distance an item was added with, as its line in the pickers writes it: 「高度 76.2 cm」. The
+ * starting weight is not part of it — a loaded item has its own kg box beside the 负重 switch. Null when the item is
+ * measured over neither.
  */
 export function itemDefaults(p: Prescription): string | null {
   const parts: string[] = [];
-  if (p.loadKg != null && isLoaded(p)) parts.push(`${p.loadKg} kg`);
   if (p.heightCm != null) parts.push(measureText('height', p.heightCm));
   if (p.distanceCm != null) parts.push(measureText('distance', p.distanceCm));
   return parts.length ? parts.join(' · ') : null;

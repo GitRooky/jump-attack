@@ -121,15 +121,22 @@ it('adds an exercise of the athlete’s own, and switches any item between bodyw
   await act(async () => box('新动作高度（cm）').props.onChangeText('76.2'));
   await act(async () => byLabel(r.root, '加入自定义动作').props.onPress());
   expect(texts(r.root)).toContain('地雷杆侧向弓步');
-  // What it starts at is written on its row, so it is not typed again for every set.
-  expect(texts(r.root)).toContain('20 kg · 高度 76.2 cm');
+  // What it starts at is on its row: the height in the caption, the weight in a kg box ready to be changed.
+  expect(texts(r.root)).toContain('高度 76.2 cm');
+  const kg = r.root.findAll((n) => n.props.accessibilityLabel === '地雷杆侧向弓步 的起始重量（kg）' && typeof n.props.onChangeText === 'function')[0];
+  expect(kg.props.value).toBe('20');
   // It lands in the session with the load on, and its own switch says so.
   expect(loadChip(r.root, '地雷杆侧向弓步 负重').props.selected).toBe(true);
 
-  // Pogo 跳 is bodyweight in the library; switched on, it takes a weight.
+  // Pogo 跳 is bodyweight in the library; switched on, it takes a weight — and a kg box to write it in right there.
   expect(loadChip(r.root, 'Pogo 跳 负重').props.selected).toBe(false);
+  const pogoKg = () => r.root.findAll((n) => n.props.accessibilityLabel === 'Pogo 跳 的起始重量（kg）' && typeof n.props.onChangeText === 'function')[0];
+  expect(pogoKg()).toBeUndefined();
   await act(async () => loadChip(r.root, 'Pogo 跳 负重').props.onPress());
   expect(loadChip(r.root, 'Pogo 跳 负重').props.selected).toBe(true);
+  expect(pogoKg().props.value).toBe('');
+  await act(async () => pogoKg().props.onChangeText('12.5'));
+  expect(pogoKg().props.value).toBe('12.5');
 
   await act(async () =>
     r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '保存训练项')).props.onPress(),
@@ -146,7 +153,7 @@ it('adds an exercise of the athlete’s own, and switches any item between bodyw
     loadKg: 20,
     heightCm: 76.2,
   });
-  expect(picked.find((p) => p.code === 'pogo')).toMatchObject({ loaded: true });
+  expect(picked.find((p) => p.code === 'pogo')).toMatchObject({ loaded: true, loadKg: 12.5 });
   expect(picked.map((p) => p.group)).toEqual(picked.map((_, i) => String.fromCharCode(65 + i)));
   mockParams = { date: today };
 });

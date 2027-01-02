@@ -37,6 +37,9 @@ export default function WorkoutItems() {
   const [customMeasure, setCustomMeasure] = useState<MeasureKind | null>(null);
   const [customValue, setCustomValue] = useState('');
   const [customUnit, setCustomUnit] = useState<MeasureUnit>('cm');
+  // What is typed in a loaded item's kg box as it is typed: "12." is not a number yet, so the box keeps the text while
+  // the item takes 12 — otherwise the dot would vanish under the finger.
+  const [kgText, setKgText] = useState<Record<string, string>>({});
 
   /** The workout's own list, or the plan's session as it stands. */
   const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
@@ -135,9 +138,29 @@ export default function WorkoutItems() {
     setCustomUnit('cm');
   }
 
-  /** 负重 / 自重: a lift always takes a bar, everything else can go either way. */
+  /** 负重 / 自重: a lift always takes a bar, everything else can go either way. 自重 drops the starting weight with it. */
   function toggleLoad(index: number) {
-    setItems((cur) => (cur ?? []).map((p, i) => (i === index && canToggleLoad(p) ? { ...p, loaded: isLoaded(p) ? undefined : true } : p)));
+    setItems((cur) =>
+      (cur ?? []).map((p, i) => {
+        if (i !== index || !canToggleLoad(p)) return p;
+        if (!isLoaded(p)) return { ...p, loaded: true };
+        const { loaded: _loaded, loadKg: _kg, ...rest } = p;
+        return rest;
+      }),
+    );
+  }
+
+  /** The weight a loaded item starts at (kg), as typed: blank (or a nought) leaves it without one. */
+  function setLoadKg(index: number, code: string, value: string) {
+    setKgText((prev) => ({ ...prev, [code]: value }));
+    const kg = parseNumber(value);
+    setItems((cur) =>
+      (cur ?? []).map((p, i) => {
+        if (i !== index) return p;
+        const { loadKg: _old, ...rest } = p;
+        return kg != null && kg > 0 ? { ...rest, loadKg: kg } : rest;
+      }),
+    );
   }
 
   async function save() {
@@ -168,28 +191,46 @@ export default function WorkoutItems() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('今天的训练项')}</Text>
-          <Text style={text.caption}>{tr('组数、次数自己填；负重动作在记录时填重量，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。')}</Text>
+          <Text style={text.caption}>
+            {tr('组数、次数自己填；负重动作可以写一个起始重量（kg），记到组里时会预填好，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。')}
+          </Text>
           {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
           {chosen.map((p, i) => (
             <View key={p.code} style={styles.row}>
               <Text style={styles.tag}>{labels.get(p.code) ?? groupLetter(i)}</Text>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.name}>{p.name}</Text>
-                <Text style={text.caption}>
-                  {KIND_NAMES[p.kind]}
-                  {p.perSide ? tr(' · 每侧') : ''}
-                  {canToggleLoad(p) ? '' : ` · ${tr('负重')}`}
-                  {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
-                </Text>
+                <View style={styles.captionRow}>
+                  <Text style={text.caption}>
+                    {KIND_NAMES[p.kind]}
+                    {p.perSide ? tr(' · 每侧') : ''}
+                    {canToggleLoad(p) ? '' : ` · ${tr('负重')}`}
+                    {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
+                  </Text>
+                  {canToggleLoad(p) && (
+                    <Chip
+                      label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
+                      selected={isLoaded(p)}
+                      accessibilityLabel={tr('{name} 负重', { name: p.name })}
+                      onPress={() => toggleLoad(i)}
+                    />
+                  )}
+                  {isLoaded(p) && (
+                    <>
+                      <TextInput
+                        value={kgText[p.code] ?? (p.loadKg != null ? String(p.loadKg) : '')}
+                        onChangeText={(v) => setLoadKg(i, p.code, v)}
+                        keyboardType="decimal-pad"
+                        placeholder="—"
+                        placeholderTextColor={colors.textFaint}
+                        accessibilityLabel={tr('{name} 的起始重量（kg）', { name: p.name })}
+                        style={styles.kg}
+                      />
+                      <Text style={text.caption}>kg</Text>
+                    </>
+                  )}
+                </View>
               </View>
-              {canToggleLoad(p) && (
-                <Chip
-                  label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
-                  selected={isLoaded(p)}
-                  accessibilityLabel={tr('{name} 负重', { name: p.name })}
-                  onPress={() => toggleLoad(i)}
-                />
-              )}
               <TextInput
                 value={String(p.sets)}
                 onChangeText={(t) => setField(i, 'sets', t)}
@@ -325,6 +366,8 @@ const styles = StyleSheet.create({
   x: { color: colors.textMuted, fontSize: 14 },
   remove: { color: colors.textMuted, fontSize: 16, paddingHorizontal: 6 },
   search: { height: 40, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: 12 },
+  captionRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  kg: { width: 56, height: 32, borderRadius: 10, backgroundColor: colors.surfaceRaised, color: colors.text, textAlign: 'center', paddingHorizontal: 6, fontSize: 14 },
   customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   customNum: { width: 68, height: 36, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, textAlign: 'center', paddingHorizontal: 8 },
   customAdd: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 4 },

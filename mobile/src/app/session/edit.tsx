@@ -44,6 +44,9 @@ export default function SessionEdit() {
   const [picking, setPicking] = useState(false);
   // 环节字母 (A, B, C …): a tap on a row's letter opens the whole set to pick from, instead of stepping A → B → C.
   const [letterFor, setLetterFor] = useState<string | null>(null);
+  // What is typed in a loaded item's kg box as it is typed: "12." is not a number yet, so the box keeps the text while
+  // the item takes 12 — otherwise the dot would vanish under the finger.
+  const [kgText, setKgText] = useState<Record<string, string>>({});
   const [edited, setEdited] = useState<Draft | null>(null);
 
   /**
@@ -179,11 +182,30 @@ export default function SessionEdit() {
     setCustomUnit('cm');
   }
 
-  /** 负重 / 自重: a lift always takes a bar, everything else can go either way. */
+  /** 负重 / 自重: a lift always takes a bar, everything else can go either way. 自重 drops the starting weight with it. */
   function toggleLoad(index: number) {
     setDraft((cur) => ({
       ...cur,
-      items: cur.items.map((p, i) => (i === index && canToggleLoad(p) ? { ...p, loaded: isLoaded(p) ? undefined : true } : p)),
+      items: cur.items.map((p, i) => {
+        if (i !== index || !canToggleLoad(p)) return p;
+        if (!isLoaded(p)) return { ...p, loaded: true };
+        const { loaded: _loaded, loadKg: _kg, ...rest } = p;
+        return rest;
+      }),
+    }));
+  }
+
+  /** The weight a loaded item starts at (kg), as typed: blank (or a nought) leaves it without one. */
+  function setLoadKg(index: number, code: string, value: string) {
+    setKgText((prev) => ({ ...prev, [code]: value }));
+    const kg = parseNumber(value);
+    setDraft((cur) => ({
+      ...cur,
+      items: cur.items.map((p, i) => {
+        if (i !== index) return p;
+        const { loadKg: _old, ...rest } = p;
+        return kg != null && kg > 0 ? { ...rest, loadKg: kg } : rest;
+      }),
     }));
   }
 
@@ -331,6 +353,20 @@ export default function SessionEdit() {
                         accessibilityLabel={tr('{name} 负重', { name: p.name })}
                         onPress={() => toggleLoad(i)}
                       />
+                    )}
+                    {isLoaded(p) && (
+                      <>
+                        <TextInput
+                          value={kgText[p.code] ?? (p.loadKg != null ? String(p.loadKg) : '')}
+                          onChangeText={(v) => setLoadKg(i, p.code, v)}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          placeholderTextColor={colors.textFaint}
+                          accessibilityLabel={tr('{name} 的起始重量（kg）', { name: p.name })}
+                          style={styles.kg}
+                        />
+                        <Text style={text.caption}>kg</Text>
+                      </>
                     )}
                   </View>
                 </View>
@@ -488,6 +524,7 @@ const styles = StyleSheet.create({
   minutesInput: { width: 72, color: colors.text, fontSize: 16, textAlign: 'center', paddingVertical: 4, borderRadius: 12, backgroundColor: colors.surfaceRaised },
   customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   customNum: { width: 68, height: 36, borderRadius: 12, backgroundColor: colors.surfaceRaised, color: colors.text, textAlign: 'center', paddingHorizontal: 8 },
+  kg: { width: 56, height: 32, borderRadius: 10, backgroundColor: colors.surfaceRaised, color: colors.text, textAlign: 'center', paddingHorizontal: 6, fontSize: 14 },
   customAdd: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 4 },
   remove: { color: colors.warn, fontSize: 13 },
   actions: { flexDirection: 'row', gap: 10 },
