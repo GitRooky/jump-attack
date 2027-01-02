@@ -10,6 +10,7 @@ import {
   IMPACT_NAMES,
   INJURY_SITES,
   INJURY_WINDOW_DAYS,
+  KIND_NAMES,
   ONSET_NAMES,
   PAIN_HINT,
   PAIN_LIMIT,
@@ -40,12 +41,30 @@ type Draft = {
 };
 
 /**
- * 本次课伤病: the injuries recorded in the last week, one row each, added one at a time and edited or deleted on the
- * row itself — body site, pain 0–10, how much it changes training and how it came on (OSTRC's shape, domain/injury.ts).
- * A new one is today's; a site may be swapped on an existing record. Everything is written to the same `injury` table
- * the advice, the workout screen and the 历史 trend read, and `onChange` reloads the screen that shows this list.
+ * 伤病清单: the injury records as rows, each added one at a time and edited or deleted on the row itself — body site,
+ * pain 0–10, how much it changes training and how it came on (OSTRC's shape, domain/injury.ts). Everything is written
+ * to the same `injury` table the advice, the workout screen and the 历史 trend read, and `onChange` reloads the screen
+ * that shows this list. The training tab shows the last week (`all` off); a site's own history page shows every record
+ * (`all` on, `showSite` off, with that site as the one a new record starts on).
  */
-export function InjuryList({ entries, today, onChange }: { entries: InjuryEntry[]; today: ISODate; onChange: () => void }) {
+export function InjuryList({
+  entries,
+  today,
+  onChange,
+  all = false,
+  showSite = true,
+  addSite,
+}: {
+  entries: InjuryEntry[];
+  today: ISODate;
+  onChange: () => void;
+  /** Every record the list is given, not only the last week's. */
+  all?: boolean;
+  /** Whether a row names its body site — left off on a site's own page, where the rows say how it was taken instead. */
+  showSite?: boolean;
+  /** The site a new record starts on; the first site with no record yet when left out. */
+  addSite?: InjurySite;
+}) {
   const db = useSQLiteContext();
   const { current } = useAthlete();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -54,19 +73,19 @@ export function InjuryList({ entries, today, onChange }: { entries: InjuryEntry[
 
   const from = addDays(today, -INJURY_WINDOW_DAYS);
   const rows = entries
-    .filter((e) => e.date >= from && e.date <= today)
-    .sort((a, b) => (a.date === b.date ? (a.site < b.site ? -1 : 1) : a.date < b.date ? 1 : -1));
+    .filter((e) => all || (e.date >= from && e.date <= today))
+    .sort((a, b) => (a.date === b.date ? (a.site === b.site ? (a.kind === b.kind ? 0 : a.kind === 'session' ? -1 : 1) : a.site < b.site ? -1 : 1) : a.date < b.date ? 1 : -1));
 
   function edit(e: InjuryEntry) {
     setProblem(null);
     setDraft({ of: { date: e.date, kind: e.kind, site: e.site }, site: e.site, pain: e.pain, impact: e.impact, onset: e.onset });
   }
 
-  /** 加一个部位: today's session, on the first site that has no record yet. */
+  /** 加一个部位: today's session, on the site given (a site's own page) or the first site with no record yet. */
   function add() {
     setProblem(null);
     const used = new Set(rows.map((e) => e.site));
-    const site = INJURY_SITES.find((s) => !used.has(s.code))?.code ?? 'other';
+    const site = addSite ?? INJURY_SITES.find((s) => !used.has(s.code))?.code ?? 'other';
     setDraft({ of: null, site, pain: null, impact: 0, onset: 'overuse' });
   }
 
@@ -167,17 +186,18 @@ export function InjuryList({ entries, today, onChange }: { entries: InjuryEntry[
         <View key={`${e.date}-${e.kind}-${e.site}`} style={styles.row}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.rowTitle}>
-              {shortDate(e.date)} · {siteName(e.site)} · {tr('{pain} 分', { pain: e.pain })}
+              {shortDate(e.date)} · {showSite ? `${siteName(e.site)} · ` : `${KIND_NAMES[e.kind]} · `}
+              {tr('{pain} 分', { pain: e.pain })}
             </Text>
             <Text style={text.caption}>
               {IMPACT_NAMES[e.impact]} · {ONSET_NAMES[e.onset]}
-              {e.kind === 'morning' ? ` · ${tr('次日早上')}` : ''}
+              {showSite && e.kind === 'morning' ? ` · ${tr('次日早上')}` : ''}
             </Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel={tr('改 {site} 这条伤病', { site: siteName(e.site) })} hitSlop={8} onPress={() => edit(e)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr('改 {site} {date} 这条伤病', { site: siteName(e.site), date: shortDate(e.date) })} hitSlop={8} onPress={() => edit(e)}>
             <Text style={styles.act}>{tr('改')}</Text>
           </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={tr('删掉 {site} 这条伤病', { site: siteName(e.site) })} hitSlop={8} onPress={() => remove(e)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={tr('删掉 {site} {date} 这条伤病', { site: siteName(e.site), date: shortDate(e.date) })} hitSlop={8} onPress={() => remove(e)}>
             <Text style={styles.gone}>{tr('删掉')}</Text>
           </Pressable>
         </View>

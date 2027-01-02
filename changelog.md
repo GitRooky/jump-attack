@@ -2,6 +2,21 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(injury): 伤病历史里每一条也能改、能删
+
+「历史 → 伤病 → 某个部位」那页的「每一次记录」原来是只读的清单。现在那一列就是训练 tab 用的同一个可编辑清单
+（`InjuryList`）：每一条「改」「删掉」都在行上，「＋ 加一个部位」加的默认就是这个部位（今天、训练中）；改完 / 删完，上面的
+疼痛曲线、最高分、首次以来那些数字立刻跟着重算，数据还是那一条 `injury` 记录（同源）。
+
+- `components/InjuryList.tsx`：新增 `all`（整段历史都列出来，不只最近一周）、`showSite`（这个部位自己的页面不重复写部位名，
+  改写成 `训练中 / 次日早上`）和 `addSite`（新记录默认落在哪个部位）三个 props；行上的无障碍标签带上日期
+  （`改 膝 / 髌腱 2026-12-10 周四 这条伤病`），同一天或同一部位的几条也能分开点。
+- `components/injuryHistory.tsx`：记录清单换成 `<InjuryList entries={siteEntries} today={today} all addSite={site}
+  showSite={false} onChange={reload} />`；`KIND_NAMES` 挪到 `domain/injury.ts`（两处共用）。
+- i18n：`改 {site} {date} 这条伤病`、`删掉 {site} {date} 这条伤病`（替掉不带日期的两条）。
+- 测试：`app/__tests__/injuryHistory.test.tsx` 加一条——在走势页「改」12-10 那条（6 分 → 2 分）→ 库里改了、曲线变成
+  `[2, 3]`；「删掉」12-12 那条（确认）→ 库里只剩一条、曲线变成 `[2]`；`trainInjuryList.test.tsx` 的标签跟着带上日期。
+
 ## 2027-01-02 · feat(injury): 「本次课伤病」里能一个一个加、能改能删，历史那边同一份数据跟着变
 
 训练 tab 的「本次课伤病」原来只列 `injury.reasons`（黄 / 红灯的长句）和一个「记录今天的伤病 ›」链接。现在是一份可编辑的

@@ -97,7 +97,7 @@ it('adds one injury from the card, edits it, and the history trend reads the sam
   expect(texts(r.root)).toContain(`膝 / 髌腱 · 6 分`);
 
   // 改 on the row: the pain comes down to 3, still one row.
-  await act(async () => byLabel(r.root, '改 膝 / 髌腱 这条伤病').props.onPress());
+  await act(async () => byLabel(r.root, '改 膝 / 髌腱 2026-10-19 周一 这条伤病').props.onPress());
   await act(async () => byLabel(r.root, '现在最疼几分 3 分').props.onPress());
   await act(async () => byLabel(r.root, '保存这条伤病').props.onPress());
   await act(async () => {});
@@ -117,7 +117,7 @@ it('adds one injury from the card, edits it, and the history trend reads the sam
 it('deletes a row from the card once asked, and it stops showing anywhere', async () => {
   jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => buttons?.find((b) => b.text === '删掉')?.onPress?.());
   const r = await render(<Train />);
-  await act(async () => byLabel(r.root, '删掉 膝 / 髌腱 这条伤病').props.onPress());
+  await act(async () => byLabel(r.root, '删掉 膝 / 髌腱 2026-10-19 周一 这条伤病').props.onPress());
   await act(async () => {});
   expect(await listInjuries(mockDb, 1)).toEqual([]);
   expect(texts(r.root)).toContain('最近一周没有伤病记录。加一个部位，明天的训练会按它调整。');
