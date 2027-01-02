@@ -7,7 +7,7 @@ describe('the exercise library', () => {
     const codes = EXERCISES.map((e) => e.code);
     expect(codes).toEqual([...codes].sort());
     expect(EXERCISES.length).toBeGreaterThan(25);
-    expect(codes).toEqual(expect.arrayContaining(['back_squat', 'rdl', 'sprint_20', 'approach_jump', 'hurdle_hop', 'flying_30']));
+    expect(codes).toEqual(expect.arrayContaining(['back_squat', 'rdl', 'sprint', 'approach_jump', 'hurdle_hop', 'flying_30']));
     expect(new Set(codes).size).toBe(codes.length);
   });
 

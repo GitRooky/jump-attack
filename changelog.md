@@ -2,6 +2,22 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(train): 冲刺只留一个动作，距离自己填（10 / 20 / 30 m…）
+
+动作库里 10 m 冲刺 / 20 m 冲刺 / 30 m 冲刺 各占一个动作，加进来也只能是那一档；现在合成了一个「冲刺」，距离在那一行填。
+
+- `domain/exercises.ts`：`sprint_10` / `sprint_20` / `sprint_30` 合成 `sprint`（冲刺，默认 `distanceM: 20`）；
+  `domain/templates.ts` 的 `BX.sprint` 同样换成 code `sprint`，`domain/floor.ts` 的「休息 2 分钟」认 `sprint`。
+- `Prescription` 新增 `distanceM`（米）：`formatPrescription` 出「4 × 20 m」（一组两趟是「4 × 2 × 30 m」），
+  `formatSets` 只写「4 × 1」（选择页里距离有自己的输入框时用）。
+- 「选今天的训练项」和自排课里，带距离的项目那一行多一个距离输入框（默认 20，改完存进 `Prescription.distanceM`，和负重项目
+  的 kg 框同一个样子）；训练页的项目卡和当天卡片跟着写「4 × 20 m」。
+- `domain/demos.ts` 的动作示范改到 `sprint` 下（「全力冲过 20 m」改成「全力冲过终点线」），示范数据 `demoAthlete` 跟着改。
+- i18n：新增 `{name} 的距离（m）`、`全力冲过终点线，减速后走回起点。`；去掉三个不再用的「10 / 20 / 30 m 冲刺」。
+- 测试：`domain/__tests__/exercises.test.ts`（库里是 `sprint`）、`floor.test.ts`（`sprint` 休息 120 秒）、`plan.test.ts`
+  （`4 × 30 m`、`formatSets` 的 `4 × 1`、`4 × 2 × 30 m`）、`app/__tests__/workoutItems.test.tsx`（加入 冲刺 → 距离框是 20
+  → 改成 30 → 存下 `distanceM: 30`）。
+
 ## 2027-01-02 · feat(train): 每个动作一个拖动按钮（≡），拖上拖下调整顺序
 
 - `components/DragHandle.tsx`（新）：一行左端的「≡」手柄，按住上下拖，一格（一行高）挪一位；用 React Native 自己的

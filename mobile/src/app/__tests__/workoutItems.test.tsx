@@ -98,11 +98,16 @@ it('lists the library alphabetically and saves the exercises the athlete picks',
   // The plan's own session is the starting point.
   expect(texts(r.root)).toContain('杠铃后蹲');
 
-  // Adds from the library, then takes the plan's squat out and sets its own numbers.
-  await act(async () => byLabel(r.root, '加入 30 m 冲刺').props.onPress());
+  // Adds from the library (one 冲刺 for every sprint, its distance set right there), then takes the plan's squat out
+  // and sets its own numbers.
+  await act(async () => byLabel(r.root, '加入 冲刺').props.onPress());
   await act(async () => byLabel(r.root, '去掉 杠铃后蹲').props.onPress());
-  await act(async () => r.root.findAll((n) => n.props.accessibilityLabel === '30 m 冲刺 组数' && typeof n.props.onChangeText === 'function')[0].props.onChangeText('5'));
-  await act(async () => r.root.findAll((n) => n.props.accessibilityLabel === '30 m 冲刺 次数' && typeof n.props.onChangeText === 'function')[0].props.onChangeText('2'));
+  await act(async () => r.root.findAll((n) => n.props.accessibilityLabel === '冲刺 组数' && typeof n.props.onChangeText === 'function')[0].props.onChangeText('5'));
+  await act(async () => r.root.findAll((n) => n.props.accessibilityLabel === '冲刺 次数' && typeof n.props.onChangeText === 'function')[0].props.onChangeText('2'));
+  // 20 m until the athlete says otherwise; 30 m here.
+  const distance = r.root.findAll((n) => n.props.accessibilityLabel === '冲刺 的距离（m）' && typeof n.props.onChangeText === 'function')[0];
+  expect(distance.props.value).toBe('20');
+  await act(async () => distance.props.onChangeText('30'));
   await act(async () => r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '保存训练项')).props.onPress());
   await act(async () => {});
 
@@ -110,7 +115,7 @@ it('lists the library alphabetically and saves the exercises the athlete picks',
   const workout = await getWorkout(mockDb, plan!.id, today);
   const picked = workout!.items!;
   expect(picked.some((p) => p.code === 'back_squat')).toBe(false);
-  expect(picked.find((p) => p.code === 'sprint_30')).toMatchObject({ sets: 5, reps: 2, kind: 'transfer' });
+  expect(picked.find((p) => p.code === 'sprint')).toMatchObject({ sets: 5, reps: 2, kind: 'transfer', distanceM: 30 });
   // Every item carries its group letter, so the list reads A1, A2, B1 …
   expect(picked.map((p) => p.group)).toEqual(picked.map((_, i) => String.fromCharCode(65 + i)));
   expect(mockRouter.back).toHaveBeenCalled();

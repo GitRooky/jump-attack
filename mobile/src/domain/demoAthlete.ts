@@ -214,7 +214,7 @@ function rows(p: {
   }
   const sets: BackupRow[] = [
     { id: 1, workout_id: 1, exercise_code: 'approach_jump', set_no: 1, reps: 3, load_kg: null, rpe: null },
-    { id: 2, workout_id: 1, exercise_code: 'sprint_20', set_no: 1, reps: 1, load_kg: null, rpe: null },
+    { id: 2, workout_id: 1, exercise_code: 'sprint', set_no: 1, reps: 1, load_kg: null, rpe: null },
     { id: 3, workout_id: 2, exercise_code: 'back_squat', set_no: 1, reps: 3, load_kg: 125, rpe: 8, mean_velocity: 0.42 },
     { id: 4, workout_id: 2, exercise_code: 'depth_jump', set_no: 1, reps: 4, load_kg: null, rpe: null },
   ];

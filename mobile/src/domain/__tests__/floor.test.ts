@@ -62,10 +62,10 @@ describe('last set prefill', () => {
 
 describe('rest', () => {
   it('follows the rest written on the exercise, otherwise a rest that fits the work', () => {
-    // templates.ts: depth jumps and approach jumps "每次休息 1 分钟"; 20 m sprints "休息 2 分钟".
+    // templates.ts: depth jumps and approach jumps "每次休息 1 分钟"; the sprint "休息 2 分钟".
     expect(restSeconds({ code: 'depth_jump', kind: 'reactive' })).toBe(60);
     expect(restSeconds({ code: 'approach_jump', kind: 'transfer' })).toBe(60);
-    expect(restSeconds({ code: 'sprint_20', kind: 'transfer' })).toBe(120);
+    expect(restSeconds({ code: 'sprint', kind: 'transfer' })).toBe(120);
     expect(restSeconds({ code: 'back_squat', kind: 'strength' })).toBe(180);
     expect(restSeconds({ code: 'smith_squat', kind: 'strength' })).toBe(180);
     expect(restSeconds({ code: 'squat_jump', kind: 'plyo' })).toBe(90);
