@@ -1,20 +1,22 @@
 import { router, Stack } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { DayField } from '@/components/DayField';
 import { TrendChart } from '@/components/TrendChart';
 import { Button, Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
-import { formatBodyTest, metricOf, seriesChange, type BodyTestMetric, type BodyTestRow } from '@/domain/bodyTests';
+import { saveBodyTestDay } from '@/db/bodyTest';
+import { formatBodyTest, metricOf, parseBodyTest, seriesChange, type BodyTestMetric, type BodyTestRow } from '@/domain/bodyTests';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import type { BodyTestData } from '@/state/bodyTest';
-import { cachedBodyTest } from '@/state/dbCache';
+import { bumpDbVersion, cachedBodyTest } from '@/state/dbCache';
 import { useSyncEpoch } from '@/state/sync';
 import { todayISO } from '@/state/training';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
-import { colors, fonts, text } from '@/theme';
+import { colors, fonts, radius, text } from '@/theme';
 
 const RANGES: (number | 'all')[] = [30, 90, 180, 365, 'all'];
 const dayLabel = (date: ISODate) => shortDate(date).split(' ')[0];
@@ -61,8 +63,77 @@ export function BodyTestMetricHistory({ code }: { code: string }) {
   return (
     <>
       <Stack.Screen options={{ title: metric.name }} />
-      <BodyTestCurve metric={metric} points={inRange} today={today} from={from} days={days} onDays={setDays} />
+      <BodyTestCurve
+        metric={metric}
+        points={inRange}
+        today={today}
+        from={from}
+        days={days}
+        onDays={setDays}
+        entry={<BodyTestEntry metric={metric} onSaved={reload} />}
+      />
     </>
+  );
+}
+
+/**
+ * 记一次: one more reading of this metric, on the day it was measured — the same `body_test` row the day-by-day form
+ * writes, so the row can be typed in from the tests page or the curve without leaving either.
+ */
+function BodyTestEntry({ metric, onSaved }: { metric: BodyTestMetric; onSaved: () => void }) {
+  const db = useSQLiteContext();
+  const { current } = useAthlete();
+  const today = todayISO();
+  const [open, setOpen] = useState(false);
+  const [date, setDate] = useState<ISODate>(today);
+  const [value, setValue] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  async function save() {
+    if (!current || saving) return;
+    const read = parseBodyTest(value, metric);
+    if (!read.ok) return setProblem(read.problem);
+    if (read.value == null) return setProblem(tr('{name}要填一个数', { name: metric.name }));
+    setSaving(true);
+    setProblem(null);
+    try {
+      await saveBodyTestDay(db, current.id, date, { [metric.code]: read.value });
+      bumpDbVersion(db);
+      setValue('');
+      setOpen(false);
+      onSaved();
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!open) return <Button label={tr('＋ 记一次')} variant="secondary" onPress={() => setOpen(true)} />;
+  return (
+    <Card style={{ gap: 10 }}>
+      <Text style={text.section}>{tr('记一次')}</Text>
+      <DayField date={date} onChange={setDate} max={today} caption={date === today ? tr('今天') : date} />
+      <View style={styles.entryRow}>
+        <TextInput
+          accessibilityLabel={tr('{name} 的数值', { name: metric.name })}
+          value={value}
+          onChangeText={(v) => {
+            setValue(v);
+            setProblem(null);
+          }}
+          keyboardType="decimal-pad"
+          placeholder="—"
+          placeholderTextColor={colors.textFaint}
+          style={styles.entryInput}
+        />
+        {metric.unit ? <Text style={text.caption}>{metric.unit}</Text> : null}
+        <Button label={saving ? tr('保存中') : tr('保存')} onPress={() => void save()} busy={saving} disabled={value.trim() === ''} style={styles.entrySave} />
+      </View>
+      {problem && <Text style={[text.caption, { color: colors.warn }]}>{problem}</Text>}
+      <Button label={tr('取消')} variant="ghost" onPress={() => setOpen(false)} />
+    </Card>
   );
 }
 
@@ -74,6 +145,7 @@ function BodyTestCurve({
   from,
   days,
   onDays,
+  entry,
 }: {
   metric: BodyTestMetric;
   points: Point[];
@@ -81,6 +153,8 @@ function BodyTestCurve({
   from: ISODate;
   days: number | 'all';
   onDays: (d: number | 'all') => void;
+  /** 记一次: the form for one more reading, under the header. */
+  entry: ReactNode;
 }) {
   const latest = points.at(-1)!;
   const change = points.length > 0 ? seriesChange({ metric, points: points.map(({ date, value }) => ({ date, value })) }) : null;
@@ -89,7 +163,7 @@ function BodyTestCurve({
   const good = change != null && change.delta !== 0 && (metric.lowerIsBetter ? change.delta < 0 : change.delta > 0);
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={styles.header}>
         <Text style={styles.count}>{tr('{length} 次记录', { length: points.length })}</Text>
         {points.length > 0 ? (
@@ -113,6 +187,8 @@ function BodyTestCurve({
         ) : null}
       </View>
 
+      {entry}
+
       <Card style={{ gap: 10 }}>
         <Text style={text.section}>{tr('区间')}</Text>
         <View style={styles.chips}>
@@ -123,7 +199,7 @@ function BodyTestCurve({
       </Card>
 
       {points.length === 0 ? (
-        <Empty title={tr('这段区间里没有记录')} hint={tr('换一个大一点的区间；在「体测数据记录」里可以补录。')} />
+        <Empty title={tr('这段区间里没有记录')} hint={tr('换一个大一点的区间，或者点上面的「＋ 记一次」补一条。')} />
       ) : (
         <>
           <Card style={{ gap: 6 }}>
@@ -181,6 +257,9 @@ const styles = StyleSheet.create({
   dateCol: { flex: 1.4 },
   col: { flex: 1 },
   dateCell: { color: colors.text, fontSize: 14, fontVariant: ['tabular-nums'] },
+  entryRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  entryInput: { flex: 1, height: 44, borderRadius: radius.chip, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: 12, fontSize: 16, fontFamily: fonts.numeric },
+  entrySave: { paddingHorizontal: 18, flex: 0 },
   valueCell: { color: colors.text, fontFamily: fonts.numeric, fontSize: 15, fontVariant: ['tabular-nums'] },
   right: { textAlign: 'right' },
 });
