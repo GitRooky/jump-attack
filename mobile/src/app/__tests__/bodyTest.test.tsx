@@ -70,39 +70,39 @@ beforeEach(() => {
 
 it('saves a day’s numbers, replaces them, and clears one by emptying it', async () => {
   const r = await render(<BodyTest />);
-  await type(r.root, '全蹲 1RM', '145');
-  await type(r.root, 'CMJ 无摆臂跳高', '50,5');
+  await type(r.root, '卧推 1RM', '145');
+  await type(r.root, '连续直腿跳 RSI', '1,43');
   await press(r.root, '保存今天的数字');
 
   expect(await listBodyTestRows(mockDb, 1)).toEqual([
-    { date: today, metric: 'bt_cmj_free', value: 50.5 },
-    { date: today, metric: 'bt_squat_1rm', value: 145 },
+    { date: today, metric: 'bt_bench_1rm', value: 145 },
+    { date: today, metric: 'bt_ht_rsi', value: 1.43 },
   ]);
   // The card under the form lists what was just saved.
-  expect(texts(r.root)).toContain('全蹲 1RM 145.0 kg · CMJ 无摆臂跳高 50.5 cm');
+  expect(texts(r.root)).toContain('卧推 1RM 145.0 kg · 连续直腿跳 RSI 1.43 m/s');
 
-  await type(r.root, 'CMJ 无摆臂跳高', '');
+  await type(r.root, '连续直腿跳 RSI', '');
   await press(r.root, '保存今天的数字');
-  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_bench_1rm', value: 145 }]);
 });
 
 it('keeps what was typed with the day it was typed for', async () => {
   const r = await render(<BodyTest />);
-  await type(r.root, '全蹲 1RM', '150');
+  await type(r.root, '卧推 1RM', '150');
   // Yesterday is read from file: the unsaved 150 doesn't leak onto it.
   await act(async () => r.root.find((n) => n.props.accessibilityLabel === '前一天' && typeof n.props.onPress === 'function').props.onPress());
-  expect(field(r.root, '全蹲 1RM').props.value).toBe('');
+  expect(field(r.root, '卧推 1RM').props.value).toBe('');
   // Back on the day it was typed for, the unsaved value is still there.
   await act(async () => r.root.find((n) => n.props.accessibilityLabel === '后一天' && typeof n.props.onPress === 'function').props.onPress());
-  expect(field(r.root, '全蹲 1RM').props.value).toBe('150');
+  expect(field(r.root, '卧推 1RM').props.value).toBe('150');
 });
 
 it('refuses a number no body test could be, and keeps the value on file until it is fixed', async () => {
   const r = await render(<BodyTest />);
-  await type(r.root, 'DJ 触地时间', '0');
+  await type(r.root, 'IMTP 峰值力', '0');
   await press(r.root, '保存今天的数字');
-  expect(texts(r.root)).toContain('DJ 触地时间要在 0–10000 ms 之间，检查一下输入');
-  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
+  expect(texts(r.root)).toContain('IMTP 峰值力要在 0–10000 N 之间，检查一下输入');
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_bench_1rm', value: 145 }]);
 });
 
 it('adds a metric of the athlete’s own, refuses a duplicate, and deletes it with its numbers', async () => {
@@ -116,9 +116,9 @@ it('adds a metric of the athlete’s own, refuses a duplicate, and deletes it wi
   await press(r.root, '保存今天的数字');
   expect(await listBodyTestRows(mockDb, 1)).toContainEqual({ date: today, metric: 'custom:1', value: 5100 });
 
-  await type(r.root, '指标名字', '全蹲 1RM');
+  await type(r.root, '指标名字', '卧推 1RM');
   await press(r.root, '添加指标');
-  expect(texts(r.root)).toContain('已经有叫「全蹲 1RM」的指标了');
+  expect(texts(r.root)).toContain('已经有叫「卧推 1RM」的指标了');
 
   const alert = jest.spyOn(Alert, 'alert').mockImplementation((_t, _m, buttons?: AlertButton[]) => {
     buttons?.find((b) => b.style === 'destructive')?.onPress?.();
@@ -127,7 +127,7 @@ it('adds a metric of the athlete’s own, refuses a duplicate, and deletes it wi
   await act(async () => {});
   alert.mockRestore();
   expect(await listCustomMetrics(mockDb, 1)).toEqual([]);
-  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_squat_1rm', value: 145 }]);
+  expect(await listBodyTestRows(mockDb, 1)).toEqual([{ date: today, metric: 'bt_bench_1rm', value: 145 }]);
 });
 
 it('sends the athlete to the history tab for the curve', async () => {

@@ -59,7 +59,7 @@ was typed), `--out FILE`.
 | `daily_load` | days that only wrote a load (`bench 60kg 5-6`, `48min in total`, `主观感受 5-6分`) — no exercises |
 | `test_session`, `trial` | sleep nights (`rec_sleep`), body mass, approach touch, squat 1RM |
 | `injury` | the dated lines of the `injuries：` block |
-| `body_test` | force plate (`bt_*`), Keiser squat / calf, both raw watts and kg, plus the app's computed `bt_eur` / `bt_dsi` |
+| `body_test` | the numbers with no metric of their own: IMTP peak / 200 ms (`bt_*`), Keiser squat / calf watts, DSI (200 ms ÷ peak). CMJ, SJ, 1RM and the approach touch go to the app's own metrics (`cmj`, `sj`, `squat_1rm`, `approach_touch`) — the diagnosis and the history read the same rows |
 
 Exercise names the app's library knows take its code (`深蹲` → `back_squat`); a name is only matched when the **whole**
 name fits, otherwise it keeps its Chinese name as its own code — two different lifts must never share a code, because

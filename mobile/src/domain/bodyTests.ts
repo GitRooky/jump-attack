@@ -4,10 +4,16 @@ import { parseNumber } from './entry';
 import { decimal, localized, tr } from '@/i18n';
 
 /**
- * 体测数据记录: the numbers a lab or a coach hands over once a block — 1RM lifts, the force plate's jump and IMTP
+ * 体测数据记录: the numbers a lab or a coach hands over once a block — 1RM lifts, the force plate's IMTP and hop-test
  * numbers, the Keiser peak powers — typed in by hand per day, then plotted against each other over a stretch of days.
  *
- * The presets are the rows of the athlete's own test sheet (ref/training/测力台&Keiser测试数据.pdf, and the test days
+ * Only numbers that have no metric of their own live here. Everything the jump tests and VBT already measure is kept
+ * once, in the metric registry (domain/metrics.ts): the CMJ and SJ jump heights (`cmj`, `sj`), the drop jump ladder
+ * with its contact times (`dj_rsi`, its trials carry the box, contact and height), the squat 1RM (`squat_1rm`) and the
+ * EUR (CMJ ÷ SJ), which the diagnosis reads off those two. Recording them here as well would be the same test in two
+ * tables, so the body-test log holds what is left: the lifts without a VBT lift, the hop test, IMTP, DSI, Keiser.
+ *
+ * The presets are those rows of the athlete's own test sheet (ref/training/测力台&Keiser测试数据.pdf, and the test days
  * of ref/period training log.pages). Anything else a test prints can be added on the phone as a custom metric: a
  * name, a unit and which way is better. The list is these presets plus the athlete's rows in `body_test_metric`.
  */
@@ -37,23 +43,18 @@ export type BodyTestMetric = {
  *  picks the body-test branch by code (domain/metrics.ts vs this file). */
 const PRESET_PREFIX = 'bt_';
 
-/** The test-sheet presets, in the order the sheet reads. */
+/**
+ * The test-sheet presets, in the order the sheet reads. The jumps (CMJ, SJ, DJ with its contact time), the squat 1RM
+ * and the EUR are not in this list: they are metrics of their own (domain/metrics.ts), recorded once and read by the
+ * diagnosis, the history curve and the tests alike.
+ */
 export const PRESET_METRICS: BodyTestMetric[] = localized<BodyTestMetric[]>(
   [
-    { code: PRESET_PREFIX + 'squat_1rm', group: 'strength', name: '全蹲 1RM', unit: 'kg', decimals: 1 },
     { code: PRESET_PREFIX + 'power_clean_1rm', group: 'strength', name: '高翻 1RM', unit: 'kg', decimals: 1 },
     { code: PRESET_PREFIX + 'bench_1rm', group: 'strength', name: '卧推 1RM', unit: 'kg', decimals: 1 },
-    { code: PRESET_PREFIX + 'cmj_free', group: 'force', name: 'CMJ 无摆臂跳高', unit: 'cm', decimals: 1 },
-    { code: PRESET_PREFIX + 'cmj_arm', group: 'force', name: 'CMJ 有摆臂跳高', unit: 'cm', decimals: 1 },
-    { code: PRESET_PREFIX + 'sj', group: 'force', name: 'SJ 纯向心跳高', unit: 'cm', decimals: 1 },
-    { code: PRESET_PREFIX + 'dj30_rsi', group: 'force', name: 'DJ 30 cm RSI', unit: 'm/s', decimals: 2 },
-    { code: PRESET_PREFIX + 'dj45_rsi', group: 'force', name: 'DJ 45 cm RSI', unit: 'm/s', decimals: 2 },
-    { code: PRESET_PREFIX + 'dj60_rsi', group: 'force', name: 'DJ 60 cm RSI', unit: 'm/s', decimals: 2 },
-    { code: PRESET_PREFIX + 'dj_contact_ms', group: 'force', name: 'DJ 触地时间', unit: 'ms', decimals: 0, lowerIsBetter: true },
     { code: PRESET_PREFIX + 'ht_rsi', group: 'force', name: '连续直腿跳 RSI', unit: 'm/s', decimals: 2 },
     { code: PRESET_PREFIX + 'imtp_peak_force', group: 'force', name: 'IMTP 峰值力', unit: 'N', decimals: 0 },
     { code: PRESET_PREFIX + 'imtp_200ms', group: 'force', name: 'IMTP 200 ms 力', unit: 'N', decimals: 0 },
-    { code: PRESET_PREFIX + 'eur', group: 'force', name: 'EUR（CMJ ÷ SJ）', unit: '×', decimals: 2 },
     { code: PRESET_PREFIX + 'dsi', group: 'force', name: 'DSI', unit: '×', decimals: 2 },
     { code: PRESET_PREFIX + 'keiser_squat_power', group: 'keiser', name: 'Keiser 深蹲峰值功率', unit: 'W', decimals: 0 },
     { code: PRESET_PREFIX + 'keiser_calf_power', group: 'keiser', name: 'Keiser 小腿峰值功率', unit: 'W', decimals: 0 },
