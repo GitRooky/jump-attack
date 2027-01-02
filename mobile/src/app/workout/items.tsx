@@ -243,83 +243,83 @@ export default function WorkoutItems() {
           {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
           {chosen.map((p, i) => (
             <View key={p.code} style={{ gap: 2 }}>
-            <View style={styles.row} onLayout={(e) => { rowHeights.current[p.code] = e.nativeEvent.layout.height; }}>
-              <DragHandle label={tr('拖动 {name} 调整顺序', { name: p.name })} onMove={(dy) => moveBy(i, p.code, dy)} />
-              <Text style={styles.tag}>{labels.get(p.code) ?? groupLetter(i)}</Text>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.name}>{p.name}</Text>
-                <View style={styles.captionRow}>
-                  <Text style={text.caption}>
-                    {KIND_NAMES[p.kind]}
-                    {p.perSide ? tr(' · 每侧') : ''}
-                    {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
-                  </Text>
-                  {(p.distanceM != null || distText[p.code] != null) && (
-                    <>
-                      <TextInput
-                        value={distText[p.code] ?? (p.distanceM != null ? String(p.distanceM) : '')}
-                        onChangeText={(v) => setDistance(i, p.code, v)}
-                        keyboardType="number-pad"
-                        maxLength={4}
-                        placeholder="—"
-                        placeholderTextColor={colors.textFaint}
-                        accessibilityLabel={tr('{name} 的距离（m）', { name: p.name })}
-                        style={styles.kg}
+              <View style={styles.row} onLayout={(e) => { rowHeights.current[p.code] = e.nativeEvent.layout.height; }}>
+                <DragHandle label={tr('拖动 {name} 调整顺序', { name: p.name })} onMove={(dy) => moveBy(i, p.code, dy)} />
+                <Text style={styles.tag}>{labels.get(p.code) ?? groupLetter(i)}</Text>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.name}>{p.name}</Text>
+                  <View style={styles.captionRow}>
+                    <Text style={text.caption}>
+                      {KIND_NAMES[p.kind]}
+                      {p.perSide ? tr(' · 每侧') : ''}
+                      {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
+                    </Text>
+                    {(p.distanceM != null || distText[p.code] != null) && (
+                      <>
+                        <TextInput
+                          value={distText[p.code] ?? (p.distanceM != null ? String(p.distanceM) : '')}
+                          onChangeText={(v) => setDistance(i, p.code, v)}
+                          keyboardType="number-pad"
+                          maxLength={4}
+                          placeholder="—"
+                          placeholderTextColor={colors.textFaint}
+                          accessibilityLabel={tr('{name} 的距离（m）', { name: p.name })}
+                          style={styles.kg}
+                        />
+                        <Text style={text.caption}>m</Text>
+                      </>
+                    )}
+                    {canToggleLoad(p) ? (
+                      <Chip
+                        label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
+                        selected={isLoaded(p)}
+                        accessibilityLabel={tr('{name} 负重', { name: p.name })}
+                        onPress={() => toggleLoad(i)}
                       />
-                      <Text style={text.caption}>m</Text>
-                    </>
-                  )}
-                  {canToggleLoad(p) ? (
-                    <Chip
-                      label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
-                      selected={isLoaded(p)}
-                      accessibilityLabel={tr('{name} 负重', { name: p.name })}
-                      onPress={() => toggleLoad(i)}
-                    />
-                  ) : (
-                    // A strength lift always takes a bar: the 负重 label stays on every row, with nothing to switch.
-                    <Chip label={tr('负重')} selected accessibilityLabel={tr('{name} 负重', { name: p.name })} />
-                  )}
-                  {isLoaded(p) && (
-                    <>
-                      <TextInput
-                        value={kgText[p.code] ?? (p.loadKg != null ? String(p.loadKg) : '')}
-                        onChangeText={(v) => setLoadKg(i, p.code, v)}
-                        keyboardType="decimal-pad"
-                        placeholder="—"
-                        placeholderTextColor={colors.textFaint}
-                        accessibilityLabel={tr('{name} 的起始重量（kg）', { name: p.name })}
-                        style={styles.kg}
-                      />
-                      <Text style={text.caption}>kg</Text>
-                    </>
-                  )}
+                    ) : (
+                      // A strength lift always takes a bar: the 负重 label stays on every row, with nothing to switch.
+                      <Chip label={tr('负重')} selected accessibilityLabel={tr('{name} 负重', { name: p.name })} />
+                    )}
+                    {isLoaded(p) && (
+                      <>
+                        <TextInput
+                          value={kgText[p.code] ?? (p.loadKg != null ? String(p.loadKg) : '')}
+                          onChangeText={(v) => setLoadKg(i, p.code, v)}
+                          keyboardType="decimal-pad"
+                          placeholder="—"
+                          placeholderTextColor={colors.textFaint}
+                          accessibilityLabel={tr('{name} 的起始重量（kg）', { name: p.name })}
+                          style={styles.kg}
+                        />
+                        <Text style={text.caption}>kg</Text>
+                      </>
+                    )}
+                  </View>
                 </View>
+                <TextInput
+                  value={String(p.sets)}
+                  onChangeText={(t) => setField(i, 'sets', t)}
+                  keyboardType="number-pad"
+                  accessibilityLabel={tr('{name} 组数', { name: p.name })}
+                  style={styles.num}
+                />
+                <Text style={styles.x}>×</Text>
+                <TextInput
+                  value={String(p.reps)}
+                  onChangeText={(t) => setField(i, 'reps', t)}
+                  keyboardType="number-pad"
+                  accessibilityLabel={tr('{name} 次数', { name: p.name })}
+                  style={styles.num}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={tr('去掉 {name}', { name: p.name })}
+                  onPress={() => setItems((cur) => (cur ?? []).filter((_, j) => j !== i))}
+                >
+                  <Text style={styles.remove}>✕</Text>
+                </Pressable>
               </View>
-              <TextInput
-                value={String(p.sets)}
-                onChangeText={(t) => setField(i, 'sets', t)}
-                keyboardType="number-pad"
-                accessibilityLabel={tr('{name} 组数', { name: p.name })}
-                style={styles.num}
-              />
-              <Text style={styles.x}>×</Text>
-              <TextInput
-                value={String(p.reps)}
-                onChangeText={(t) => setField(i, 'reps', t)}
-                keyboardType="number-pad"
-                accessibilityLabel={tr('{name} 次数', { name: p.name })}
-                style={styles.num}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={tr('去掉 {name}', { name: p.name })}
-                onPress={() => setItems((cur) => (cur ?? []).filter((_, j) => j !== i))}
-              >
-                <Text style={styles.remove}>✕</Text>
-              </Pressable>
-            </View>
-            <ItemNote name={p.name} note={notes[p.code] ?? ''} onSave={(note) => saveNote(p.code, note)} />
+              <ItemNote name={p.name} note={notes[p.code] ?? ''} onSave={(note) => saveNote(p.code, note)} />
             </View>
           ))}
           <Button label={saving ? tr('保存中') : tr('保存训练项')} onPress={save} busy={saving} disabled={!workoutId} />
