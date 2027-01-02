@@ -719,10 +719,13 @@ export default function WorkoutScreen() {
           const extraNos = loggedNos.filter((n) => n > p.sets).sort((a, b) => a - b);
           const nos = [...Array.from({ length: p.sets }, (_, i) => i + 1), ...extraNos];
           const why = !done ? stopWhy(p) : null;
-          // 高度 / 距离: the pick on screen, else what the logged sets say, else neither (the default for a lift).
+          // 高度 / 距离: the pick on screen, else what the logged sets say, else what the item was created with
+          // (选今天的训练项 writes a height or a distance beside a new name, domain/exercises.ts customItem).
           const pick = measures[p.code];
-          const measureKind = pick ? pick.kind : itemMeasure(sets, p.code);
+          const created = p.heightCm != null ? 'height' : p.distanceCm != null ? 'distance' : null;
+          const measureKind = pick ? pick.kind : (itemMeasure(sets, p.code) ?? created);
           const measureUnit: MeasureUnit = pick?.unit ?? 'cm';
+          const measureStart = measureKind === 'height' ? p.heightCm ?? null : measureKind === 'distance' ? p.distanceCm ?? null : null;
           const measured = measureKind ? loggedMeasure(sets, p.code, measureKind) : null;
           const measureText0 = measureKind && measured != null ? measureText(measureKind, measured) : null;
           return (
@@ -813,8 +816,9 @@ export default function WorkoutScreen() {
             {nos.map((n) => {
               const entry = setIndex.byKey.get(setKey(p.code, n));
               const prev = setIndex.byKey.get(setKey(p.code, n - 1));
-              // This workout's previous set, then the VBT-based weight, then what was lifted last time (eased for the day).
-              const prevKg = prev?.load_kg ?? suggestion?.kg ?? eased?.kg ?? null;
+              // This workout's previous set, then the VBT-based weight, then what was lifted last time (eased for the
+              // day), then the weight written when the item was added (选今天的训练项).
+              const prevKg = prev?.load_kg ?? suggestion?.kg ?? eased?.kg ?? (isLoaded(p) ? p.loadKg ?? null : null);
               const suggestedReps = prev?.reps ?? last.reps ?? p.reps;
               return (
                 <SetRow
@@ -827,6 +831,7 @@ export default function WorkoutScreen() {
                   minV={suggestion?.minV ?? null}
                   lift={lift}
                   measureKind={measureKind}
+                  measureStart={measureStart}
                   measureUnit={measureUnit}
                   locked={done}
                   onToggle={toggle}
@@ -980,6 +985,8 @@ type SetRowProps = {
   lift?: string;
   /** The height or distance this item is measured over; null when it involves neither (the default). */
   measureKind: MeasureKind | null;
+  /** The height / distance the item was added with, cm: a set with none logged starts at it. */
+  measureStart: number | null;
   /** How the value is typed in: cm, or inches (converted to cm when stored). */
   measureUnit: MeasureUnit;
   locked: boolean;
@@ -1000,6 +1007,7 @@ function sameSetRowProps(prev: SetRowProps, next: SetRowProps): boolean {
     prev.minV === next.minV &&
     prev.lift === next.lift &&
     prev.measureKind === next.measureKind &&
+    prev.measureStart === next.measureStart &&
     prev.measureUnit === next.measureUnit &&
     prev.locked === next.locked &&
     prev.onToggle === next.onToggle &&
@@ -1019,6 +1027,7 @@ const SetRow = memo(function SetRow({
   minV,
   lift,
   measureKind,
+  measureStart,
   measureUnit,
   locked,
   onToggle,
@@ -1034,7 +1043,9 @@ const SetRow = memo(function SetRow({
   const [kg, setKg] = useState(entry?.load_kg != null ? String(entry.load_kg) : '');
   const [rpe, setRpe] = useState(entry?.rpe != null ? formatRpe(entry.rpe) : '');
   const [v, setV] = useState(entry?.mean_velocity != null ? decimal(entry.mean_velocity, 2) : '');
-  const [meas, setMeas] = useState(() => measureInput(entryMeasure(entry, measureKind), measureUnit));
+  // What was logged, else the height / distance the item was added with — the box is ready to tick as it stands.
+  const measText = (e: LoggedSet | undefined) => measureInput(entryMeasure(e, measureKind) ?? measureStart, measureUnit);
+  const [meas, setMeas] = useState(() => measText(entry));
   // A ticked set shows what was logged; taking the tick back leaves those numbers in place to fix, not blank boxes.
   // Value-equality comparison avoids cascading resets when a reload returns equivalent objects.
   const [shown, setShown] = useState(entry);
@@ -1045,14 +1056,14 @@ const SetRow = memo(function SetRow({
       setKg(entry.load_kg != null ? String(entry.load_kg) : '');
       setRpe(entry.rpe != null ? formatRpe(entry.rpe) : '');
       setV(entry.mean_velocity != null ? decimal(entry.mean_velocity, 2) : '');
-      setMeas(measureInput(entryMeasure(entry, measureKind), measureUnit));
+      setMeas(measText(entry));
     }
   }
   // Switching height ↔ distance or cm ↔ inch keeps the number that was typed: it is converted, not dropped.
   const [kindShown, setKindShown] = useState(measureKind);
   if (kindShown !== measureKind) {
     setKindShown(measureKind);
-    setMeas(measureInput(entryMeasure(entry, measureKind), measureUnit));
+    setMeas(measText(entry));
   }
   const [unitShown, setUnitShown] = useState(measureUnit);
   if (unitShown !== measureUnit) {

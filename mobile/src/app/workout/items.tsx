@@ -9,7 +9,8 @@ import { getWorkout, setWorkoutItems } from '@/db/training';
 import { listDaySessions } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
 import { canToggleLoad, customItem, EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
-import { formatPrescription, isLoaded, KIND_NAMES, planDay, planWeekOf, type Prescription } from '@/domain/plan';
+import { MEASURE_UNITS, measureName, parseMeasure, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
+import { formatPrescription, isLoaded, itemDefaults, KIND_NAMES, planDay, planWeekOf, type Prescription } from '@/domain/plan';
 import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -29,8 +30,13 @@ export default function WorkoutItems() {
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
   // 自己加一个动作: the library is a fixed list; a name of one's own becomes an item of its own (domain/exercises.ts).
+  // What it starts at — a weight, a height, a distance — is written here too, so the sets are prefilled later.
   const [custom, setCustom] = useState('');
   const [customLoaded, setCustomLoaded] = useState(false);
+  const [customKg, setCustomKg] = useState('');
+  const [customMeasure, setCustomMeasure] = useState<MeasureKind | null>(null);
+  const [customValue, setCustomValue] = useState('');
+  const [customUnit, setCustomUnit] = useState<MeasureUnit>('cm');
 
   /** The workout's own list, or the plan's session as it stands. */
   const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
@@ -96,7 +102,24 @@ export default function WorkoutItems() {
       Alert.alert(tr('给这个动作起个名字'), tr('写一个动作库里没有的名字，比如「地雷杆侧向弓步」。'));
       return;
     }
-    const preset = customItem(custom, { loaded: customLoaded });
+    // A weight, a height or a distance written beside the name is the item's starting point; left blank, both
+    // boxes stay as they are (the workout screen still switches and edits them).
+    const kg = parseNumber(customKg);
+    if (customLoaded && customKg.trim() !== '' && (kg == null || kg <= 0)) {
+      Alert.alert(tr('请检查数字'), tr('起始重量填一个大于 0 的数，或者留空。'));
+      return;
+    }
+    const measure = customMeasure ? parseMeasure(customValue, customUnit, customMeasure) : ({ ok: true as const, cm: null });
+    if (!measure.ok) {
+      Alert.alert(tr('请检查数字'), measure.problem);
+      return;
+    }
+    const preset = customItem(custom, {
+      loaded: customLoaded,
+      loadKg: customLoaded && kg != null && kg > 0 ? kg : undefined,
+      ...(customMeasure === 'height' ? { heightCm: measure.cm ?? undefined } : {}),
+      ...(customMeasure === 'distance' ? { distanceCm: measure.cm ?? undefined } : {}),
+    });
     if (!preset) return;
     const list = items;
     if (list.some((p) => p.code === preset.code)) {
@@ -106,6 +129,10 @@ export default function WorkoutItems() {
     setItems((cur) => [...(cur ?? []), { ...preset, group: groupLetter((cur ?? []).length) }]);
     setCustom('');
     setCustomLoaded(false);
+    setCustomKg('');
+    setCustomMeasure(null);
+    setCustomValue('');
+    setCustomUnit('cm');
   }
 
   /** 负重 / 自重: a lift always takes a bar, everything else can go either way. */
@@ -152,6 +179,7 @@ export default function WorkoutItems() {
                   {KIND_NAMES[p.kind]}
                   {p.perSide ? tr(' · 每侧') : ''}
                   {canToggleLoad(p) ? '' : ` · ${tr('负重')}`}
+                  {itemDefaults(p) ? ` · ${itemDefaults(p)}` : ''}
                 </Text>
               </View>
               {canToggleLoad(p) && (
@@ -192,7 +220,7 @@ export default function WorkoutItems() {
         <Card style={{ gap: 8 }}>
           <Text style={text.section}>{tr('自己加一个动作')}</Text>
           <Text style={text.caption}>
-            {tr('动作库里没有的就自己起个名字加进来；选「负重」的，记到组里时填 kg，重量会画进「动作负荷」里。')}
+            {tr('动作库里没有的就自己起个名字加进来；负重、高度、距离现在就能选，也能把数值写下，记到组里时会预填好。')}
           </Text>
           <TextInput
             value={custom}
@@ -205,6 +233,44 @@ export default function WorkoutItems() {
           <View style={styles.customRow}>
             <Chip label={tr('自重 bw')} selected={!customLoaded} accessibilityLabel={tr('新动作自重')} onPress={() => setCustomLoaded(false)} />
             <Chip label={tr('负重')} selected={customLoaded} accessibilityLabel={tr('新动作负重')} onPress={() => setCustomLoaded(true)} />
+            {customLoaded && (
+              <>
+                <TextInput
+                  value={customKg}
+                  onChangeText={setCustomKg}
+                  keyboardType="decimal-pad"
+                  placeholder="—"
+                  placeholderTextColor={colors.textFaint}
+                  accessibilityLabel={tr('新动作起始重量（kg）')}
+                  style={styles.customNum}
+                />
+                <Text style={text.caption}>kg</Text>
+              </>
+            )}
+          </View>
+          <View style={styles.customRow}>
+            <Chip label={tr('不涉及')} selected={customMeasure == null} accessibilityLabel={tr('新动作不量高度距离')} onPress={() => setCustomMeasure(null)} />
+            <Chip label={tr('高度')} selected={customMeasure === 'height'} accessibilityLabel={tr('新动作高度')} onPress={() => setCustomMeasure('height')} />
+            <Chip label={tr('距离')} selected={customMeasure === 'distance'} accessibilityLabel={tr('新动作距离')} onPress={() => setCustomMeasure('distance')} />
+            {customMeasure && (
+              <>
+                <TextInput
+                  value={customValue}
+                  onChangeText={setCustomValue}
+                  keyboardType="decimal-pad"
+                  placeholder="—"
+                  placeholderTextColor={colors.textFaint}
+                  accessibilityLabel={tr('新动作{name}（{unit}）', { name: measureName(customMeasure), unit: unitName(customUnit) })}
+                  style={styles.customNum}
+                />
+                {MEASURE_UNITS.map((u) => (
+                  <Chip key={u} label={unitName(u)} selected={customUnit === u} accessibilityLabel={tr('新动作单位 {unit}', { unit: unitName(u) })} onPress={() => setCustomUnit(u)} />
+                ))}
+              </>
+            )}
+          </View>
+          <View style={styles.customRow}>
+            <Text style={text.caption}>{tr('留空也行：训练页上还能再改。')}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel={tr('加入自定义动作')} onPress={addCustom} hitSlop={8} style={styles.customAdd}>
               <Text style={styles.plus}>{tr('加入')}</Text>
             </Pressable>
@@ -260,6 +326,7 @@ const styles = StyleSheet.create({
   remove: { color: colors.textMuted, fontSize: 16, paddingHorizontal: 6 },
   search: { height: 40, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: 12 },
   customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  customNum: { width: 68, height: 36, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, textAlign: 'center', paddingHorizontal: 8 },
   customAdd: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 4 },
   lib: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   libOn: { opacity: 0.6 },

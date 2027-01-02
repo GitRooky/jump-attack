@@ -1,5 +1,6 @@
 import { localized } from '@/i18n';
 
+import { MEASURE_MAX_CM } from './measures';
 import type { Prescription } from './plan';
 
 /**
@@ -88,19 +89,37 @@ export const CUSTOM_NAME_MAX = 30;
  * log has names it does not carry, so a name of one's own becomes an item of its own — it keeps the name as its code,
  * the way the Pages-log importer does, so the set log, 动作负荷 and the history read it by that name. Bodyweight unless
  * they say it takes a weight. A name the library already has gives the library's exercise, so the two share one log.
+ *
+ * The numbers written beside it at that moment are kept as the item's starting point: a weight for a loaded one
+ * (`loadKg`) and the height (`heightCm`) or the distance (`distanceCm`) it is done over, which its sets start at —
+ * the numbers a jump is measured by belong to the item, not to each set typed again.
  */
-export function customItem(name: string, opts: { loaded?: boolean; sets?: number; reps?: number } = {}): Prescription | null {
+export function customItem(
+  name: string,
+  opts: { loaded?: boolean; sets?: number; reps?: number; loadKg?: number; heightCm?: number; distanceCm?: number } = {},
+): Prescription | null {
   const text = name.trim().replace(/\s+/g, ' ').slice(0, CUSTOM_NAME_MAX).trim();
   if (!text) return null;
+  const loaded = opts.loaded === true || (opts.loadKg != null && opts.loadKg > 0);
+  const loadKg = opts.loadKg != null && opts.loadKg > 0 ? opts.loadKg : null;
+  // A height or a distance only when it is one a person could really jump: the same limits the set log keeps.
+  const heightCm = opts.heightCm != null && opts.heightCm > 0 && opts.heightCm <= MEASURE_MAX_CM.height ? opts.heightCm : null;
+  const distanceCm = opts.distanceCm != null && opts.distanceCm > 0 && opts.distanceCm <= MEASURE_MAX_CM.distance ? opts.distanceCm : null;
+  const start: Partial<Prescription> = {
+    ...(loaded ? { loaded: true } : {}),
+    ...(loadKg != null ? { loadKg } : {}),
+    ...(heightCm != null && distanceCm == null ? { heightCm } : {}),
+    ...(distanceCm != null && heightCm == null ? { distanceCm } : {}),
+  };
   const lib = exerciseByName(text);
-  if (lib) return fromLibrary(lib.code, opts.sets, opts.reps);
+  if (lib) return { ...fromLibrary(lib.code, opts.sets, opts.reps)!, ...start };
   return {
     code: text,
     name: text,
     kind: 'accessory',
     sets: opts.sets ?? 3,
     reps: opts.reps ?? 8,
-    ...(opts.loaded ? { loaded: true } : {}),
+    ...start,
   };
 }
 
