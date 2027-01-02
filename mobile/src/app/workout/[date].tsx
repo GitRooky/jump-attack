@@ -18,6 +18,7 @@ import { addVbtSet } from '@/db/vbt';
 import { parseClock, shortDate, toClock, toISODate, type ISODate } from '@/domain/dates';
 import { demoFor } from '@/domain/demos';
 import { parseNumber } from '@/domain/entry';
+import { canToggleLoad } from '@/domain/exercises';
 import { adjustmentBadge, BACKUPS, canSwap, formatClock, lastPrefill, loadFamily, originCode, restRemaining, restSeconds, UNDO_MS, withSwaps } from '@/domain/floor';
 import { roundTo } from '@/domain/interval';
 import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
@@ -131,6 +132,12 @@ export default function WorkoutScreen() {
   const [measures, setMeasures] = useState<Record<string, { kind: MeasureKind | null; unit: MeasureUnit }>>({});
   const pickMeasure = useCallback((code: string, kind: MeasureKind | null, unit: MeasureUnit) => {
     setMeasures((prev) => ({ ...prev, [code]: { kind, unit } }));
+  }, []);
+  // 负重 / 自重: an item takes a weight when its prescription says so (a custom one, or one switched on in 选今天的训练项),
+  // or once a set of it was logged with one; the pick here overrides both for as long as the screen is open.
+  const [loadPicks, setLoadPicks] = useState<Record<string, boolean>>({});
+  const pickLoad = useCallback((code: string, loaded: boolean) => {
+    setLoadPicks((prev) => ({ ...prev, [code]: loaded }));
   }, []);
   const restSeq = useRef(0);
   const reloadSeq = useRef(0);
@@ -721,6 +728,9 @@ export default function WorkoutScreen() {
           const measureUnit: MeasureUnit = pick?.unit ?? 'cm';
           const measured = measureKind ? loggedMeasure(sets, p.code, measureKind) : null;
           const measureText0 = measureKind && measured != null ? measureText(measureKind, measured) : null;
+          // 负重 / 自重: the pick on screen, else the item's own prescription, else the weights its sets already carry.
+          const loadPick = canToggleLoad(p) ? loadPicks[p.code] : undefined;
+          const loadedNow = loadPick ?? (isLoaded(p) || loggedLoad(sets, p.code) != null);
           return (
           <Fragment key={p.code}>
           {sessionHead && <Text style={styles.sessionHead}>{sessionHead}</Text>}
@@ -782,10 +792,20 @@ export default function WorkoutScreen() {
                 )}
               </View>
             )}
+            {!done && canToggleLoad(p) && (
+              <View style={styles.measures}>
+                <Text style={styles.measureLabel}>{tr('负重')}</Text>
+                <Chip label={tr('自重')} selected={!loadedNow} accessibilityLabel={tr('{name} 自重', { name: p.name })} onPress={() => pickLoad(p.code, false)} />
+                <Chip label={tr('负重')} selected={loadedNow} accessibilityLabel={tr('{name} 负重', { name: p.name })} onPress={() => pickLoad(p.code, true)} />
+                {!loadedNow && (
+                  <Text style={text.caption}>{tr('自重就填次数；要加重量就点「负重」，重量会进「动作负荷」。')}</Text>
+                )}
+              </View>
+            )}
             {p.cue ? <Text style={text.caption}>{p.cue}</Text> : null}
             {personalNote(p.code, personal) && <Text style={styles.suggest}>{personalNote(p.code, personal)}</Text>}
             {suggestion && <SuggestionLine p={p} s={suggestion} />}
-            {!suggestion && isLoaded(p) && (eased?.loadFactor ?? 1) < 1 && (
+            {!suggestion && loadedNow && (eased?.loadFactor ?? 1) < 1 && (
               <Text style={styles.suggest}>{tr('上次 {loads} kg，今天状态{STATE_LABEL}，建议 {kg} kg', { loads: last.loadKg, STATE_LABEL: STATE_LABEL[day.state], kg: eased!.kg })}</Text>
             )}
             {lift && !done && (
@@ -822,6 +842,7 @@ export default function WorkoutScreen() {
                   suggestedReps={suggestedReps}
                   minV={suggestion?.minV ?? null}
                   lift={lift}
+                  loaded={loadedNow}
                   measureKind={measureKind}
                   measureUnit={measureUnit}
                   locked={done}
@@ -963,6 +984,8 @@ type SetRowProps = {
   /** Today's pass line for the set's bar speed. */
   minV: number | null;
   lift?: string;
+  /** Whether this item takes a weight today: a lift always does, everything else follows the 负重 pick. */
+  loaded: boolean;
   /** The height or distance this item is measured over; null when it involves neither (the default). */
   measureKind: MeasureKind | null;
   /** How the value is typed in: cm, or inches (converted to cm when stored). */
@@ -984,6 +1007,7 @@ function sameSetRowProps(prev: SetRowProps, next: SetRowProps): boolean {
     prev.suggestedReps === next.suggestedReps &&
     prev.minV === next.minV &&
     prev.lift === next.lift &&
+    prev.loaded === next.loaded &&
     prev.measureKind === next.measureKind &&
     prev.measureUnit === next.measureUnit &&
     prev.locked === next.locked &&
@@ -1003,6 +1027,7 @@ const SetRow = memo(function SetRow({
   suggestedReps,
   minV,
   lift,
+  loaded,
   measureKind,
   measureUnit,
   locked,
@@ -1012,7 +1037,6 @@ const SetRow = memo(function SetRow({
   onFilm,
   onReplay,
 }: SetRowProps) {
-  const loaded = isLoaded(p);
   const tracksVelocity = lift != null;
   const checkPress = usePressScale(0.94);
   const [reps, setReps] = useState(entry ? String(entry.reps) : '');

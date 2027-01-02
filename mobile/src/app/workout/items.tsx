@@ -4,12 +4,12 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Button, Card, LoadFailed, Loading } from '@/components/ui';
+import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { getWorkout, setWorkoutItems } from '@/db/training';
 import { listDaySessions } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
-import { EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
-import { formatPrescription, KIND_NAMES, planDay, planWeekOf, type Prescription } from '@/domain/plan';
+import { canToggleLoad, customItem, EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
+import { formatPrescription, isLoaded, KIND_NAMES, planDay, planWeekOf, type Prescription } from '@/domain/plan';
 import { groupLabels, plannedDayFor } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -28,6 +28,9 @@ export default function WorkoutItems() {
   const { current } = useAthlete();
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
+  // 自己加一个动作: the library is a fixed list; a name of one's own becomes an item of its own (domain/exercises.ts).
+  const [custom, setCustom] = useState('');
+  const [customLoaded, setCustomLoaded] = useState(false);
 
   /** The workout's own list, or the plan's session as it stands. */
   const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
@@ -87,6 +90,29 @@ export default function WorkoutItems() {
     });
   }
 
+  /** 自己加一个动作: whatever the library does not have, by the name the athlete writes. */
+  function addCustom() {
+    if (custom.trim() === '') {
+      Alert.alert(tr('给这个动作起个名字'), tr('写一个动作库里没有的名字，比如「地雷杆侧向弓步」。'));
+      return;
+    }
+    const preset = customItem(custom, { loaded: customLoaded });
+    if (!preset) return;
+    const list = items;
+    if (list.some((p) => p.code === preset.code)) {
+      Alert.alert(tr('这个动作已经在这节课里'), tr('同一个动作一天只排一次，组数改一下就行。'));
+      return;
+    }
+    setItems((cur) => [...(cur ?? []), { ...preset, group: groupLetter((cur ?? []).length) }]);
+    setCustom('');
+    setCustomLoaded(false);
+  }
+
+  /** 负重 / 自重: a lift always takes a bar, everything else can go either way. */
+  function toggleLoad(index: number) {
+    setItems((cur) => (cur ?? []).map((p, i) => (i === index && canToggleLoad(p) ? { ...p, loaded: isLoaded(p) ? undefined : true } : p)));
+  }
+
   async function save() {
     if (!workoutId) {
       Alert.alert(tr('这节课还没开始'), tr('先在训练页点「开始训练」，再改训练项。'));
@@ -124,9 +150,18 @@ export default function WorkoutItems() {
                 <Text style={styles.name}>{p.name}</Text>
                 <Text style={text.caption}>
                   {KIND_NAMES[p.kind]}
-                  {p.perSide ? tr(' · 每侧') : ''} · {p.loaded ? tr('负重') : tr('自重 bw')}
+                  {p.perSide ? tr(' · 每侧') : ''}
+                  {canToggleLoad(p) ? '' : ` · ${tr('负重')}`}
                 </Text>
               </View>
+              {canToggleLoad(p) && (
+                <Chip
+                  label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
+                  selected={isLoaded(p)}
+                  accessibilityLabel={tr('{name} 负重', { name: p.name })}
+                  onPress={() => toggleLoad(i)}
+                />
+              )}
               <TextInput
                 value={String(p.sets)}
                 onChangeText={(t) => setField(i, 'sets', t)}
@@ -152,6 +187,28 @@ export default function WorkoutItems() {
             </View>
           ))}
           <Button label={saving ? tr('保存中') : tr('保存训练项')} onPress={save} busy={saving} disabled={!workoutId} />
+        </Card>
+
+        <Card style={{ gap: 8 }}>
+          <Text style={text.section}>{tr('自己加一个动作')}</Text>
+          <Text style={text.caption}>
+            {tr('动作库里没有的就自己起个名字加进来；选「负重」的，记到组里时填 kg，重量会画进「动作负荷」里。')}
+          </Text>
+          <TextInput
+            value={custom}
+            onChangeText={setCustom}
+            placeholder={tr('动作名，比如「地雷杆侧向弓步」')}
+            placeholderTextColor={colors.textFaint}
+            accessibilityLabel={tr('自定义动作名')}
+            style={styles.search}
+          />
+          <View style={styles.customRow}>
+            <Chip label={tr('自重 bw')} selected={!customLoaded} accessibilityLabel={tr('新动作自重')} onPress={() => setCustomLoaded(false)} />
+            <Chip label={tr('负重')} selected={customLoaded} accessibilityLabel={tr('新动作负重')} onPress={() => setCustomLoaded(true)} />
+            <Pressable accessibilityRole="button" accessibilityLabel={tr('加入自定义动作')} onPress={addCustom} hitSlop={8} style={styles.customAdd}>
+              <Text style={styles.plus}>{tr('加入')}</Text>
+            </Pressable>
+          </View>
         </Card>
 
         <Card style={{ gap: 8 }}>
@@ -202,6 +259,8 @@ const styles = StyleSheet.create({
   x: { color: colors.textMuted, fontSize: 14 },
   remove: { color: colors.textMuted, fontSize: 16, paddingHorizontal: 6 },
   search: { height: 40, borderRadius: radius.row, backgroundColor: colors.surfaceRaised, color: colors.text, paddingHorizontal: 12 },
+  customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  customAdd: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 4 },
   lib: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
   libOn: { opacity: 0.6 },
   plus: { color: colors.accent, fontSize: 18, width: 22, textAlign: 'center' },

@@ -73,6 +73,42 @@ export function fromLibrary(code: string, sets?: number, reps?: number): Prescri
   return { ...rest, sets: sets ?? def.sets, reps: reps ?? def.reps };
 }
 
+/** The library's exercise whose code or name is exactly this text (any case), for a name typed by hand. */
+export function exerciseByName(text: string): ExerciseDef | undefined {
+  const t = text.trim().toLowerCase();
+  if (!t) return undefined;
+  return EXERCISES.find((e) => e.code.toLowerCase() === t || e.name.toLowerCase() === t);
+}
+
+/** The longest a name the athlete writes for an exercise can be. */
+export const CUSTOM_NAME_MAX = 30;
+
+/**
+ * An exercise the athlete wrote themselves ("地雷杆侧向弓步", "Keiser 小腿推"): the library is a fixed list and the
+ * log has names it does not carry, so a name of one's own becomes an item of its own — it keeps the name as its code,
+ * the way the Pages-log importer does, so the set log, 动作负荷 and the history read it by that name. Bodyweight unless
+ * they say it takes a weight. A name the library already has gives the library's exercise, so the two share one log.
+ */
+export function customItem(name: string, opts: { loaded?: boolean; sets?: number; reps?: number } = {}): Prescription | null {
+  const text = name.trim().replace(/\s+/g, ' ').slice(0, CUSTOM_NAME_MAX).trim();
+  if (!text) return null;
+  const lib = exerciseByName(text);
+  if (lib) return fromLibrary(lib.code, opts.sets, opts.reps);
+  return {
+    code: text,
+    name: text,
+    kind: 'accessory',
+    sets: opts.sets ?? 3,
+    reps: opts.reps ?? 8,
+    ...(opts.loaded ? { loaded: true } : {}),
+  };
+}
+
+/** Whether the athlete can switch an item between bodyweight and loaded: a strength lift always takes a bar. */
+export function canToggleLoad(p: Prescription): boolean {
+  return p.kind !== 'strength';
+}
+
 /** The group letter of the n-th exercise added to a manual session: A, B, C … */
 export function groupLetter(index: number): string {
   return String.fromCharCode(65 + (index % 26));
