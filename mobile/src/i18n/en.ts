@@ -1678,6 +1678,10 @@ export const en: Record<string, string> = {
 
   // components/injuryHistory.tsx 和 app/(tabs)/history.tsx 的伤病那一组（每个部位一条疼痛曲线）
   '伤病': 'Injuries',
+  '{site}：{pain} 分，先不加负荷，找康复师或医生看一下': '{site}: {pain}, no load on it for now — see a physio or doctor',
+  '{site}：{pain} 分，跳跃减半，不做跳深': '{site}: {pain}, jumps halved and no depth jumps',
+  '{site}：{pain} 分，照常练，疼痛别超过 3 分': '{site}: {pain}, train as planned — keep it under 3',
+  '{site}：{pain} 分，照常练': '{site}: {pain}, all clear — train as planned',
   '训练中': 'In training',
   '次日早上': 'Next morning',
   '分': 'pts',

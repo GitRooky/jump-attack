@@ -80,6 +80,29 @@ describe('sessionAdvice', () => {
     expect(items.some((i) => i.text.includes('离目标日还有 7 天'))).toBe(true);
   });
 
+  it('sums up every sore site in one short line each, the worst first', () => {
+    const injuries: InjuryEntry[] = [
+      { date: addDays(TODAY, -3), kind: 'session', site: 'ankle', pain: 1, impact: 0, onset: 'acute' },
+      { date: addDays(TODAY, -2), kind: 'session', site: 'knee', pain: 8, impact: 3, onset: 'overuse' },
+      { date: addDays(TODAY, -1), kind: 'session', site: 'calf', pain: 4, impact: 1, onset: 'overuse' },
+      // An old one outside the week-long window: no line.
+      { date: addDays(TODAY, -30), kind: 'session', site: 'hip', pain: 7, impact: 3, onset: 'overuse' },
+    ];
+    const lines = (entries: InjuryEntry[]) =>
+      sessionAdvice({ ...base, injury: injuryStatus(entries, TODAY) })
+        .filter((i) => i.id === 'injury')
+        .map((i) => i.text);
+    expect(lines(injuries)).toEqual([
+      '膝 / 髌腱：8 分，先不加负荷，找康复师或医生看一下',
+      '小腿：4 分，照常练，疼痛别超过 3 分',
+      '踝：1 分，照常练',
+    ]);
+    // One sore site is enough: the same shape, one line.
+    expect(lines([injuries[2]])).toEqual(['小腿：4 分，照常练，疼痛别超过 3 分']);
+    // Nothing recorded inside the window: no injury line at all.
+    expect(lines([injuries[3]])).toEqual([]);
+  });
+
   it('flags a CMJ drop as fatigue only past the threshold', () => {
     const small = { ...base, readiness: readiness(week(7.5, 78), 39) };
     expect(sessionAdvice(small).filter((i) => i.text.includes('CMJ 比近期均值低')).map((i) => i.level)).toEqual(['info']);

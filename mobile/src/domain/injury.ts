@@ -139,6 +139,24 @@ export type InjuryStatus = {
 };
 
 /**
+ * 训练建议里的伤病那几行: one short line per site recorded in the window — what the pain grade means for today's
+ * training and the one thing to do about it. A session may have one sore site or several: each gets its own line, the
+ * worst first. Reads the same injury log the training tab and the workout screen write.
+ */
+export function injuryAdvice(status: InjuryStatus): string[] {
+  return [...status.sites]
+    .sort((a, b) => LIGHT_ORDER[b.light] - LIGHT_ORDER[a.light])
+    .map((s) => {
+      const site = siteName(s.site);
+      const pain = s.entry.pain;
+      if (s.light === 'stop') return tr('{site}：{pain} 分，先不加负荷，找康复师或医生看一下', { site, pain });
+      if (s.light === 'red') return tr('{site}：{pain} 分，跳跃减半，不做跳深', { site, pain });
+      if (s.light === 'yellow') return tr('{site}：{pain} 分，照常练，疼痛别超过 3 分', { site, pain });
+      return tr('{site}：{pain} 分，照常练', { site, pain });
+    });
+}
+
+/**
  * The injuries that still say something about training on `date`: the records of the last {@link INJURY_WINDOW_DAYS}
  * days before it (a record logged today is today's answer, so it changes tomorrow's plan, not today's). Null when
  * nothing was logged that recently.
