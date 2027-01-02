@@ -56,7 +56,8 @@ export function TouchChart({ approach, standing, line, target = false, height = 
             ))}
           </Svg>
           <ChartMask color={colors.bg} active={width > 0 && all.length > 0} />
-          <Text style={[styles.lineLabel, { top: y(line) - 18 }]}>{target ? tr('目标 {line}', { line }) : tr('扣篮线 {line}', { line })}</Text>
+          {/* Under the dashed line, not over it: the dots and the curve of the touches that cleared it are up there. */}
+          <Text style={[styles.lineLabel, { top: y(line) + 3 }]}>{target ? tr('目标 {line}', { line }) : tr('扣篮线 {line}', { line })}</Text>
         </>
       )}
     </View>
@@ -65,5 +66,6 @@ export function TouchChart({ approach, standing, line, target = false, height = 
 
 const styles = StyleSheet.create({
   box: { backgroundColor: colors.bg, borderRadius: 14, overflow: 'hidden' },
-  lineLabel: { position: 'absolute', right: 8, color: colors.textSoft, fontFamily: fonts.numeric, fontSize: 12 },
+  // Its own paper under the text, so a dot or a curve that happens to run past it is not drawn on.
+  lineLabel: { position: 'absolute', right: 8, color: colors.textSoft, fontFamily: fonts.numeric, fontSize: 12, backgroundColor: colors.bg, paddingHorizontal: 3, borderRadius: 4 },
 });

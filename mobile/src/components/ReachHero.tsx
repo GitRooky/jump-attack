@@ -65,6 +65,11 @@ export const ReachHero = memo(function ReachHero({
   const dunkF = goal.dunk == null ? null : layout.cmY(goal.dunk);
   const dunkY = dunkF != null && dunkF >= 0 && dunkF <= 1 ? y(dunkF) : null;
   const gapCm = touch == null ? null : Math.round((line - touch) * 10) / 10;
+  // A line's label hangs under its line, where the vane bars and the net are not; it goes back over it only when the
+  // rim hangs right below, which is where the rim's own label is written.
+  const labelTop = (at: number, above: number) => (rimY != null && rimY > at && rimY - at < 44 ? at - above : at + 2);
+  // The smaller dunk mark's label clears the goal line's label underneath the line when the two are nearly one line.
+  const dunkLabelTop = dunkY == null ? 0 : Math.abs(dunkY - lineY) < 26 ? dunkY - 17 : labelTop(dunkY, 17);
 
   const reduce = useReduceMotion();
   const [sweep] = useState(() => new Animated.Value(0));
@@ -143,7 +148,7 @@ export const ReachHero = memo(function ReachHero({
                 <Line x1={0} x2={VANE_SHORT} y1={1} y2={1} stroke={colors.textSoft} strokeWidth={2} strokeDasharray="3 5" />
               </Svg>
             </View>
-            <Text style={[styles.markSmall, { top: dunkY - 17 }]}>{tr('扣篮线 {line}', { line: goal.dunk })}</Text>
+            <Text style={[styles.markSmall, { top: dunkLabelTop }]}>{tr('扣篮线 {line}', { line: goal.dunk })}</Text>
           </>
         )}
 
@@ -238,13 +243,14 @@ export const ReachHero = memo(function ReachHero({
         )}
       </View>
 
-      {/* The line's own label sets it: outside the image so VoiceOver can reach it, and it opens 我的. */}
+      {/* The line's own label sets it: outside the image so VoiceOver can reach it, and it opens 我的. It sits under
+          its line, clear of the vanes above. */}
       <PressScale
         scale={0.95}
         accessibilityLabel={target ? tr('改目标摸高') : tr('设目标摸高')}
         hitSlop={8}
         onPress={onEditLine}
-        style={[styles.markHit, { top: lineY - 22 }]}
+        style={[styles.markHit, { top: labelTop(lineY, 24) }]}
       >
         <Text style={[styles.markText, { color: colors.accent }]}>{target ? tr('目标 {line}', { line }) : tr('扣篮线 {line}', { line })}</Text>
       </PressScale>
@@ -277,10 +283,11 @@ const styles = StyleSheet.create({
   lineBox: { position: 'absolute', right: POLE + 6, width: VANE_LONG, height: 2 },
   dunkBox: { position: 'absolute', right: POLE + 6, width: VANE_SHORT, height: 2 },
   mark: { position: 'absolute', right: POLE + 12, fontFamily: fonts.numeric, fontSize: 14 },
-  // The line's own label is the way to set it: it opens 我的, where the target is typed.
-  markHit: { position: 'absolute', right: POLE + 12, minHeight: 24, justifyContent: 'center' },
+  // The line's own label is the way to set it: it opens 我的, where the target is typed. It carries the paper under
+  // it, so the vanes the tester draws behind it are not seen through the text.
+  markHit: { position: 'absolute', right: POLE + 12, minHeight: 24, justifyContent: 'center', backgroundColor: colors.bg, paddingHorizontal: 4, borderRadius: 4 },
   markText: { fontFamily: fonts.numeric, fontSize: 14 },
-  markSmall: { position: 'absolute', right: POLE + 12, fontFamily: fonts.numeric, fontSize: 12, color: colors.textSoft },
+  markSmall: { position: 'absolute', right: POLE + 12, fontFamily: fonts.numeric, fontSize: 12, color: colors.textSoft, backgroundColor: colors.bg, paddingHorizontal: 3, borderRadius: 4 },
   rim: { position: 'absolute', right: POLE + 6, width: 122, height: 5, borderTopLeftRadius: 3, borderBottomLeftRadius: 3, backgroundColor: colors.rim },
   net: { position: 'absolute', right: POLE + 36, transformOrigin: 'top' },
   trail: { position: 'absolute', right: POLE + 1, width: 4, borderRadius: 2, backgroundColor: colors.accent, opacity: 0.3, transformOrigin: 'bottom' },
