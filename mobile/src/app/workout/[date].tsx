@@ -1141,7 +1141,7 @@ const SetRow = memo(function SetRow({
       <Text style={styles.setNo}>{setNo}</Text>
       {/* Up to four fields: on a phone they wrap onto a second line, so the tick never leaves the screen. */}
       <View style={styles.fields}>
-        <Field value={reps} onChange={setReps} placeholder={String(suggestedReps)} unit={p.perSide ? tr('次/侧') : tr('次')} editable={!checked && !locked} />
+        <Field value={reps} onChange={setReps} placeholder={String(suggestedReps)} unit={`${p.seconds ? tr('秒') : tr('次')}${p.perSide ? tr('/侧') : ''}`} editable={!checked && !locked} />
         {loaded && <Field value={kg} onChange={setKg} placeholder={suggestedKg != null ? String(suggestedKg) : '—'} unit="kg" editable={!checked && !locked} decimal />}
         {tracksVelocity && <Field value={v} onChange={setV} placeholder={minV != null ? decimal(minV, 2) : '—'} unit="m/s" editable={!checked && !locked} decimal />}
         {measureKind && (
