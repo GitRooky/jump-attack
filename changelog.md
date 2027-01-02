@@ -2,6 +2,45 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(load): 负荷页顶上「最近 7 天」三个指标：单调性 / strain、跳跃触地、RPE 记录，点进去各有一页讲它是什么意思
+
+迭代建议里「数据已经有的那三条」先落地：`domain/load.ts` 加 Foster 1998 的周单调性与 strain，`domain/injury.ts` 的 NSCA 触地参考
+按训练水平分档，「负荷曲线」页顶上一张「最近 7 天」（到昨天——今天的课还在练，不进这周的读数）三条读数，每条点开一页：
+这是什么意思 / 怎么算 / 依据哪本书 / 这周的数字。
+
+- `domain/load.ts`：`WEEK_DAYS = 7`、`MONOTONY_HIGH = 2`（Foster 的经验线）、`weekLoad(loads, end, days = 7)` →
+  `{ from, to, days, total, daysWithLoad, mean, sd, monotony, strain }`（休息日按 0 计、SD 是总体标准差、窗口里没负荷返回
+  null、每天一样 SD 0 时单调性为 null）；`rpeCoverage(loads, end, days = 7)` → `{ from, to, days, logged, missing }`
+  （RPE 0 也算记了）。
+- `domain/injury.ts`：`JumpLevel`、`JUMP_LEVELS`、`DEFAULT_JUMP_LEVEL = 'intermediate'`、`JUMP_LEVEL_NAMES`、`jumpLevelOf`
+  （空 / 不认识的值当中级）、`jumpCap` / `jumpFloor`、`lowerJumpLevel`、`jumpLevelFor(level, status)`（下肢不是绿时低一档）、
+  `jumpVolumeNote(jumps, level)` 按档写「中级每节参考 100–120 次」。
+- `db/migrations.ts` v30：`athlete.jump_level TEXT`；`db/repo.ts` 新增 `setJumpLevel`，`listAthletes` / `getAthlete` 读这一列
+  （跟着备份和整库同步走）。
+- `domain/rules.ts`：`RuleFacts.jumpLevel`（`domain/advice.ts` 收 `Athlete.jump_level`，不给按时中级）；`jump-cap` 改成
+  「超过你这个水平的每节上限（初 100 / 中 120 / 高 140）」+ 伤时按低一档；新增 `load-monotony`（最近 7 天整节课负荷单调性
+  > 2，info）——规则 22 → 23 条，`docs/advice-rules.md` 的规则表、阈值表、「已知缺口」一起改。
+- `state/load.ts`：`loadCurves` 多返回 `week` / `prevWeek` / `contacts` / `rpe`（读 `loadTrainingLoads`，窗口固定是 `to`
+  前一天结束的 7 天，不随页面上的区间变）。
+- `app/load.tsx`：顶上「最近 7 天」卡三条（`MetricRow`，无障碍标签 `负荷单调性，点开看它是什么意思`）：`1.5` +
+  `合计 540 · strain 823`；`3 次` + `中级：每节参考 100–120 次`；`5/7` + `缺 2 天：2026-10-26、2026-10-27`。
+- `app/load/[metric].tsx`（新）：`monotony` / `contacts` / `rpe` 三页（这是什么意思 + 怎么算 + 依据 + 这周数字 + 前 7 天对比）；
+  触地那页三档 chip 选训练水平（写 `athlete.jump_level`，训练页和完成卡立刻跟着变）；RPE 那页把缺的每一天列出来，
+  「补录 2026-10-26」直接进 `/dailyload?date=`。
+- `app/_layout.tsx` 注册 `load/[metric]`；`app/(tabs)/train.tsx` 把 `jumpLevel` 传进 `PlanView` → `sessionAdvice`；
+  `app/workout/[date].tsx` 的完成卡读同一个水平。
+- i18n：新增 41 条英文（`初级 / 中级 / 高级`、`负荷单调性`、`跳跃触地`、`RPE 记录`、三页的解释与依据、`load-monotony` 那句），
+  删掉旧的两条 `jumpVolumeNote` 文案和旧的 `jump-cap` 文案。
+- 测试：`domain/__tests__/load.test.ts`（`weekLoad`：一天 1200 的算例、六天 100 + 一天 140 → 均值 105.71 / SD 14.00 /
+  单调性 7.55、SD 0 → null、窗口外的负荷不算；`rpeCoverage`：2 天的情况、RPE 0 也算、今天不在窗口里）；
+  `injury.test.ts`（三档上限与 `jumpVolumeNote`、`jumpLevelOf`、伤时低一档）；`rules.test.ts`（`load-monotony` 的 7.6、
+  今天的大负荷不进这周、休息日多的周不触发；`jump-cap` 随水平和伤变）；
+  `app/__tests__/loadMetrics.test.tsx`（新：三条读数 + 点进三条路由 + 三页内容 + 选水平写库 + 补录跳转 + 未知指标）；
+  `knee.test.tsx` 完成卡文案跟着分档；`migrations.test.ts` / `db/__tests__/injury.test.ts` 的老库用例多 drop 一列
+  `athlete.jump_level`，`repo.test.ts` 的 athlete 形状加 `jump_level`。
+- 说明：`jump-cap` 的线从「140 一刀切」变成按水平（默认中级 120，伤时 100）——就是这轮要的分档；旧的 `JUMP_WARN = 140` 还在，
+  当最高一档的上限。
+
 ## 2027-01-02 · feat(injury): 伤病历史里每一条也能改、能删
 
 「历史 → 伤病 → 某个部位」那页的「每一次记录」原来是只读的清单。现在那一列就是训练 tab 用的同一个可编辑清单

@@ -4,9 +4,12 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/Icon';
+import { PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { addDays, shortDate } from '@/domain/dates';
+import { JUMP_LEVEL_NAMES, jumpCap, jumpFloor, jumpLevelOf } from '@/domain/injury';
 import { ACWR_HIGH, MIN_LOAD_DAYS } from '@/domain/load';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -66,6 +69,10 @@ export default function LoadCurvesScreen() {
   const mean = (xs: { value: number }[]) => (xs.length ? xs.reduce((s, p) => s + p.value, 0) / xs.length : null);
   const meanSleep = mean(sleepPoints);
   const meanScore = mean(scorePoints);
+  const level = jumpLevelOf(current?.jump_level);
+  const week = data.week;
+  const contacts = data.contacts;
+  const rpe = data.rpe;
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
@@ -81,6 +88,36 @@ export default function LoadCurvesScreen() {
             {tr('{from} – {to}：负荷 = 整节课 RPE × 时长；急性 7 天、慢性 28 天 EWMA。', { from: shortDate(from), to: shortDate(today) })}
           </Text>
           <Button label={tr('登记每日负荷')} variant="secondary" onPress={() => router.push('/dailyload')} />
+        </Card>
+
+        <Card style={{ gap: 4 }}>
+          <Text style={text.section}>{tr('最近 7 天')}</Text>
+          <Text style={text.caption}>{tr('到昨天（{to}）为止的 7 天：点一条看它是什么意思。', { to: rpe.to })}</Text>
+          <MetricRow
+            label={tr('负荷单调性')}
+            value={week?.monotony != null ? decimal(week.monotony, 1) : '—'}
+            sub={
+              week
+                ? tr('合计 {total} · strain {strain}', {
+                    total: Math.round(week.total),
+                    strain: week.strain != null ? Math.round(week.strain) : '—',
+                  })
+                : tr('这 7 天没有带 RPE 和时长的训练课。')
+            }
+            onPress={() => router.push('/load/monotony')}
+          />
+          <MetricRow
+            label={tr('跳跃触地')}
+            value={tr('{n} 次', { n: contacts ? Math.round(contacts.total) : 0 })}
+            sub={tr('{level}：每节参考 {low}–{high} 次', { level: JUMP_LEVEL_NAMES[level], low: jumpFloor(level), high: jumpCap(level) })}
+            onPress={() => router.push('/load/contacts')}
+          />
+          <MetricRow
+            label={tr('RPE 记录')}
+            value={`${rpe.logged}/${rpe.days}`}
+            sub={rpe.missing.length ? tr('缺 {n} 天：{days}', { n: rpe.missing.length, days: rpe.missing.map(dayLabel).join(tr('、')) }) : tr('七天都记了')}
+            onPress={() => router.push('/load/rpe')}
+          />
         </Card>
 
         <Card style={{ gap: 8 }}>
@@ -146,9 +183,32 @@ export default function LoadCurvesScreen() {
   );
 }
 
+/**
+ * One line of 最近 7 天: the name, its number and a line under it, and a tap into the page that says what it means
+ * (app/load/[metric].tsx).
+ */
+function MetricRow({ label, value, sub, onPress }: { label: string; value: string; sub: string; onPress: () => void }) {
+  return (
+    <PressScale accessibilityLabel={tr('{label}，点开看它是什么意思', { label })} onPress={onPress} style={styles.row}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={styles.rowSub} numberOfLines={1}>
+          {sub}
+        </Text>
+      </View>
+      <Text style={styles.rowValue}>{value}</Text>
+      <Icon name="chevronRight" size={18} color={colors.textMuted} />
+    </PressScale>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
+  rowLabel: { color: colors.text, fontSize: 15, fontWeight: '700' },
+  rowSub: { color: colors.textMuted, fontSize: 12 },
+  rowValue: { color: colors.text, fontSize: 16, fontWeight: '700' },
 });
 

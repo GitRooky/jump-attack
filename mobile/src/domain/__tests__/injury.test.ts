@@ -2,13 +2,20 @@ import { dateToDayNum } from '../dates';
 import {
   adjustForInjury,
   createInjuryIndex,
+  DEFAULT_JUMP_LEVEL,
   entryLight,
   injuryCode,
   injurySeries,
   injurySiteOf,
   injuryStatus,
+  JUMP_GUIDE,
+  jumpCap,
+  jumpFloor,
+  jumpLevelFor,
+  jumpLevelOf,
   JUMP_WARN,
   jumpVolumeNote,
+  lowerJumpLevel,
   painProblem,
   PAIN_LIMIT,
   PAIN_OK,
@@ -150,11 +157,40 @@ describe('adjustForInjury', () => {
   });
 });
 
-describe('jumpVolumeNote', () => {
-  it('shows the NSCA ground-contact guide and warns past 140', () => {
+describe('jumpVolumeNote (NSCA table 19.6 per-session contacts, by the athlete’s level)', () => {
+  it('reads the level’s row of the guide, intermediate until the athlete picks one', () => {
     expect(JUMP_WARN).toBe(140);
-    expect(jumpVolumeNote(96)).toEqual({ text: '今天跳了 96 次（NSCA 每节参考：初级 80–100，中级 100–120，高级 120–140）', warn: false });
-    expect(jumpVolumeNote(150)).toEqual({ text: '今天跳了 150 次，超过 140 次：下次少跳一些', warn: true });
+    expect(JUMP_GUIDE).toEqual({ beginner: [80, 100], intermediate: [100, 120], advanced: [120, 140] });
+    expect([jumpCap('beginner'), jumpCap('intermediate'), jumpCap('advanced')]).toEqual([100, 120, 140]);
+    expect([jumpFloor('beginner'), jumpFloor('intermediate'), jumpFloor('advanced')]).toEqual([80, 100, 120]);
+    // The same 96 jumps: fine for an intermediate athlete, over the beginner cap.
+    expect(jumpVolumeNote(96)).toEqual({ text: '今天跳了 96 次（中级每节参考 100–120 次）', warn: false });
+    expect(jumpVolumeNote(96, 'beginner')).toEqual({ text: '今天跳了 96 次（初级每节参考 80–100 次）', warn: false });
+    expect(jumpVolumeNote(150, 'advanced')).toEqual({ text: '今天跳了 150 次，超过高级每节参考上限 140 次：下次少跳一些', warn: true });
+    expect(jumpVolumeNote(150)).toEqual({ text: '今天跳了 150 次，超过中级每节参考上限 120 次：下次少跳一些', warn: true });
+  });
+
+  it('stores the level on the athlete row and reads an empty or odd value as intermediate', () => {
+    expect(DEFAULT_JUMP_LEVEL).toBe('intermediate');
+    expect(jumpLevelOf(null)).toBe('intermediate');
+    expect(jumpLevelOf(undefined)).toBe('intermediate');
+    expect(jumpLevelOf('')).toBe('intermediate');
+    expect(jumpLevelOf('pro')).toBe('intermediate');
+    expect(jumpLevelOf('beginner')).toBe('beginner');
+    expect(jumpLevelOf('advanced')).toBe('advanced');
+  });
+
+  it('drops one level on a sore lower limb, and only then', () => {
+    expect(lowerJumpLevel('advanced')).toBe('intermediate');
+    expect(lowerJumpLevel('intermediate')).toBe('beginner');
+    expect(lowerJumpLevel('beginner')).toBe('beginner');
+    // Pain 6 on the knee yesterday: today's light is red, so the level below is read.
+    const sore = injuryStatus([s('2026-11-01', 6)], '2026-11-02');
+    expect(sore!.light).toBe('red');
+    expect(jumpLevelFor('intermediate', sore)).toBe('beginner');
+    expect(jumpLevelFor('intermediate', null)).toBe('intermediate');
+    // Pain 1 is green: the athlete's own row stands.
+    expect(jumpLevelFor('intermediate', injuryStatus([s('2026-11-01', 1)], '2026-11-02'))).toBe('intermediate');
   });
 });
 

@@ -199,6 +199,98 @@ export function loadSeries(loads: DailyLoad[], from: ISODate, to: ISODate): Load
   return out;
 }
 
+/** A week of Foster's monotony: the seven days ending on the day given, rest days counted as zero. */
+export const WEEK_DAYS = 7;
+
+/**
+ * Foster's own line for a monotonous week: the mean daily load ÷ its SD above this says the week was much the same
+ * every day (Foster 1998). An empirical line, not a prediction of anything.
+ */
+export const MONOTONY_HIGH = 2;
+
+export type WeekLoad = {
+  /** The window: `days` days ending on `to`, both ends included. */
+  from: ISODate;
+  to: ISODate;
+  days: number;
+  /** Sum of the window's daily loads. */
+  total: number;
+  /** Days of the window that had a load above zero. */
+  daysWithLoad: number;
+  /** The window's daily mean (its total ÷ `days`, rest days counted). */
+  mean: number;
+  /** Population SD of the daily loads (÷ `days`). */
+  sd: number;
+  /** mean ÷ SD — Foster's monotony (Foster 1998); null when every day was the same (SD 0). */
+  monotony: number | null;
+  /** total × monotony — Foster's strain; null with the monotony. */
+  strain: number | null;
+};
+
+/**
+ * One week of a daily load: its total, mean and SD, and Foster's monotony (mean ÷ SD) and strain (total × monotony)
+ * over the `days` days ending on `end`, zero-filled like the EWMA series. Null when nothing was logged in the window
+ * or the dates do not parse.
+ */
+export function weekLoad(loads: DailyLoad[], end: ISODate, days = WEEK_DAYS): WeekLoad | null {
+  const endDay = dateToDayNum(end);
+  if (!Number.isFinite(endDay) || !Number.isInteger(days) || days < 1) return null;
+  const fromDay = endDay - days + 1;
+  const series = new Array<number>(days).fill(0);
+  for (const l of loads) {
+    if (!Number.isFinite(l.load)) continue;
+    const d = dateToDayNum(l.date);
+    if (!Number.isFinite(d) || d < fromDay || d > endDay) continue;
+    series[d - fromDay] += l.load;
+  }
+  const total = series.reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return null;
+  const mean = total / days;
+  const sd = Math.sqrt(series.reduce((a, x) => a + (x - mean) ** 2, 0) / days);
+  const monotony = sd > 0 ? mean / sd : null;
+  return {
+    from: dayNumToDate(fromDay),
+    to: dayNumToDate(endDay),
+    days,
+    total,
+    daysWithLoad: series.filter((x) => x > 0).length,
+    mean,
+    sd,
+    monotony,
+    strain: monotony != null ? total * monotony : null,
+  };
+}
+
+export type RpeCoverage = {
+  from: ISODate;
+  to: ISODate;
+  days: number;
+  /** Days of the window with an sRPE entry (RPE and minutes) logged. */
+  logged: number;
+  /** Days of the window with nothing logged, oldest first. */
+  missing: ISODate[];
+};
+
+/**
+ * How much of a week has a session RPE logged, and which days are missing: the `days` days ending on `end`, the same
+ * window the monotony reads. A day counts as logged when it has an entry (`daily_load`, a day's session or a workout,
+ * see db/load.ts listSessionLoads), so an RPE of 0 still counts.
+ */
+export function rpeCoverage(loads: DailyLoad[], end: ISODate, days = WEEK_DAYS): RpeCoverage {
+  const endDay = dateToDayNum(end);
+  if (!Number.isFinite(endDay) || !Number.isInteger(days) || days < 1) return { from: '', to: '', days: 0, logged: 0, missing: [] };
+  const fromDay = endDay - days + 1;
+  const logged = new Set<number>();
+  for (const l of loads) {
+    if (!Number.isFinite(l.load)) continue;
+    const d = dateToDayNum(l.date);
+    if (Number.isFinite(d) && d >= fromDay && d <= endDay) logged.add(d);
+  }
+  const missing: ISODate[] = [];
+  for (let d = fromDay; d <= endDay; d++) if (!logged.has(d)) missing.push(dayNumToDate(d));
+  return { from: dayNumToDate(fromDay), to: dayNumToDate(endDay), days, logged: days - missing.length, missing };
+}
+
 /** Longer than this between start and finish means the workout was closed later, not trained that long. */
 const MAX_MINUTES = 240;
 

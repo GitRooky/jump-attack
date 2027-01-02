@@ -13,7 +13,7 @@
 - **缺数据不乱说**：还没同步过来的设备只知道一部分数据，每条规则自己判断够不够，不够就不说话。
 
 `domain/advice.ts` 只干一件事：把训练页手上的东西（准备度、伤病、两条每日负荷、减载周标记、目标日、今天
-这堂课调完以后的脚触地与跳深、深蹲 ÷ 体重、这期计划的摸高记录）凑成 `RuleFacts`，交给规则库。判断都不在那里。
+这堂课调完以后的脚触地与跳深、深蹲 ÷ 体重、这期计划的摸高记录、训练水平）凑成 `RuleFacts`，交给规则库。判断都不在那里。
 
 ## 规则表
 
@@ -35,9 +35,10 @@
 | `cmj-drop` | 今天 CMJ 低于近期均值；掉过 5 % 变 warn | info / warn | 01 p.1708（跳跃高度本身是钝指标，要和别的一起看）；`FATIGUE_DROP` |
 | `load-high` | 某条负荷的急:慢比 > 1.5 | warn | `domain/load.ts`（EWMA 7 / 28 天）；Impellizzeri 2020（这个比值不是受伤风险） |
 | `load-usual` | 负荷比在 ±10 % 内，或还没记满 28 天 | info | `domain/load.ts` |
+| `load-monotony` | 最近 7 天（到昨天）整节课负荷的单调性 > 2（日均 ÷ 标准差） | info | Foster 1998（session RPE 的周单调性与 strain）；`domain/load.ts` `MONOTONY_HIGH` |
 | `injury` | 最近 7 天有不是绿的伤病记录；red、stop 算 warn | info / warn | Silbernagel 2007（疼痛监控模型）；Clarsen 2013（OSTRC 四级） |
 | `taper` | 离目标日 1–10 天 | info | Bosquet 2007（8–14 天、量减 41–60 %）；`domain/goal.ts` `TAPER_DAYS` |
-| `jump-cap` | 今天这堂课调完后的脚触地数 > 140 | warn | 01 表 19.6（p.1279）；`domain/injury.ts` `JUMP_GUIDE` |
+| `jump-cap` | 今天这堂课调完后的脚触地数 > 你这个水平的每节上限（初级 100 / 中级 120 / 高级 140）；下肢有伤（不是绿）时按低一档看 | warn | 01 表 19.6（p.1279）；`domain/injury.ts` `JUMP_GUIDE` / `jumpLevelFor`；`athlete.jump_level` |
 | `plyo-spacing` | 今天有跳跃，且昨天刚跳过 | warn | 01 p.1279（课后跳跃表现可低 72 小时）；03 p.178、p.273（高强度日之间 48 小时） |
 | `strength-base` | 今天有跳深，而深蹲 1RM < 1.5 × 体重 | warn | `ref/text/07` §2（脑图：深蹲 1RM ≥ 1.5 × 体重）；Suchomel 2016 |
 | `heavy-athlete` | 今天有跳跃，且体重 > 100 kg | info | `ref/text/07` §2（体重超过 100 kg 要谨慎设计） |
@@ -65,7 +66,8 @@
 | 连续疲劳信号 → 建议减载 | 3 次 | `domain/readiness.ts` `DELOAD_STREAK` |
 | 负荷比高 | > 1.5 | `domain/load.ts` `ACWR_HIGH` |
 | 负荷比要看 | 28 天 | `domain/load.ts` `MIN_LOAD_DAYS` |
-| 每节触地上限 | 140 次（高级 120–140） | `domain/injury.ts` `JUMP_GUIDE` / `JUMP_WARN` |
+| 单调性高 | > 2（7 天日均 ÷ 标准差） | `domain/load.ts` `MONOTONY_HIGH`（Foster 1998） |
+| 每节触地上限 | 按训练水平：初级 100 / 中级 120 / 高级 140（`athlete.jump_level`，没选按中级） | `domain/injury.ts` `JUMP_GUIDE` / `jumpCap` |
 | 跳深力量门槛 | 深蹲 1RM ≥ 1.5 × 体重 | `domain/dunk.ts` `THRESHOLDS.squatRatio` |
 | 助跑加成 | 2.6 / 5.7 cm | `domain/dunk.ts` `THRESHOLDS.approachGainCm` |
 | 赛前减量 | 10 天 | `domain/goal.ts` `TAPER_DAYS` |
@@ -103,8 +105,8 @@
 
 ## 已知缺口
 
-- **没有训练状态和赛季**：`profile.ts` 里只有体重、摸高、腿长、下蹲高、筐高、过筐余量，所以 01 的三档
-  （初级 / 中级 / 高级）和赛季表都没地方落；`JUMP_GUIDE` 只能按上限 140 次一刀切。
+- **没有赛季表**：`profile.ts` 里只有体重、摸高、腿长、下蹲高、筐高、过筐余量，01 的赛季表没地方落。
+  训练水平（初级 / 中级 / 高级）落在 `athlete.jump_level`，在「负荷曲线 → 跳跃触地」里选，没选按中级读。
 - **接触次数上限表不全**：01 表 19.6 的中等、高强度两列在 OCR 里坏了（原文印成 `Nr to 40`、`20 to 100`），
   要用得先翻 p.1279 的 PDF。
 - **没有每日自感问卷**：01 p.1708 说自感恢复是最灵敏的过训练指标（几天内就有变化），App 现在只有睡眠和

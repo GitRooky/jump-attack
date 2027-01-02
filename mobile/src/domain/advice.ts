@@ -1,5 +1,5 @@
 import type { ISODate } from './dates';
-import type { InjuryStatus } from './injury';
+import { DEFAULT_JUMP_LEVEL, type InjuryStatus, type JumpLevel } from './injury';
 import type { DailyLoad, LoadKey } from './load';
 import type { DayReadiness } from './readiness';
 import type { Reach } from './reach';
@@ -29,6 +29,8 @@ export type AdviceInput = {
   daysToGoal: number | null;
   /** Today's session as it will be trained, after the readiness and injury cuts; null on a rest day. */
   plan?: { contacts: number; depthJump: boolean } | null;
+  /** 训练水平 (athlete.jump_level): which row of the ground-contact guide the day's contacts are read against. */
+  jumpLevel?: JumpLevel;
   /** Back-squat 1RM ÷ body mass (the diagnosis' `squat_ratio`), null without both numbers. */
   squatRatio?: number | null;
   bodyMassKg?: number | null;
@@ -46,6 +48,7 @@ export function toFacts(input: AdviceInput): RuleFacts {
     deloadWeek: input.deloadWeek,
     daysToGoal: input.daysToGoal,
     plan: input.plan ?? null,
+    jumpLevel: input.jumpLevel ?? DEFAULT_JUMP_LEVEL,
     squatRatio: input.squatRatio ?? null,
     bodyMassKg: input.bodyMassKg ?? null,
     reach: input.reach ?? [],

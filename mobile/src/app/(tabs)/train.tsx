@@ -25,7 +25,7 @@ import { APPROACH_TOUCH, getMetric } from '@/domain/metrics';
 import { REACH_TESTS, type Reach } from '@/domain/reach';
 import type { LoggedSet } from '@/domain/plan';
 import { loadNote, loadOn } from '@/domain/load';
-import { injuryStatus, type InjuryEntry } from '@/domain/injury';
+import { injuryStatus, jumpLevelOf, type InjuryEntry, type JumpLevel } from '@/domain/injury';
 import { DELOAD_STREAK } from '@/domain/readiness';
 import { STATUS_TEXT } from '@/domain/recovery';
 import { decimal, tr } from '@/i18n';
@@ -152,6 +152,7 @@ export default function Train() {
               loads={loads}
               squatRatio={squatRatio}
               bodyMassKg={current?.body_mass_kg ?? null}
+              jumpLevel={jumpLevelOf(current?.jump_level)}
               today={today}
               selected={selected}
               onSelect={setSelected}
@@ -232,6 +233,7 @@ function PlanView({
   loads,
   squatRatio,
   bodyMassKg,
+  jumpLevel,
   today,
   selected,
   onSelect,
@@ -253,6 +255,8 @@ function PlanView({
   loads: NamedLoad[];
   squatRatio: number | null;
   bodyMassKg: number | null;
+  /** 训练水平: the row of the ground-contact guide today's contacts are read against. */
+  jumpLevel: JumpLevel;
   today: ISODate;
   selected: ISODate;
   onSelect: (d: ISODate) => void;
@@ -458,6 +462,7 @@ function PlanView({
             deloadWeek: weekDeload === true,
             daysToGoal: plan.goalDate ? daysBetween(today, plan.goalDate) : null,
             plan: todayJump,
+            jumpLevel,
             squatRatio,
             bodyMassKg,
             reach: workouts.map((w) => ({ date: w.date, reach: w.reach })),

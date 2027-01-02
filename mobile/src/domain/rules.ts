@@ -1,9 +1,9 @@
 import { FATIGUE_DROP } from './assess';
-import { daysBetween, shortDate, type ISODate } from './dates';
+import { addDays, daysBetween, shortDate, type ISODate } from './dates';
 import { THRESHOLDS } from './dunk';
 import { TAPER_DAYS } from './goal';
-import { injuryAdvice, JUMP_WARN, type InjuryStatus } from './injury';
-import { loadNote, type DailyLoad, type LoadKey } from './load';
+import { injuryAdvice, JUMP_LEVEL_NAMES, jumpCap, jumpLevelFor, type InjuryStatus, type JumpLevel } from './injury';
+import { loadNote, MONOTONY_HIGH, weekLoad, type DailyLoad, type LoadKey, type WeekLoad } from './load';
 import { reachEntries, reachGain, type Reach } from './reach';
 import { DELOAD_STREAK, type DayReadiness } from './readiness';
 import { SLEEP_DEBT_LOOKBACK, SLEEP_DEBT_NIGHTS, VERY_LOW_SLEEP_SCORE, VERY_SHORT_SLEEP_H } from './recovery';
@@ -38,6 +38,7 @@ export type RuleId =
   | 'cmj-drop'
   | 'load-high'
   | 'load-usual'
+  | 'load-monotony'
   | 'injury'
   | 'taper'
   | 'jump-cap'
@@ -64,6 +65,8 @@ export type RuleFacts = {
   daysToGoal: number | null;
   /** Today's session as it will be trained, after the readiness and injury cuts; null on a rest day. */
   plan: { contacts: number; depthJump: boolean } | null;
+  /** 训练水平: which row of the ground-contact guide the day's contacts are read against (domain/injury.ts). */
+  jumpLevel: JumpLevel;
   /** Back-squat 1RM ÷ body mass; null without both numbers. */
   squatRatio: number | null;
   bodyMassKg: number | null;
@@ -97,6 +100,15 @@ function loadLines(f: RuleFacts, high: boolean): string[] {
     return n && n.high === high ? [n.text] : [];
   });
 }
+
+/** The last complete week (the 7 days ending yesterday) of the session load, for Foster's monotony. */
+function lastWeek(f: RuleFacts): WeekLoad | null {
+  const session = f.loads.find((l) => l.key === 'session');
+  return session ? weekLoad(session.entries, addDays(f.today, -1)) : null;
+}
+
+/** The level today's contacts are read against: a lower-limb site that isn't green drops the athlete one level. */
+const levelToday = (f: RuleFacts) => jumpLevelFor(f.jumpLevel, f.injury);
 
 /** Whole days since the last day before today with jump contacts; null when none were logged. */
 export function lastJumpDaysAgo(f: RuleFacts): number | null {
@@ -296,6 +308,19 @@ export const RULES: Rule[] = [
     say: (f) => loadLines(f, false),
   },
   {
+    id: 'load-monotony',
+    source: "Foster 1998 (monotony = the week's mean daily load ÷ its SD; strain = weekly load × monotony); domain/load.ts MONOTONY_HIGH",
+    level: 'info',
+    when: (f) => (lastWeek(f)?.monotony ?? 0) > MONOTONY_HIGH,
+    say: (f) => {
+      const w = lastWeek(f)!;
+      return tr('最近 7 天负荷单调性 {m}（日均 ÷ 标准差），超过 {MONOTONY_HIGH}：每天都练成差不多的量，留一天轻松的、一天重的更好。', {
+        m: decimal(w.monotony!, 1),
+        MONOTONY_HIGH,
+      });
+    },
+  },
+  {
     id: 'injury',
     source: 'Silbernagel 2007 (pain monitoring model); Clarsen 2013 (OSTRC overuse levels); domain/injury.ts',
     level: (f) => (f.injury && (f.injury.light === 'red' || f.injury.light === 'stop') ? 'warn' : 'info'),
@@ -313,14 +338,17 @@ export const RULES: Rule[] = [
   },
   {
     id: 'jump-cap',
-    source: '01 Essentials 5e table 19.6 p.1279 (ground contacts per session); domain/injury.ts JUMP_GUIDE',
+    source: '01 Essentials 5e table 19.6 p.1279 (ground contacts per session, by training level); domain/injury.ts JUMP_GUIDE',
     level: 'warn',
-    when: (f) => (f.plan?.contacts ?? 0) > JUMP_WARN,
-    say: (f) =>
-      tr('今天计划 {contacts} 次脚触地，超过每节参考上限 {JUMP_WARN} 次：拆成两次课，或减掉几组。', {
+    when: (f) => (f.plan?.contacts ?? 0) > jumpCap(levelToday(f)),
+    say: (f) => {
+      const level = levelToday(f);
+      return tr('今天计划 {contacts} 次脚触地，超过{level}每节参考上限 {cap} 次：拆成两次课，或减掉几组。', {
         contacts: f.plan!.contacts,
-        JUMP_WARN,
-      }),
+        level: JUMP_LEVEL_NAMES[level],
+        cap: jumpCap(level),
+      });
+    },
   },
   {
     id: 'plyo-spacing',
