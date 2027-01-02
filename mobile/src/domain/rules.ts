@@ -2,7 +2,7 @@ import { FATIGUE_DROP } from './assess';
 import { daysBetween, shortDate, type ISODate } from './dates';
 import { THRESHOLDS } from './dunk';
 import { TAPER_DAYS } from './goal';
-import { JUMP_WARN, type InjuryStatus } from './injury';
+import { injuryAdvice, JUMP_WARN, type InjuryStatus } from './injury';
 import { loadNote, type DailyLoad, type LoadKey } from './load';
 import { reachEntries, reachGain, type Reach } from './reach';
 import { DELOAD_STREAK, type DayReadiness } from './readiness';
@@ -299,8 +299,10 @@ export const RULES: Rule[] = [
     id: 'injury',
     source: 'Silbernagel 2007 (pain monitoring model); Clarsen 2013 (OSTRC overuse levels); domain/injury.ts',
     level: (f) => (f.injury && (f.injury.light === 'red' || f.injury.light === 'stop') ? 'warn' : 'info'),
-    when: (f) => (f.injury?.reasons.length ?? 0) > 0,
-    say: (f) => f.injury!.reasons,
+    // Every site the injury log has written in its window — one sore site or several — gets its own short line
+    // (domain/injury.ts injuryAdvice): what the pain grade means for today and the one thing to do about it.
+    when: (f) => (f.injury?.sites.length ?? 0) > 0,
+    say: (f) => injuryAdvice(f.injury!),
   },
   {
     id: 'taper',
