@@ -18,7 +18,6 @@ import { addVbtSet } from '@/db/vbt';
 import { parseClock, shortDate, toClock, toISODate, type ISODate } from '@/domain/dates';
 import { demoFor } from '@/domain/demos';
 import { parseNumber } from '@/domain/entry';
-import { canToggleLoad } from '@/domain/exercises';
 import { adjustmentBadge, BACKUPS, canSwap, formatClock, lastPrefill, loadFamily, originCode, restRemaining, restSeconds, UNDO_MS, withSwaps } from '@/domain/floor';
 import { roundTo } from '@/domain/interval';
 import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
@@ -127,17 +126,13 @@ export default function WorkoutScreen() {
   const reduce = useReduceMotion();
   const [undo, setUndo] = useState<LoggedSet | null>(null);
   const [rest, setRest] = useState<{ id: number; seconds: number } | null>(null);
+  // 训练完的登记: right after the session is ticked off, how hard it was and how long it took — the day's load.
+  const [finishPrompt, setFinishPrompt] = useState(false);
   // 高度 / 距离: an item involves neither until one is picked, and the pick is remembered per exercise for as long as
   // the screen is open. Once a set is logged the value itself is read back off the sets (domain/measures.ts).
   const [measures, setMeasures] = useState<Record<string, { kind: MeasureKind | null; unit: MeasureUnit }>>({});
   const pickMeasure = useCallback((code: string, kind: MeasureKind | null, unit: MeasureUnit) => {
     setMeasures((prev) => ({ ...prev, [code]: { kind, unit } }));
-  }, []);
-  // 负重 / 自重: an item takes a weight when its prescription says so (a custom one, or one switched on in 选今天的训练项),
-  // or once a set of it was logged with one; the pick here overrides both for as long as the screen is open.
-  const [loadPicks, setLoadPicks] = useState<Record<string, boolean>>({});
-  const pickLoad = useCallback((code: string, loaded: boolean) => {
-    setLoadPicks((prev) => ({ ...prev, [code]: loaded }));
   }, []);
   const restSeq = useRef(0);
   const reloadSeq = useRef(0);
@@ -607,6 +602,8 @@ export default function WorkoutScreen() {
         await reload();
         // Pressed at the bottom of the page: bring the summary (RPE, minutes, knee) into view instead of leaving it above.
         scroll.current?.scrollTo({ y: 0, animated: reduce === false });
+        // 训练完的登记: how hard the session was and how long it took, the two numbers the day's load comes from.
+        setFinishPrompt(true);
       } catch (e) {
         Alert.alert(tr('没能完成训练'), String(e));
       } finally {
@@ -728,9 +725,6 @@ export default function WorkoutScreen() {
           const measureUnit: MeasureUnit = pick?.unit ?? 'cm';
           const measured = measureKind ? loggedMeasure(sets, p.code, measureKind) : null;
           const measureText0 = measureKind && measured != null ? measureText(measureKind, measured) : null;
-          // 负重 / 自重: the pick on screen, else the item's own prescription, else the weights its sets already carry.
-          const loadPick = canToggleLoad(p) ? loadPicks[p.code] : undefined;
-          const loadedNow = loadPick ?? (isLoaded(p) || loggedLoad(sets, p.code) != null);
           return (
           <Fragment key={p.code}>
           {sessionHead && <Text style={styles.sessionHead}>{sessionHead}</Text>}
@@ -792,20 +786,10 @@ export default function WorkoutScreen() {
                 )}
               </View>
             )}
-            {!done && canToggleLoad(p) && (
-              <View style={styles.measures}>
-                <Text style={styles.measureLabel}>{tr('负重')}</Text>
-                <Chip label={tr('自重')} selected={!loadedNow} accessibilityLabel={tr('{name} 自重', { name: p.name })} onPress={() => pickLoad(p.code, false)} />
-                <Chip label={tr('负重')} selected={loadedNow} accessibilityLabel={tr('{name} 负重', { name: p.name })} onPress={() => pickLoad(p.code, true)} />
-                {!loadedNow && (
-                  <Text style={text.caption}>{tr('自重就填次数；要加重量就点「负重」，重量会进「动作负荷」。')}</Text>
-                )}
-              </View>
-            )}
             {p.cue ? <Text style={text.caption}>{p.cue}</Text> : null}
             {personalNote(p.code, personal) && <Text style={styles.suggest}>{personalNote(p.code, personal)}</Text>}
             {suggestion && <SuggestionLine p={p} s={suggestion} />}
-            {!suggestion && loadedNow && (eased?.loadFactor ?? 1) < 1 && (
+            {!suggestion && isLoaded(p) && (eased?.loadFactor ?? 1) < 1 && (
               <Text style={styles.suggest}>{tr('上次 {loads} kg，今天状态{STATE_LABEL}，建议 {kg} kg', { loads: last.loadKg, STATE_LABEL: STATE_LABEL[day.state], kg: eased!.kg })}</Text>
             )}
             {lift && !done && (
@@ -842,7 +826,6 @@ export default function WorkoutScreen() {
                   suggestedReps={suggestedReps}
                   minV={suggestion?.minV ?? null}
                   lift={lift}
-                  loaded={loadedNow}
                   measureKind={measureKind}
                   measureUnit={measureUnit}
                   locked={done}
@@ -880,6 +863,17 @@ export default function WorkoutScreen() {
             <Text style={styles.undoBtn}>{tr('撤销')}</Text>
           </Pressable>
         </View>
+      )}
+      {finishPrompt && (
+        <FinishLoadPrompt
+          date={date}
+          workout={workout}
+          onSave={async (v) => {
+            await saveSessionLoad(v);
+            setFinishPrompt(false);
+          }}
+          onSkip={() => setFinishPrompt(false)}
+        />
       )}
       <View style={styles.footer}>
         {done ? <Button label={tr('返回训练页')} variant="secondary" onPress={() => router.back()} /> : <Button label={tr('完成训练')} onPress={finish} busy={finishing} />}
@@ -984,8 +978,6 @@ type SetRowProps = {
   /** Today's pass line for the set's bar speed. */
   minV: number | null;
   lift?: string;
-  /** Whether this item takes a weight today: a lift always does, everything else follows the 负重 pick. */
-  loaded: boolean;
   /** The height or distance this item is measured over; null when it involves neither (the default). */
   measureKind: MeasureKind | null;
   /** How the value is typed in: cm, or inches (converted to cm when stored). */
@@ -1007,7 +999,6 @@ function sameSetRowProps(prev: SetRowProps, next: SetRowProps): boolean {
     prev.suggestedReps === next.suggestedReps &&
     prev.minV === next.minV &&
     prev.lift === next.lift &&
-    prev.loaded === next.loaded &&
     prev.measureKind === next.measureKind &&
     prev.measureUnit === next.measureUnit &&
     prev.locked === next.locked &&
@@ -1027,7 +1018,6 @@ const SetRow = memo(function SetRow({
   suggestedReps,
   minV,
   lift,
-  loaded,
   measureKind,
   measureUnit,
   locked,
@@ -1037,6 +1027,7 @@ const SetRow = memo(function SetRow({
   onFilm,
   onReplay,
 }: SetRowProps) {
+  const loaded = isLoaded(p);
   const tracksVelocity = lift != null;
   const checkPress = usePressScale(0.94);
   const [reps, setReps] = useState(entry ? String(entry.reps) : '');
@@ -1450,6 +1441,59 @@ function ReachEntry({
   );
 }
 
+
+/**
+ * 训练完的登记: the moment the session is ticked off, how hard it was (RPE 0–10) and how long it took — the two
+ * numbers whose product is the day's load (domain/load.ts). Skipped, both stay on the finished card below, where the
+ * minutes also follow the start time.
+ */
+function FinishLoadPrompt({
+  date,
+  workout,
+  onSave,
+  onSkip,
+}: {
+  date: ISODate;
+  workout: Workout;
+  onSave: (v: { rpe: number | null; minutes: number | null }) => void;
+  onSkip: () => void;
+}) {
+  const fromClock = workout.startTime ? clockMinutes(date, workout.startTime, workout.finishedAt) : null;
+  const [rpe, setRpe] = useState<number | null>(workout.sessionRpe ?? null);
+  const [minutes, setMinutes] = useState(String(workout.durationMin ?? fromClock ?? workoutMinutes(workout.startedAt, workout.finishedAt) ?? ''));
+  const typed = parseNumber(minutes);
+  const load = sessionLoad(typed, rpe);
+  return (
+    <View style={styles.prompt}>
+      <View style={styles.promptCard}>
+        <Text style={text.section}>{tr('训练完了')}</Text>
+        <Text style={text.caption}>
+          {tr('这节课多累、练了多久？两个数一乘就是这天的负荷；现在不填，下面「训练完成」的卡片上也能补。')}
+        </Text>
+        <ScoreScale label={tr('这节课多累（RPE）')} value={rpe} onPick={setRpe} hint={tr('0 很轻松 · 10 用尽全力')} />
+        <View style={styles.minutes}>
+          <Text style={styles.minutesLabel}>{tr('训练时长')}</Text>
+          <TextInput
+            value={minutes}
+            onChangeText={setMinutes}
+            keyboardType="number-pad"
+            accessibilityLabel={tr('这节课练了多久（分钟）')}
+            style={styles.minutesInput}
+          />
+          <Text style={text.caption}>{tr('分钟')}</Text>
+        </View>
+        {load != null && <Text style={text.caption}>{tr('这节负荷 {load}（RPE × 分钟）', { load: Math.round(load) })}</Text>}
+        <View style={styles.promptActions}>
+          <Button label={tr('先不填')} variant="secondary" onPress={onSkip} style={{ flex: 1 }} />
+          <Button label={tr('保存')} onPress={() => onSave({ rpe, minutes: typed })} style={{ flex: 1 }} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The clock time the session started. The app knows when its own start was pressed, which isn't the same thing as
 /**
  * The clock time the session started. The app knows when its own start was pressed, which isn't the same thing as
  * walking in the door; the athlete types the real one here, and the header shows it either way. Left empty, and when
@@ -1564,5 +1608,9 @@ const styles = StyleSheet.create({
   restSkip: { color: colors.bg, fontSize: 16, fontWeight: '700' },
   // Near-black on the paper ground, paper text on it: readable across a gym when the rest ends.
   flash: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.text, alignItems: 'center', justifyContent: 'center', zIndex: 30 },
+  // 训练完的登记: over the finished page, so the two numbers are asked for instead of waited for.
+  prompt: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, zIndex: 20, backgroundColor: 'rgba(23,19,14,0.6)', justifyContent: 'center', padding: 16 },
+  promptCard: { backgroundColor: colors.surface, borderRadius: radius.card, borderWidth: 1, borderColor: colors.border, padding: 16, gap: 12 },
+  promptActions: { flexDirection: 'row', gap: 10 },
   flashText: { color: colors.bg, fontSize: 42, fontWeight: '800' },
 });

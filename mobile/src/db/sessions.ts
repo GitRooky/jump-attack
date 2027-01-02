@@ -55,28 +55,47 @@ export async function listDaySessionDates(db: SQLiteDatabase, athleteId: number,
   return new Set(rows.map((r) => r.date));
 }
 
-/** Adds a session to a day, or replaces one already there. Returns its id. */
+/**
+ * Adds a session to a day, or replaces one already there. Returns its id. `rpe` and `minutes` are the session's own
+ * load (domain/load.ts): given, they are written; left out, whatever the row already carries stays.
+ */
 export async function saveDaySession(
   db: SQLiteDatabase,
   athleteId: number,
   date: ISODate,
-  session: { id?: number; name: string; focus: string; items: Prescription[] },
+  session: { id?: number; name: string; focus: string; items: Prescription[]; rpe?: number | null; minutes?: number | null },
 ): Promise<number> {
   return withWriteTx(db, async () => {
     const items = JSON.stringify(session.items.map(({ session: _s, ...p }) => p));
+    const hasLoad = session.rpe !== undefined || session.minutes !== undefined;
     if (session.id != null) {
-      await db.runAsync('UPDATE day_session SET name = ?, focus = ?, items = ? WHERE id = ? AND athlete_id = ?', session.name, session.focus, items, session.id, athleteId);
+      if (hasLoad) {
+        await db.runAsync(
+          'UPDATE day_session SET name = ?, focus = ?, items = ?, rpe = ?, minutes = ? WHERE id = ? AND athlete_id = ?',
+          session.name,
+          session.focus,
+          items,
+          session.rpe ?? null,
+          session.minutes ?? null,
+          session.id,
+          athleteId,
+        );
+      } else {
+        await db.runAsync('UPDATE day_session SET name = ?, focus = ?, items = ? WHERE id = ? AND athlete_id = ?', session.name, session.focus, items, session.id, athleteId);
+      }
       return session.id;
     }
     const last = await db.getFirstAsync<{ n: number | null }>('SELECT MAX(position) AS n FROM day_session WHERE athlete_id = ? AND date = ?', athleteId, date);
     const r = await db.runAsync(
-      'INSERT INTO day_session (athlete_id, date, position, name, focus, items) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO day_session (athlete_id, date, position, name, focus, items, rpe, minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       athleteId,
       date,
       (last?.n ?? -1) + 1,
       session.name,
       session.focus,
       items,
+      session.rpe ?? null,
+      session.minutes ?? null,
     );
     return r.lastInsertRowId;
   });

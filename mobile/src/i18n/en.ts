@@ -1998,8 +1998,15 @@ export const en: Record<string, string> = {
   '给这个动作起个名字': 'Give the exercise a name',
   '写一个动作库里没有的名字，比如「地雷杆侧向弓步」。': 'Write a name the library does not have, e.g. landmine lateral lunge.',
   '{name} 负重': '{name}: loaded',
-  '{name} 自重': '{name}: bodyweight',
-  '自重就填次数；要加重量就点「负重」，重量会进「动作负荷」。': 'Bodyweight: just the reps. For a weight, tap “Loaded”; the weight goes into Exercise load.',
+  // 训练完的登记 (app/workout/[date].tsx FinishLoadPrompt) · 这节课的负荷 (app/session/edit.tsx)
+  '训练完了': 'Session done',
+  '这节课多累、练了多久？两个数一乘就是这天的负荷；现在不填，下面「训练完成」的卡片上也能补。': 'How hard was it, and how long did it take? Their product is the day’s load; skip it and the finished card below still takes both.',
+  '这节课多累（RPE）': 'How hard was this session (RPE)',
+  '这节课练了多久（分钟）': 'How long did this session take (minutes)',
+  '先不填': 'Not now',
+  '这节课的负荷': 'This session’s load',
+  'RPE × 时长就是这节课的负荷；练完在训练页也会问一次，这里随时能改。': 'RPE × minutes is this session’s load. The workout screen asks once when you finish; it can be changed here any time.',
+  '这节课的训练时长（分钟）': 'This session’s minutes',
   // domain/templates.ts
   '没有深蹲架就用史密斯机': 'Use a Smith machine if there’s no squat rack',
   '杠铃后蹲': 'Barbell back squat',

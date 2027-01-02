@@ -99,4 +99,21 @@ describe('my templates', () => {
     expect(backup.tables.session_template).toHaveLength(1);
     expect(backup.tables.day_session).toHaveLength(1);
   });
+
+  it('keeps each session’s own RPE and minutes, changed when the session is edited', async () => {
+    const db = await setup();
+    // Saved with its load, as the session editor does.
+    const id = await saveDaySession(db, 1, '2026-12-21', { ...strength, rpe: 8, minutes: 60 });
+    expect((await listDaySessions(db, 1, '2026-12-21'))[0]).toMatchObject({ rpe: 8, minutes: 60 });
+    // Edited later: both numbers change, and the day's sessions still hold their own.
+    await saveDaySession(db, 1, '2026-12-21', { ...strength, id, rpe: 6, minutes: 45 });
+    expect((await listDaySessions(db, 1, '2026-12-21'))[0]).toMatchObject({ rpe: 6, minutes: 45 });
+    // Cleared: back to no load, the way an emptied box saves.
+    await saveDaySession(db, 1, '2026-12-21', { ...strength, id, rpe: null, minutes: null });
+    expect((await listDaySessions(db, 1, '2026-12-21'))[0]).toMatchObject({ rpe: null, minutes: null });
+    // A save that says nothing about the load leaves it as it was.
+    await saveDaySession(db, 1, '2026-12-21', { ...strength, id, rpe: 7, minutes: 30 });
+    await saveDaySession(db, 1, '2026-12-21', { ...strength, id, name: '力量 A' });
+    expect((await listDaySessions(db, 1, '2026-12-21'))[0]).toMatchObject({ name: '力量 A', rpe: 7, minutes: 30 });
+  });
 });
