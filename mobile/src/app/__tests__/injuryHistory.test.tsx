@@ -1,10 +1,10 @@
 // 伤病走势: the injury log's records read as a curve — one row per body site in 历史, and its own pain curve behind it.
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { Text } from 'react-native';
+import { Alert, Text } from 'react-native';
 
 import { TrendChart } from '@/components/TrendChart';
 import { InjurySiteHistory } from '@/components/injuryHistory';
-import { saveInjury } from '@/db/injury';
+import { listInjuries, saveInjury } from '@/db/injury';
 import { migrate } from '@/db/migrations';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { PAIN_LIMIT } from '@/domain/injury';
@@ -121,4 +121,32 @@ it('says so when a site has never been recorded', async () => {
   const r = await render(<InjurySiteHistory site="hip" />);
   expect(texts(r.root)).toContain('这个部位还没有记录');
   expect(r.root.findAllByType(TrendChart)).toHaveLength(0);
+});
+
+it('edits and deletes any record of the site from its own history list', async () => {
+  // The older knee record (2026-12-10, 6 points) comes down to 2: 改 opens the box with it filled in.
+  const r = await render(<InjurySiteHistory site="knee" />);
+  await act(async () => byLabel(r.root, '改 膝 / 髌腱 2026-12-10 周四 这条伤病').props.onPress());
+  await act(async () => byLabel(r.root, '现在最疼几分 2 分').props.onPress());
+  await act(async () => pressText(r.root, '保存').props.onPress());
+  await act(async () => {});
+  expect((await listInjuries(mockDb, 1)).filter((e) => e.site === 'knee')).toEqual([
+    { date: '2026-12-10', kind: 'session', site: 'knee', pain: 2, impact: 2, onset: 'overuse' },
+    { date: '2026-12-12', kind: 'session', site: 'knee', pain: 3, impact: 1, onset: 'overuse' },
+  ]);
+  // The curve redraws from the same row: 2 then 3.
+  expect(r.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([2, 3]);
+  await act(async () => r.unmount());
+
+  // 删掉 on the newer one, confirmed: it goes from the table and from the curve.
+  jest.spyOn(Alert, 'alert').mockImplementation((_title, _message, buttons) => buttons?.find((b) => b.text === '删掉')?.onPress?.());
+  const again = await render(<InjurySiteHistory site="knee" />);
+  await act(async () => byLabel(again.root, '删掉 膝 / 髌腱 2026-12-12 周六 这条伤病').props.onPress());
+  await act(async () => {});
+  expect((await listInjuries(mockDb, 1)).filter((e) => e.site === 'knee')).toEqual([
+    { date: '2026-12-10', kind: 'session', site: 'knee', pain: 2, impact: 2, onset: 'overuse' },
+  ]);
+  expect(again.root.findByType(TrendChart).props.points.map((p: { value: number }) => p.value)).toEqual([2]);
+  await act(async () => again.unmount());
+  jest.restoreAllMocks();
 });

@@ -3,28 +3,18 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useMemo } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { InjuryList } from '@/components/InjuryList';
 import { TrendChart } from '@/components/TrendChart';
 import { Button, Card, Empty, LoadFailed, Loading } from '@/components/ui';
 import { shortDate } from '@/domain/dates';
-import {
-  IMPACT_NAMES,
-  injurySeries,
-  ONSET_NAMES,
-  PAIN_LIMIT,
-  siteName,
-  type InjuryEntry,
-  type InjuryKind,
-  type InjurySite,
-} from '@/domain/injury';
-import { localized, tr } from '@/i18n';
+import { injurySeries, PAIN_LIMIT, siteName, type InjuryEntry, type InjurySite } from '@/domain/injury';
+import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import { cachedInjuries } from '@/state/dbCache';
 import { useSyncEpoch } from '@/state/sync';
+import { todayISO } from '@/state/training';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts, text } from '@/theme';
-
-/** How a record was taken: during a day's training, or the morning after it. */
-const KIND_NAMES: Record<InjuryKind, string> = localized({ session: '训练中', morning: '次日早上' });
 
 /**
  * 伤病走势: one body site's records — the pain 0–10 drawn over the days against the line that cuts the jumps
@@ -35,6 +25,7 @@ export function InjurySiteHistory({ site }: { site: InjurySite }) {
   const db = useSQLiteContext();
   const { current } = useAthlete();
   const syncEpoch = useSyncEpoch();
+  const today = todayISO();
   const load = useCallback(() => cachedInjuries(db, current!.id, syncEpoch), [db, current, syncEpoch]);
   const { data, error, reload } = useAsyncLoad<InjuryEntry[]>({
     enabled: current != null,
@@ -46,6 +37,8 @@ export function InjurySiteHistory({ site }: { site: InjurySite }) {
   });
 
   const series = useMemo(() => (data ? (injurySeries(data).find((s) => s.site === site) ?? null) : null), [data, site]);
+  /** Every record of this site: the list under the curve edits and deletes them in place. */
+  const siteEntries = useMemo(() => (data ?? []).filter((e) => e.site === site), [data, site]);
 
   if (error) return <LoadFailed title={tr('伤病记录没加载出来')} error={error} onRetry={reload} />;
   if (!data) return <Loading />;
@@ -95,22 +88,8 @@ export function InjurySiteHistory({ site }: { site: InjurySite }) {
 
             <Card style={{ gap: 6 }}>
               <Text style={text.section}>{tr('每一次记录')}</Text>
-              {series.points
-                .slice()
-                .reverse()
-                .map((p) => (
-                  <View key={`${p.date}-${p.kind}`} style={styles.row}>
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text style={styles.dateCell}>
-                        {shortDate(p.date)} · {KIND_NAMES[p.kind]}
-                      </Text>
-                      <Text style={text.caption}>
-                        {IMPACT_NAMES[p.impact]} · {ONSET_NAMES[p.onset]}
-                      </Text>
-                    </View>
-                    <Text style={[styles.painCell, p.pain > PAIN_LIMIT && { color: colors.warn }]}>{tr('{pain} 分', { pain: p.pain })}</Text>
-                  </View>
-                ))}
+              {/* 每一条都能改、能删；加的默认就是这个部位（今天、训练中）。写的还是 injury 表。 */}
+              <InjuryList entries={siteEntries} today={today} all addSite={site} showSite={false} onChange={reload} />
             </Card>
           </>
         )}

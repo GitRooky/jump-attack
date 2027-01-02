@@ -45,6 +45,9 @@ export function isLegSite(code: InjurySite): boolean {
 /** The worst during a day's training, and the morning after it. */
 export type InjuryKind = 'session' | 'morning';
 
+/** How a record was taken: during a day's training, or the morning after it. */
+export const KIND_NAMES: Record<InjuryKind, string> = localized({ session: '训练中', morning: '次日早上' });
+
 /** How much the injury changes training: the OSTRC questionnaire's four levels. */
 export type InjuryImpact = 0 | 1 | 2 | 3;
 export type InjuryOnset = 'acute' | 'overuse';
