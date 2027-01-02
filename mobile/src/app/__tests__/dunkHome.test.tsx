@@ -10,7 +10,7 @@ import { saveRecoveryDay } from '@/db/recovery';
 import { addTrial, ensureSession, getAthlete, updateAthlete, type Athlete } from '@/db/repo';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { addVbtSet } from '@/db/vbt';
-import { addDays, toISODate } from '@/domain/dates';
+import { addDays, shortDate, toISODate } from '@/domain/dates';
 import { TouchChart } from '@/components/TouchChart';
 import { TrendChart } from '@/components/TrendChart';
 
@@ -292,6 +292,9 @@ describe('体测 numbers in the history tab', () => {
     expect(t).toContain('3 次记录');
     expect(t).toContain('连续直腿跳 RSI');
     expect(t).toContain('2 次记录');
+    // Each row says the day it was last measured — the year and all, the way the 测试 page writes it.
+    expect(t).toContain(`3 次记录 · 最近 ${shortDate(today)}`);
+    expect(t).toContain(`2 次记录 · 最近 ${shortDate(today)}`);
     await press(r.root, '卧推 1RM');
     expect(mockRouter.push).toHaveBeenLastCalledWith({ pathname: '/history/[metric]', params: { metric: 'bt_bench_1rm' } });
   });

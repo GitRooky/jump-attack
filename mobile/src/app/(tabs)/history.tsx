@@ -244,7 +244,7 @@ export default function History() {
         {bodyLatest.length > 0 && (
           <Rise index={CATEGORIES.length + 3} style={{ gap: 10 }}>
             <Text style={text.section}>{tr('体测')}</Text>
-            {bodyLatest.map(({ metric, last, count }) => (
+            {bodyLatest.map(({ metric, last, count, date }) => (
               <PressScale
                 key={metric.code}
                 scale={0.98}
@@ -254,7 +254,8 @@ export default function History() {
               >
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.rowName}>{metric.name}</Text>
-                  <Text style={text.caption}>{tr('{length} 次记录', { length: count })}</Text>
+                  {/* The day it was last measured, the way the 测试 page writes it: 「2 次记录 · 最近 2026-12-20 周六」. */}
+                  <Text style={text.caption}>{tr('{length} 次记录 · 最近 {date}', { length: count, date: shortDate(date) })}</Text>
                 </View>
                 <Text style={[styles.rowValue, { color: colors.accent }]}>
                   {decimal(last, metric.decimals)} <Text style={styles.rowUnit}>{metric.unit}</Text>
