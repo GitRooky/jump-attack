@@ -1,9 +1,10 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { DragHandle } from '@/components/DragHandle';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { ScoreScale } from '@/components/ScoreScale';
 import { deleteDaySession, listDaySessions, saveDaySession, saveSessionTemplate } from '@/db/sessions';
@@ -12,7 +13,7 @@ import { EXERCISES, canToggleLoad, customItem, fromLibrary, type ExerciseDef } f
 import { sessionLoad } from '@/domain/load';
 import { MEASURE_UNITS, measureName, parseMeasure, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
 import { formatPrescription, isLoaded, itemDefaults, planDay, type Prescription } from '@/domain/plan';
-import { SESSION_LETTERS, asDaySession, groupLabels, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
+import { SESSION_LETTERS, asDaySession, groupLabels, moveItem, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import { bumpDbVersion } from '@/state/dbCache';
@@ -47,6 +48,8 @@ export default function SessionEdit() {
   // What is typed in a loaded item's kg box as it is typed: "12." is not a number yet, so the box keeps the text while
   // the item takes 12 — otherwise the dot would vanish under the finger.
   const [kgText, setKgText] = useState<Record<string, string>>({});
+  // The height of each row, measured as it is laid out: a drag of one row height moves the exercise one place.
+  const rowHeights = useRef<Record<string, number>>({});
   const [edited, setEdited] = useState<Draft | null>(null);
 
   /**
@@ -114,6 +117,14 @@ export default function SessionEdit() {
       ...cur,
       items: cur.items.map((p, i) => (i === index ? { ...p, [field]: n == null ? 0 : Math.round(n) } : p)),
     }));
+  }
+
+  /** 拖动：the handle reports how far the finger went; one row height is one place, rounded to the nearest row. */
+  function moveBy(index: number, code: string, dy: number) {
+    const row = rowHeights.current[code] ?? 48;
+    const steps = Math.round(dy / row);
+    if (steps === 0) return;
+    setDraft((cur) => ({ ...cur, items: moveItem(cur.items, index, index + steps) }));
   }
 
   /** Puts an exercise in the block letter picked from the row its letter opens: A, B, C … */
@@ -330,7 +341,8 @@ export default function SessionEdit() {
           {draft.items.length === 0 && <Text style={text.muted}>{tr('还没有动作，从下面挑。')}</Text>}
           {draft.items.map((p, i) => (
             <View key={p.code} style={{ gap: 6 }}>
-              <View style={styles.row}>
+              <View style={styles.row} onLayout={(e) => { rowHeights.current[p.code] = e.nativeEvent.layout.height; }}>
+                <DragHandle label={tr('拖动 {name} 调整顺序', { name: p.name })} onMove={(dy) => moveBy(i, p.code, dy)} />
                 <Chip
                   label={p.group ?? 'A'}
                   selected

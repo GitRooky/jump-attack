@@ -67,6 +67,20 @@ function pressableWithText(root: ReactTestInstance, label: string): ReactTestIns
   return root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => [t.props.children].flat().includes(label)));
 }
 
+/** Drags a row by its handle: a row ROW_H high, so a drag of that many pixels is one place up or down. */
+const ROW_H = 60;
+async function drag(root: ReactTestInstance, label: string, dy: number) {
+  const handle = root.find((n) => n.props.accessibilityLabel === label && typeof n.props.onResponderGrant === 'function');
+  // The row the handle sits in is what a drag is measured in, and the layout is what says how tall it is.
+  let row: ReactTestInstance | null = handle.parent;
+  while (row && typeof row.props.onLayout !== 'function') row = row.parent;
+  await act(async () => row!.props.onLayout({ nativeEvent: { layout: { height: ROW_H } } }));
+  await act(async () => handle.props.onResponderGrant({ nativeEvent: { pageY: 200 } }));
+  await act(async () => handle.props.onResponderMove({ nativeEvent: { pageY: 200 + dy } }));
+  await act(async () => handle.props.onResponderRelease({ nativeEvent: { pageY: 200 + dy } }));
+  await act(async () => {});
+}
+
 async function render(el: React.ReactElement): Promise<ReactTestRenderer> {
   let r!: ReactTestRenderer;
   await act(async () => {
@@ -270,6 +284,30 @@ it('changes a session’s RPE and minutes from the editor, and the day’s load 
   expect((await listDaySessions(mockDb, 1, today)).find((s) => s.id === target.id)).toMatchObject({ rpe: 8, minutes: 55 });
   // 登记每日负荷 and the load curves read the same row.
   expect((await listSessionLoads(mockDb, 1)).find((l) => l.date === today)).toMatchObject({ rpe: 8, minutes: 55 });
+  await act(async () => r.unmount());
+});
+
+
+it('drags an exercise by its handle, and the saved session keeps the new order', async () => {
+  // Friday is a rest day of the plan, so the day holds only the session written here.
+  const friday = addDays(today, 3);
+  mockParams = { date: friday, fresh: '1' };
+  const r = await render(<SessionEdit />);
+  await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
+  for (const name of ['跳箱', '深蹲跳', '北欧腿弯举']) {
+    await act(async () => byLabel(r.root, `加入 ${name}`).props.onPress());
+  }
+  // 深蹲跳 is the second row: dragging it one row height up puts it first.
+  await drag(r.root, '拖动 深蹲跳 调整顺序', -ROW_H);
+  await act(async () => pressableWithText(r.root, '保存').props.onPress());
+  await act(async () => {});
+  const day = await listDaySessions(mockDb, 1, friday);
+  // The order follows the drag; each keeps the block letter it was given (深蹲跳 is B).
+  expect(day[0].items.map((p) => [p.code, p.group])).toEqual([
+    ['squat_jump', 'B'],
+    ['box_jump', 'A'],
+    ['nordic', 'C'],
+  ]);
   await act(async () => r.unmount());
 });
 
