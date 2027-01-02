@@ -287,6 +287,18 @@ const MIGRATIONS: string[] = [
   ALTER TABLE set_log ADD COLUMN height_cm REAL;
   ALTER TABLE set_log ADD COLUMN distance_cm REAL;
   `,
+  `
+  -- 笔记: what the athlete wants to remember about one exercise (a cue, a niggle, a setup), one row per exercise code.
+  -- It stays with the exercise rather than the day, so it is there again the next time the exercise is trained.
+  CREATE TABLE IF NOT EXISTS exercise_note (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    athlete_id INTEGER NOT NULL REFERENCES athlete(id) ON DELETE CASCADE,
+    code TEXT NOT NULL,
+    note TEXT NOT NULL,
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS exercise_note_athlete_code ON exercise_note(athlete_id, code);
+  `,
 ];
 
 /**

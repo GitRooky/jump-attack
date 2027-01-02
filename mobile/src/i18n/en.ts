@@ -2632,4 +2632,12 @@ export const en: Record<string, string> = {
   '分数 {s}': 'score {s}',
   '昨晚睡眠': 'Last night’s sleep',
   '昨晚睡眠 {slept}（{label}）›': 'Last night: {slept} ({label}) ›',
+
+  // components/ItemNote.tsx
+  '笔记': 'Note',
+  '{name} 的笔记': 'Note for {name}',
+  '点这里写注意事项': 'Tap to write a note',
+  '注意事项，比如「起跳时手臂摆到最高」': 'What to remember, e.g. “swing the arms up to the top”',
+  '{name} 的笔记内容': 'Note for {name}',
+  '保存 {name} 的笔记': 'Save the note for {name}',
 };

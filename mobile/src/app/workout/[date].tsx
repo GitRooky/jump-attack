@@ -7,11 +7,13 @@ import { AccessibilityInfo, Alert, Animated, Pressable, ScrollView, StyleSheet, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
+import { ItemNote } from '@/components/ItemNote';
 import { cheer, ease, FadeIn, impact, nextLayout, PressScale, Swap, tick, usePressScale, useReduceMotion, warn } from '@/components/motion';
 import { ScoreScale } from '@/components/ScoreScale';
 import { AdjustmentNote } from '@/components/training';
 import { Button, Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
 import { listTestJumps, saveInjury } from '@/db/injury';
+import { listExerciseNotes, setExerciseNote } from '@/db/notes';
 import { listDaySessions, type DaySessionRow } from '@/db/sessions';
 import { applyExerciseSwap, finishWorkout, getWorkout, lastLoads, lastPerformed, listSets, logSet, setSessionLoad, setWorkoutReach, setWorkoutStartTime, unlogSet, type LastPerformance, type Workout } from '@/db/training';
 import { addVbtSet } from '@/db/vbt';
@@ -53,6 +55,8 @@ type LoadedData = {
   testJumps: number;
   /** The sessions the athlete arranged for the day; empty means the plan's own session. */
   dayRows: DaySessionRow[];
+  /** 笔记 by exercise code: what the athlete wrote to remember about each exercise (db/notes.ts). */
+  notes: Record<string, string>;
 };
 
 type Loaded = LoadedData | 'none';
@@ -168,7 +172,7 @@ export default function WorkoutScreen() {
     const dayRows = await listDaySessions(db, current.id, date);
     const planned = plannedDayFor(planDay(data.template, data.plan, date), dayRows, date, Math.max(0, planWeekOf(data.plan, date)));
     const shared = createTrainingReadCache(db, current.id);
-    const [injuries, day, sets, loads, performed, personal, testJumps] = await Promise.all([
+    const [injuries, day, sets, loads, performed, personal, testJumps, notes] = await Promise.all([
       shared.injuries(),
       loadDay(db, data.plan, date, workout, shared),
       listSets(db, workout.id),
@@ -176,6 +180,7 @@ export default function WorkoutScreen() {
       lastPerformed(db, current.id),
       loadPersonalNumbers(db, current.id, date, shared),
       listTestJumps(db, current.id, date),
+      listExerciseNotes(db, current.id),
     ]);
     const injury = injuryStatus(injuries, date);
     const swapped = planned ? withSwaps(sessionFor(planned, workout, null, injury?.light).session.items, workout.swaps) : [];
@@ -188,7 +193,7 @@ export default function WorkoutScreen() {
     ]);
     if (seq !== reloadSeq.current) return;
     const todayInjury = todayRecord(injuries, date);
-    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, injuries, injury, todayInjury, testJumps, dayRows });
+    setLoaded({ data, workout, sets, loads, performed, suggested, day, warmupKg: Object.fromEntries(warmups), personal, injuries, injury, todayInjury, testJumps, dayRows, notes });
   }, [db, current, date]);
 
   const open = useCallback(() => {
@@ -568,7 +573,7 @@ export default function WorkoutScreen() {
     );
   }
 
-  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, injury, todayInjury, testJumps, dayRows } = loadedData;
+  const { workout, sets, loads, performed, suggested, day, warmupKg, personal, injury, todayInjury, testJumps, dayRows, notes } = loadedData;
   // A session made up (or logged) on a later day than planned.
   const startedOn = toISODate(new Date(workout.startedAt));
   // When the session started: the clock the athlete typed, else the moment the app started it.
@@ -587,6 +592,26 @@ export default function WorkoutScreen() {
     if (!last) return null;
     const others = timed.filter((s) => s !== last).map((s) => s.mean_velocity!);
     return checkSet(last.mean_velocity!, suggested[loadFamily(p.code)]?.minV ?? null, others.length ? Math.max(...others) : null).why;
+  }
+
+  /** 笔记: writes what the athlete wants to remember about one exercise; an empty note clears it. */
+  async function saveNote(code: string, note: string) {
+    if (!current) return;
+    try {
+      await setExerciseNote(db, current.id, code, note);
+      // The line reads back what was saved: the note belongs to the exercise, not to this day.
+      setLoaded((prev) => {
+        if (!prev || prev === 'none') return prev;
+        const next = { ...prev.notes };
+        if (note === '') delete next[code];
+        else next[code] = note;
+        return { ...prev, notes: next };
+      });
+    } catch (e) {
+      console.error('Could not save note:', e);
+      Alert.alert(tr('保存失败'), e instanceof Error ? e.message : String(e));
+      throw e;
+    }
   }
 
   async function finish() {
@@ -790,6 +815,7 @@ export default function WorkoutScreen() {
               </View>
             )}
             {p.cue ? <Text style={text.caption}>{p.cue}</Text> : null}
+            <ItemNote name={p.name} note={notes[p.code] ?? ''} onSave={(note) => saveNote(p.code, note)} />
             {personalNote(p.code, personal) && <Text style={styles.suggest}>{personalNote(p.code, personal)}</Text>}
             {suggestion && <SuggestionLine p={p} s={suggestion} />}
             {!suggestion && isLoaded(p) && (eased?.loadFactor ?? 1) < 1 && (

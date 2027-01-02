@@ -5,8 +5,10 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DragHandle } from '@/components/DragHandle';
+import { ItemNote } from '@/components/ItemNote';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { getWorkout, setWorkoutItems } from '@/db/training';
+import { listExerciseNotes, setExerciseNote } from '@/db/notes';
 import { listDaySessions } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
 import { canToggleLoad, customItem, EXERCISES, fromLibrary, groupLetter, type ExerciseDef } from '@/domain/exercises';
@@ -46,25 +48,28 @@ export default function WorkoutItems() {
   // What is typed in a sprint's distance box as it is typed, the way the kg box keeps its text.
   const [distText, setDistText] = useState<Record<string, string>>({});
 
-  /** The workout's own list, or the plan's session as it stands. */
-  const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null }> => {
-    if (!current) return { items: [], workoutId: null };
+  /** The workout's own list, or the plan's session as it stands; plus the 笔记 written about each exercise. */
+  const load = useCallback(async (): Promise<{ items: Prescription[]; workoutId: number | null; notes: Record<string, string> }> => {
+    if (!current) return { items: [], workoutId: null, notes: {} };
     const data = await loadTraining(db, current.id);
-    if (!data) return { items: [], workoutId: null };
+    if (!data) return { items: [], workoutId: null, notes: {} };
+    const notes = await listExerciseNotes(db, current.id);
     const workout = await getWorkout(db, data.plan.id, date);
-    if (workout?.items?.length) return { items: workout.items, workoutId: workout.id };
+    if (workout?.items?.length) return { items: workout.items, workoutId: workout.id, notes };
     const rows = await listDaySessions(db, current.id, date);
     const planned = plannedDayFor(planDay(data.template, data.plan, date), rows, date, Math.max(0, planWeekOf(data.plan, date)));
-    return { items: planned ? planned.session.items.map(({ group: _g, ...p }) => p) : [], workoutId: workout?.id ?? null };
+    return { items: planned ? planned.session.items.map(({ group: _g, ...p }) => p) : [], workoutId: workout?.id ?? null, notes };
   }, [db, current, date]);
 
-  const { data: loaded, error, reload } = useAsyncLoad<{ items: Prescription[]; workoutId: number | null }>({
+  const { data: loaded, error, reload } = useAsyncLoad<{ items: Prescription[]; workoutId: number | null; notes: Record<string, string> }>({
     enabled: current != null,
     scopeKey: current ? `${current.id}:${date}` : null,
     db,
     load,
   });
   const [edited, setEdited] = useState<Prescription[] | null>(null);
+  // 笔记 saved from here, beside the ones that came off the database: the note belongs to the exercise, not the list.
+  const [noteEdits, setNoteEdits] = useState<Record<string, string>>({});
 
   if (error) {
     return (
@@ -87,6 +92,20 @@ export default function WorkoutItems() {
   const setItems = (next: (cur: Prescription[]) => Prescription[]) => setEdited(next(items));
 
   const chosen = items;
+  /** 笔记 by exercise code: the saved ones, with what this screen has written since. */
+  const notes = { ...loaded.notes, ...noteEdits };
+
+  /** 笔记: writes what the athlete wants to remember about one exercise; an empty note clears it. */
+  async function saveNote(code: string, note: string) {
+    if (!current) return;
+    try {
+      await setExerciseNote(db, current.id, code, note);
+      setNoteEdits((prev) => ({ ...prev, [code]: note }));
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+      throw e;
+    }
+  }
 
   function setField(index: number, field: 'sets' | 'reps', value: string) {
     const n = parseNumber(value);
@@ -223,7 +242,8 @@ export default function WorkoutItems() {
           </Text>
           {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
           {chosen.map((p, i) => (
-            <View key={p.code} style={styles.row} onLayout={(e) => { rowHeights.current[p.code] = e.nativeEvent.layout.height; }}>
+            <View key={p.code} style={{ gap: 2 }}>
+            <View style={styles.row} onLayout={(e) => { rowHeights.current[p.code] = e.nativeEvent.layout.height; }}>
               <DragHandle label={tr('拖动 {name} 调整顺序', { name: p.name })} onMove={(dy) => moveBy(i, p.code, dy)} />
               <Text style={styles.tag}>{labels.get(p.code) ?? groupLetter(i)}</Text>
               <View style={{ flex: 1, gap: 2 }}>
@@ -298,6 +318,8 @@ export default function WorkoutItems() {
               >
                 <Text style={styles.remove}>✕</Text>
               </Pressable>
+            </View>
+            <ItemNote name={p.name} note={notes[p.code] ?? ''} onSave={(note) => saveNote(p.code, note)} />
             </View>
           ))}
           <Button label={saving ? tr('保存中') : tr('保存训练项')} onPress={save} busy={saving} disabled={!workoutId} />

@@ -2,6 +2,27 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(train): 每个动作都能写「笔记」——点一下编辑，点旁边的「保存」存下来
+
+每个动作（训练页的卡片、自排课的行、「选今天的训练项」的行）下面多了一行「笔记」：点一下变成输入框，写完点旁边的
+「保存」就存下来；再点开能看到上次写的，清空再保存就是删掉。笔记跟着**动作**走，不跟某一天——同一个动作下次练、
+在自排课里排的时候读到的还是这一行，所以「起跳时手臂摆到最高」这种注意事项写一次就够了。
+
+- `db/migrations.ts` v29：新表 `exercise_note`（`athlete_id`、`code`、`note`，`(athlete_id, code)` 唯一）。备份 / 云同步
+  跟着走备份文件里的全部表，不用另外登记。
+- `db/notes.ts`（新）：`listExerciseNotes(db, athleteId)` 读回 `{ code: note }`，`setExerciseNote(db, athleteId, code, note)`
+  写一条（空白就是删掉），写的时候照常用 `withWriteTx`，所以会被记成一次待同步的改动。
+- `components/ItemNote.tsx`（新）：那行「笔记」本身——没写笔记时是「笔记 · 点这里写注意事项」，写了就写出来；点开后是
+  一个多行输入框加右边的「保存」（保存中转圈文字），存不下去时框不收起、文字还在。
+- 接入三处：`app/workout/[date].tsx`（动作卡片里，动作提示下面）、`app/session/edit.tsx`（自排课每行下面）、
+  `app/workout/items.tsx`（今天的训练项每行下面）；三处都从 `listExerciseNotes` 读同一份，存完当场就能看到。
+- i18n：`笔记`、`点这里写注意事项`、`注意事项，比如「起跳时手臂摆到最高」`、`{name} 的笔记`、`{name} 的笔记内容`、
+  `保存 {name} 的笔记`。
+- 测试：`db/__tests__/notes.test.ts`（每个动作一条、改写不叠加、清空即删、不同运动员互不相干、算作待同步的改动）、
+  `app/__tests__/itemNotes.test.tsx`（训练页写一条 → 存进库里 → 再点开是它 → 清空删掉；自排课里读到的也是同一个动作
+  那条笔记）；`db/__tests__/migrations.test.ts`（LATEST_VERSION 29）、`db/__tests__/backup.test.ts`（备份里多了
+  `exercise_note` 表）。
+
 ## 2027-01-02 · fix(dunk): 扣篮线 / 目标线的字写到线下面，不压着线上的图案
 
 首页摸高器里的「扣篮线 / 目标 xxx」、摸高趋势图和历史曲线里的同一行字，原来都写在线**上面**——正好压在杆上的刻度条、线上的点和曲线。
