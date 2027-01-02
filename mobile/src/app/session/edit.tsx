@@ -5,8 +5,10 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DragHandle } from '@/components/DragHandle';
+import { ItemNote } from '@/components/ItemNote';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { ScoreScale } from '@/components/ScoreScale';
+import { listExerciseNotes, setExerciseNote } from '@/db/notes';
 import { deleteDaySession, listDaySessions, saveDaySession, saveSessionTemplate } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
 import { EXERCISES, canToggleLoad, customItem, fromLibrary, type ExerciseDef } from '@/domain/exercises';
@@ -53,12 +55,14 @@ export default function SessionEdit() {
   // What is typed in a sprint's distance box as it is typed, the way the kg box keeps its text.
   const [distText, setDistText] = useState<Record<string, string>>({});
   const [edited, setEdited] = useState<Draft | null>(null);
+  // 笔记 saved from here, beside the ones that came off the database: the note belongs to the exercise, not the draft.
+  const [noteEdits, setNoteEdits] = useState<Record<string, string>>({});
 
   /**
    * What this session starts from: its saved content, or a blank page; plus the codes another session of the day has,
    * and the plan's session to put on the day first when a new one joins a day that still followed the plan.
    */
-  const load = useCallback(async (): Promise<{ draft: Draft; taken: string[]; seed: SessionDef | null }> => {
+  const load = useCallback(async (): Promise<{ draft: Draft; taken: string[]; seed: SessionDef | null; notes: Record<string, string> }> => {
     const rows = await listDaySessions(db, current!.id, date);
     const row = id ? rows.find((r) => String(r.id) === id) : undefined;
     const taken = rows.filter((r) => String(r.id) !== id).flatMap((r) => r.items.map((p) => p.code));
@@ -78,10 +82,11 @@ export default function SessionEdit() {
       },
       taken,
       seed,
+      notes: await listExerciseNotes(db, current!.id),
     };
   }, [db, current, date, id]);
 
-  const { data: loaded, error, reload } = useAsyncLoad<{ draft: Draft; taken: string[]; seed: SessionDef | null }>({
+  const { data: loaded, error, reload } = useAsyncLoad<{ draft: Draft; taken: string[]; seed: SessionDef | null; notes: Record<string, string> }>({
     enabled: current != null,
     scopeKey: current ? `${current.id}:${date}:${id ?? 'new'}` : null,
     db,
@@ -111,7 +116,20 @@ export default function SessionEdit() {
   const taken = loaded.taken;
   /** The plan's session to put on the day first, when a new one joins a day that still followed the plan. */
   const seed = loaded.seed;
+  /** 笔记 by exercise code: the saved ones, with what this screen has written since. */
+  const notes = { ...loaded.notes, ...noteEdits };
 
+  /** 笔记: writes what the athlete wants to remember about one exercise; an empty note clears it. */
+  async function saveNote(code: string, note: string) {
+    if (!current) return;
+    try {
+      await setExerciseNote(db, current.id, code, note);
+      setNoteEdits((prev) => ({ ...prev, [code]: note }));
+    } catch (e) {
+      Alert.alert(tr('保存失败'), String(e));
+      throw e;
+    }
+  }
 
   function setField(index: number, field: 'sets' | 'reps', value: string) {
     const n = parseNumber(value);
@@ -435,6 +453,7 @@ export default function SessionEdit() {
                   <Text style={styles.remove}>{tr('去掉')}</Text>
                 </Pressable>
               </View>
+              <ItemNote name={p.name} note={notes[p.code] ?? ''} onSave={(note) => saveNote(p.code, note)} />
               {letterFor === p.code && (
                 <View style={styles.letterRow}>
                   <Text style={text.caption}>{tr('放到哪个环节：')}</Text>

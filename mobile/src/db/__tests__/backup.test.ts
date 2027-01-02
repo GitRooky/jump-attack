@@ -53,6 +53,7 @@ describe('exportBackup', () => {
       'daily_load',
       'day_session',
       'dunk_attempt',
+      'exercise_note',
       'future_thing',
       'injury',
       'knee_pain',
