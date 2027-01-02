@@ -960,7 +960,6 @@ export const en: Record<string, string> = {
   '热身重量': 'Warm-up weight',
   '热身速度': 'Warm-up velocity',
   '次数、重量和速度要填数字': 'Reps, weight and velocity must be numbers',
-  '次/侧': 'reps/side',
   '{name} 第 {setNo} 组{p}': '{name} set {setNo}{p}',
   '整节课多累（RPE）': 'How hard was the whole session (RPE)',
   '0 很轻松 · 10 用尽全力': '0 very easy · 10 all-out',
@@ -1975,7 +1974,9 @@ export const en: Record<string, string> = {
   '训练项没加载出来': 'The exercise list did not load',
   '这节课还没开始': 'This session has not started',
   '先在训练页点「开始训练」，再改训练项。': 'Start the session on the train tab, then change its exercises.',
-  '组数、次数自己填；负重动作可以写一个起始重量（kg），记到组里时会预填好，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。': 'You fill in the sets and reps; a loaded exercise takes a starting weight (kg) that its sets are prefilled with, the rest are bodyweight (bw). A1, A2, B1 … is the group numbering.',
+  '组数、次数自己填；次数后面的「次」点一下换成「秒」，就是坚持多少秒（平板支撑这种）。负重动作可以写一个起始重量（kg），记到组里时会预填好，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。': 'You fill in the sets and reps; the unit after the second number taps to switch between reps and seconds held (a plank, say). A loaded exercise takes a starting weight (kg) that its sets are prefilled with, the rest are bodyweight (bw). A1, A2, B1 … is the group numbering.',
+  '{name} 的次数单位（次 / 秒）': '{name} rep unit (reps / seconds)',
+  '组数 × 次数；次数后面的「次」点一下换成「秒」，就是坚持多少秒（平板支撑这种）。': 'Sets × reps; tap the unit after the second number to make it seconds held (a plank, say).',
   '{name} 的起始重量（kg）': '{name}: starting weight (kg)',
   '{name} 的距离（m）': '{name}: distance (m)',
   // components/DragHandle.tsx — 拖动一行，把它挪到别的位置

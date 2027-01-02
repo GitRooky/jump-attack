@@ -140,6 +140,21 @@ it('reads the weight written on the item before any set is logged, not 自重', 
   await act(async () => r.unmount());
 });
 
+it('reads a timed item in seconds: the line says 3 × 30 秒 and the reps box asks for 秒', async () => {
+  // A plank: seconds held, not reps (Prescription.seconds, switched on its row in 自排课 / 选今天的训练项).
+  await setWorkoutItems(mockDb, workoutId, [{ ...customItem('平板支撑', { sets: 3, reps: 30 })!, seconds: true }]);
+  const r = await render(<WorkoutScreen />);
+  expect(texts(r.root)).toContain('3 × 30 秒');
+  expect(texts(r.root)).toContain('秒');
+
+  await act(async () => byLabel(r.root, '平板支撑 第 1 组').props.onPress());
+  await act(async () => {});
+  // The seconds are kept where reps go (set_log.reps), the way 训练 tab and 动作负荷 read them.
+  const sets = await listSets(mockDb, workoutId);
+  expect(sets.find((s) => s.exercise_code === '平板支撑' && s.set_no === 1)?.reps).toBe(30);
+  await act(async () => r.unmount());
+});
+
 it('starts a custom item’s sets at the weight, the height or the distance it was added with', async () => {
   // 选今天的训练项 writes the numbers beside a new name (domain/exercises.ts customItem); the sets start at them.
   // Names of their own, so nothing logged above is this item's history: no set to prefill from.

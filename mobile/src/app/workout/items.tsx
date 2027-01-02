@@ -112,6 +112,18 @@ export default function WorkoutItems() {
     setItems((cur) => (cur ? cur.map((p, i) => (i === index ? { ...p, [field]: n == null ? 0 : Math.round(n) } : p)) : cur));
   }
 
+  /** 次 / 秒: the second number of an item is reps by default, or seconds held (3 × 30 秒) when the unit is 秒. */
+  function toggleSeconds(index: number) {
+    setItems((cur) =>
+      (cur ?? []).map((p, i) => {
+        if (i !== index) return p;
+        if (!p.seconds) return { ...p, seconds: true };
+        const { seconds: _s, ...rest } = p;
+        return rest;
+      }),
+    );
+  }
+
   function add(def: ExerciseDef) {
     const preset = fromLibrary(def.code);
     if (!preset) return;
@@ -238,7 +250,7 @@ export default function WorkoutItems() {
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('今天的训练项')}</Text>
           <Text style={text.caption}>
-            {tr('组数、次数自己填；负重动作可以写一个起始重量（kg），记到组里时会预填好，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。')}
+            {tr('组数、次数自己填；次数后面的「次」点一下换成「秒」，就是坚持多少秒（平板支撑这种）。负重动作可以写一个起始重量（kg），记到组里时会预填好，其余都是自重（bw）。A1、A2、B1 … 就是分组编号。')}
           </Text>
           {chosen.length === 0 && <Text style={text.muted}>{tr('还没有训练项，从下面挑。')}</Text>}
           {chosen.map((p, i) => (
@@ -310,6 +322,13 @@ export default function WorkoutItems() {
                   keyboardType="number-pad"
                   accessibilityLabel={tr('{name} 次数', { name: p.name })}
                   style={styles.num}
+                />
+                {/* 次 / 秒: reps by default, or seconds held (a plank's 3 × 30 秒) — a tap switches the unit. */}
+                <Chip
+                  label={p.seconds ? tr('秒') : tr('次')}
+                  selected={p.seconds === true}
+                  accessibilityLabel={tr('{name} 的次数单位（次 / 秒）', { name: p.name })}
+                  onPress={() => toggleSeconds(i)}
                 />
                 <Pressable
                   accessibilityRole="button"

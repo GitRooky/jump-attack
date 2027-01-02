@@ -139,6 +139,19 @@ export default function SessionEdit() {
     }));
   }
 
+  /** 次 / 秒: the second number of an item is reps by default, or seconds held (3 × 30 秒) when the unit is 秒. */
+  function toggleSeconds(index: number) {
+    setDraft((cur) => ({
+      ...cur,
+      items: cur.items.map((p, i) => {
+        if (i !== index) return p;
+        if (!p.seconds) return { ...p, seconds: true };
+        const { seconds: _s, ...rest } = p;
+        return rest;
+      }),
+    }));
+  }
+
   /** A sprint's distance (m), as typed: blank or a nought leaves the item without one. */
   function setDistance(index: number, code: string, value: string) {
     setDistText((prev) => ({ ...prev, [code]: value }));
@@ -372,6 +385,7 @@ export default function SessionEdit() {
 
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('这节课的动作')}</Text>
+          <Text style={text.caption}>{tr('组数 × 次数；次数后面的「次」点一下换成「秒」，就是坚持多少秒（平板支撑这种）。')}</Text>
           {draft.items.length === 0 && <Text style={text.muted}>{tr('还没有动作，从下面挑。')}</Text>}
           {draft.items.map((p, i) => (
             <View key={p.code} style={{ gap: 6 }}>
@@ -448,6 +462,13 @@ export default function SessionEdit() {
                   keyboardType="number-pad"
                   accessibilityLabel={tr('{name} 的次数', { name: p.name })}
                   style={styles.num}
+                />
+                {/* 次 / 秒: reps by default, or seconds held (a plank's 3 × 30 秒) — a tap switches the unit. */}
+                <Chip
+                  label={p.seconds ? tr('秒') : tr('次')}
+                  selected={p.seconds === true}
+                  accessibilityLabel={tr('{name} 的次数单位（次 / 秒）', { name: p.name })}
+                  onPress={() => toggleSeconds(i)}
                 />
                 <Pressable accessibilityRole="button" accessibilityLabel={tr('去掉{name}', { name: p.name })} onPress={() => removeItem(i)} hitSlop={8}>
                   <Text style={styles.remove}>{tr('去掉')}</Text>
