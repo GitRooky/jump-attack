@@ -1,13 +1,15 @@
 # Period training log → Jump Attack backup
 
 Turns my Apple Pages training log (`ref/period training log.pages`) into a Jump Attack backup file the app can restore
-(`backup.ts` format, schema v27), plus a readable `.md` copy. Plain Node 22, no packages; the OCR step needs macOS
+(`backup.ts` format, schema v28), plus a readable `.md` copy. Plain Node 22, no packages; the OCR step needs macOS
 (Vision) and `swiftc`.
 
-What the current document gives: **66 day headings, 2026-10-28 … 2027-01-01, Day1 … Day60** (four day numbers appear
+What the current document gives: **67 day headings, 2026-10-28 … 2027-01-01, Day1 … Day60** (four day numbers appear
 twice or more), 26 of them with typed exercises and 20 more filled from screenshots — 46 training days, 48 sessions,
-951 sets, 46 workouts, 10 days with only a load; 10 sleep nights, 1 touch + 1 squat-1RM test, 9 body-test values
-(force plate, Keiser squat & calf), 4 injuries.
+1001 sets (29 of them with a height or a distance), 46 workouts, 10 days with only a load; 10 sleep nights, 1 touch +
+1 squat-1RM test, 5 body-test values, 4 injuries. The force-plate & Keiser sheet of 2026-12-20 is added on top
+(`backups/period-log-en/forceplate-2026-12-20.mjs`): 24 body-test rows (5 presets + 17 custom metrics), and CMJ, SJ
+and the drop-jump ladder moved into the jumps' own metrics.
 
 ## 1. Read the document
 
@@ -55,7 +57,7 @@ was typed), `--out FILE`.
 | `plan` | the phase headings (`1st round — gpp`, `2nd round — gpp`, `1st round — spp`) |
 | `workout` | one per training day; finished when the day wrote its minutes |
 | `day_session` | one per session (上午 / 中午 / 下午 / 晚), with that session's RPE and minutes |
-| `set_log` | one per set; a set written `3x30s`, `2x30SL/R` or `3x10L/R` keeps its seconds / per-side note |
+| `set_log` | one per set; a set written `3x30s`, `2x30SL/R` or `3x10L/R` keeps its seconds / per-side note; a jump written with a height or a distance (`312cm`, `30inch`, `30inches 1set/ 36inches 3sets`, `距离2.5m左右`) keeps it in `height_cm` / `distance_cm`, converted to cm and set by set |
 | `daily_load` | days that only wrote a load (`bench 60kg 5-6`, `48min in total`, `主观感受 5-6分`) — no exercises |
 | `test_session`, `trial` | sleep nights (`rec_sleep`), body mass, approach touch, squat 1RM |
 | `injury` | the dated lines of the `injuries：` block |
@@ -68,6 +70,9 @@ set logs are keyed by it. Set numbers carry on (`1,2,3,4,5`) when the same exerc
 ## Quirks worth knowing
 
 - `power clean 3x5360kg` is left as a note: it could be 5 × 60 or 53 × 60 kg, so nothing is invented.
+- A height or a distance is only taken when it is plausible (10–500 cm high, 10–50 m far) and only in the units the log
+  writes: `30inch` is 76.2 cm, `距离2.5m` is 250 cm; a written-out per-set height (`30inches 1set/ 36inches 3sets`)
+  fills the sets in order. Anything else stays in the cue as a note.
 - The 1RM test appears on two days (same 142.5 kg value); the repeats are recorded as trials of the same test.
 - Only 助跑摸高 is stored of the three touches: the app has `approach_touch` and nothing for 原地摸高 / 两步摸高, so 307
   and 308 are dropped from the backup (the `.md` still lists them).
