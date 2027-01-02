@@ -143,7 +143,13 @@ export function TrendChart({
               <Text style={[styles.readoutText, { color }]}>{readout}</Text>
             </Swap>
           )}
-          {target && <Text style={[styles.target, { top: chart.targetY - 18 }]}>{target.label}</Text>}
+          {/* The goal line's label sits under it — the dots and the curve are above — and back over it only when the
+              line runs along the bottom, where there is no room below. */}
+          {target && (
+            <Text style={[styles.target, { top: chart.targetY + 18 <= height - 2 ? chart.targetY + 3 : chart.targetY - 18 }]}>
+              {target.label}
+            </Text>
+          )}
         </>
       )}
     </View>
@@ -153,7 +159,8 @@ export function TrendChart({
 const styles = StyleSheet.create({
   box: { backgroundColor: colors.surface, borderRadius: 18, overflow: 'hidden' },
   value: { position: 'absolute', width: 48, textAlign: 'center', fontFamily: fonts.numeric, fontSize: 13, color: colors.textSoft, fontVariant: ['tabular-nums'] },
-  target: { position: 'absolute', right: 8, fontFamily: fonts.numeric, fontSize: 12, color: colors.textSoft, fontVariant: ['tabular-nums'] },
+  // Its own paper under the text, so a dot or the curve that happens to run past it is not drawn on.
+  target: { position: 'absolute', right: 8, fontFamily: fonts.numeric, fontSize: 12, color: colors.textSoft, fontVariant: ['tabular-nums'], backgroundColor: colors.surface, paddingHorizontal: 3, borderRadius: 4 },
   date: { position: 'absolute', width: 48, textAlign: 'center', fontFamily: fonts.numeric, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   hit: { position: 'absolute', width: 32, height: 32, borderRadius: 16 },
   readout: { position: 'absolute', left: 10, top: 6, backgroundColor: colors.bg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },

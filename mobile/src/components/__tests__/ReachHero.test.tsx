@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Animated, Text } from 'react-native';
+import { AccessibilityInfo, Animated, StyleSheet, Text } from 'react-native';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 
 import { diagnose, type DunkInput } from '@/domain/dunk';
@@ -55,6 +55,16 @@ it('says the reach is there once the touch clears the line', async () => {
   const r = await render({ ...base, approachTouch: [323] });
   expect(texts(r.root)).toContain('已过扣篮线');
   expect(texts(r.root)).toContain('+3.0');
+  await act(async () => r.unmount());
+});
+
+/** The line's label hangs under its dashed line, clear of the vanes the tester draws above it. */
+it('writes the dunk line label under the line', async () => {
+  const r = await render({ ...base, approachTouch: [312, 318] });
+  const lineBox = r.root
+    .findAll((n) => StyleSheet.flatten(n.props.style)?.height === 2 && StyleSheet.flatten(n.props.style)?.width === 168)[0];
+  const label = r.root.find((n) => n.props.accessibilityLabel === '设目标摸高' && typeof n.props.onPress === 'function');
+  expect(StyleSheet.flatten(label.props.style).top).toBeGreaterThan(StyleSheet.flatten(lineBox.props.style).top);
   await act(async () => r.unmount());
 });
 
