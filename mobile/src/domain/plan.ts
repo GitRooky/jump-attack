@@ -406,10 +406,12 @@ export function personalNote(code: string, n: PersonalNumbers): string | null {
   return null;
 }
 
-/** e.g. "4 × 5 · RPE 8" or "3 × 5/侧"; a timed set reads "3 × 30 秒/侧". */
+/**
+ * e.g. "4 × 5" or "3 × 5/侧"; a timed set reads "3 × 30 秒/侧". The target effort (RPE) stays on the item but is not
+ * written into its line: an item reads as the sets, the weight and the height / distance, nothing it wasn't given.
+ */
 export function formatPrescription(p: Prescription): string {
-  const base = `${p.sets} × ${p.reps}${p.seconds ? ` ${tr('秒')}` : ''}${p.perSide ? tr('/侧') : ''}`;
-  return p.rpe != null ? `${base} · RPE ${formatRpe(p.rpe)}` : base;
+  return `${p.sets} × ${p.reps}${p.seconds ? ` ${tr('秒')}` : ''}${p.perSide ? tr('/侧') : ''}`;
 }
 
 /**

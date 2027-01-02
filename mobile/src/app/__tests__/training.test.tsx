@@ -99,7 +99,8 @@ it('shows a training tab with no fatigue before CMJ is tested', async () => {
   expect(t).toContain('垂直弹跳 · 4+1 周期');
   expect(t).toContain('练之前测一次 CMJ');
   expect(t).toContain('A · 力量 + 跳跃');
-  expect(t).toContain('4 × 5 · RPE 7.5');
+  // The item's line: sets × reps, then the load — no target RPE.
+  expect(t).toContain('4 × 5 · 自重');
 });
 
 it('cuts the session when today’s CMJ is more than 5% down, and freezes that when started', async () => {
@@ -109,7 +110,9 @@ it('cuts the session when today’s CMJ is more than 5% down, and freezes that w
   expect(t).toContain('疲劳信号');
   expect(t).toContain('已按疲劳信号减量');
   expect(t).toContain('杠铃后蹲：4 组 → 3 组，RPE 7.5 → 6.5');
-  expect(t).toContain('3 × 5 · RPE 6.5');
+  // The squat's line follows the cut (3 sets), and no item line carries a target RPE.
+  expect(t).toContain('3 × 5 · 自重');
+  expect(t).not.toContain('· RPE');
 
   await act(async () => pressable(r.root, '开始训练').props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith({ pathname: '/workout/[date]', params: { date: today } });

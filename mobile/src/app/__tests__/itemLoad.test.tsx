@@ -96,9 +96,10 @@ beforeAll(async () => {
 it('writes each item’s load on the training tab and in the session, off the logged sets', async () => {
   const train = await render(<Train />);
   const card = texts(train.root);
-  // The heaviest set of that exercise, and 自重 for the exercise logged without a bar.
-  type Dose = { sets: number; reps: number; perSide?: boolean; rpe?: number };
-  const line = (p: Dose, load: string) => `${p.sets} × ${p.reps}${p.perSide ? '/侧' : ''}${p.rpe != null ? ` · RPE ${p.rpe}` : ''} · ${load}`;
+  // The heaviest set of that exercise, and 自重 for the exercise logged without a bar. The target RPE is not part of
+  // the line: an item reads as its sets, its weight and (for a jump) the height.
+  type Dose = { sets: number; reps: number; perSide?: boolean };
+  const line = (p: Dose, load: string) => `${p.sets} × ${p.reps}${p.perSide ? '/侧' : ''} · ${load}`;
   expect(card).toContain(line(loaded, '85 kg'));
   expect(card).toContain(line(bodyweight, '自重'));
 
