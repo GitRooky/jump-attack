@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BlockReason, blockLabel, RetestCard, SuggestionCard } from '@/components/blocks';
 import { Icon } from '@/components/Icon';
+import { InjuryList } from '@/components/InjuryList';
 import { AdjustmentNote, SessionItems, WeekStrip, type DayStatus } from '@/components/training';
 import { FadeIn, Swap } from '@/components/motion';
 import { useTabTopEdges } from '@/components/DemoBanner';
@@ -159,6 +160,7 @@ export default function Train() {
               customDays={dayData?.customDays ?? EMPTY_DAYS}
               daySets={dayData?.sets ?? EMPTY_SETS}
               onSleepSaved={reload}
+              onInjuriesChanged={reload}
               onSessionsChanged={() => {
                 bumpDbVersion(db);
                 reloadDays();
@@ -238,6 +240,7 @@ function PlanView({
   customDays,
   daySets,
   onSleepSaved,
+  onInjuriesChanged,
   onSessionsChanged,
   onStart,
   onDeload,
@@ -262,6 +265,8 @@ function PlanView({
   daySets: LoggedSet[];
   /** Last night's sleep was typed in: the readiness, recovery and load lines are read again. */
   onSleepSaved: () => void;
+  /** An injury was added, changed or deleted: the session, the advice and the list are read again. */
+  onInjuriesChanged: () => void;
   /** A session was deleted or saved as a template: the list and the plan marks are read again. */
   onSessionsChanged: () => void;
   onStart: (date: ISODate, makeUp?: boolean) => void;
@@ -416,14 +421,10 @@ function PlanView({
       {isToday && (
         <Card style={{ gap: 6 }}>
           <Text style={[text.section, injury?.light === 'stop' && { color: colors.warn }]}>{tr('本次课伤病')}</Text>
-          {injury?.reasons.map((r) => (
-            <Text key={r} style={[text.muted, (injury.light === 'red' || injury.light === 'stop') && { color: colors.warn }]}>
-              {r}
-            </Text>
-          ))}
-          {!injury && <Text style={text.muted}>{tr('最近一周没有伤病记录。开练前记一条，明天的训练会按它调整。')}</Text>}
+          {/* 一个部位一行，加 / 改 / 删都在这儿；写的是同一张 injury 表（建议、训练页、历史 → 伤病都读它）。 */}
+          <InjuryList entries={injuries} today={today} onChange={onInjuriesChanged} />
           <Pressable accessibilityRole="button" onPress={() => router.push('/injury')}>
-            <Text style={styles.injuryLink}>{tr('记录今天的伤病 ›')}</Text>
+            <Text style={styles.injuryLink}>{tr('打开伤病记录 ›')}</Text>
           </Pressable>
         </Card>
       )}

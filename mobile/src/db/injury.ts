@@ -33,6 +33,13 @@ export async function saveInjury(db: SQLiteDatabase, athleteId: number, e: Injur
   });
 }
 
+/** Removes one record — a site's score for a day and a kind — so it stops counting for the advice and the trend. */
+export async function deleteInjury(db: SQLiteDatabase, athleteId: number, e: Pick<InjuryEntry, 'date' | 'kind' | 'site'>): Promise<void> {
+  await withWriteTx(db, async () => {
+    await db.runAsync('DELETE FROM injury WHERE athlete_id = ? AND date = ? AND kind = ? AND site = ?', athleteId, e.date, e.kind, e.site);
+  });
+}
+
 /**
  * Attempts at jump tests on a local day, one ground contact each: test days count towards the jump volume too.
  * Queries only a ±1 day UTC window around `date` (covering UTC-12..UTC+14) so the composite index on
