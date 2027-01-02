@@ -842,9 +842,12 @@ export default function WorkoutScreen() {
             {nos.map((n) => {
               const entry = setIndex.byKey.get(setKey(p.code, n));
               const prev = setIndex.byKey.get(setKey(p.code, n - 1));
-              // This workout's previous set, then the VBT-based weight, then what was lifted last time (eased for the
-              // day), then the weight written when the item was added (选今天的训练项).
-              const prevKg = prev?.load_kg ?? suggestion?.kg ?? eased?.kg ?? (isLoaded(p) ? p.loadKg ?? null : null);
+              // This workout's previous set, then the weight written on the item itself (自排课 / 选今天的训练项), then
+              // the VBT-based weight, then what was lifted last time (eased for the day). The athlete's own number comes
+              // before any suggestion, so the box offers the load the item's line shows (domain itemLoad) — same source,
+              // same number — and ticking a set logs what was in the box.
+              const ownKg = isLoaded(p) ? p.loadKg : undefined;
+              const prevKg = prev?.load_kg ?? ownKg ?? suggestion?.kg ?? eased?.kg ?? null;
               const suggestedReps = prev?.reps ?? last.reps ?? p.reps;
               return (
                 <SetRow
