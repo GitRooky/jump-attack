@@ -161,8 +161,9 @@ describe('adjustForReadiness', () => {
 });
 
 describe('formatPrescription', () => {
-  it('shows sets, reps, sides and RPE', () => {
-    expect(formatPrescription({ code: 'x', name: 'x', kind: 'strength', sets: 4, reps: 5, rpe: 7.5 })).toBe('4 × 5 · RPE 7.5');
+  it('shows sets, reps and sides, and leaves the target effort off the line', () => {
+    // The target RPE stays on the item (its set's RPE box still offers it) but is not written into the item's line.
+    expect(formatPrescription({ code: 'x', name: 'x', kind: 'strength', sets: 4, reps: 5, rpe: 7.5 })).toBe('4 × 5');
     expect(formatPrescription({ code: 'x', name: 'x', kind: 'plyo', sets: 3, reps: 5, perSide: true })).toBe('3 × 5/侧');
   });
 

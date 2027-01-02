@@ -2,6 +2,20 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · fix(train): 项目的说明行去掉目标 RPE（`4 × 5 · RPE 8` → `4 × 5`）
+
+训练页当天卡片、训练页里每张项目卡、两个选动作页和模版预览的说明行里，以前在「组数 × 次数」后面带着动作库 / 计划里写死的
+目标 RPE（`4 × 5 · RPE 7.5`、`3 × 30 秒/侧 · RPE 7`）——那是动作库的默认值，不是练的时候记下的，看着像被认错的数字。
+
+- `domain/plan.ts`：`formatPrescription(p)` 不再拼 ` · RPE x`，只留 `4 × 5`、`3 × 5/侧`、`2 × 30 秒/侧`；`formatItem` 跟着变成
+  `4 × 5 · 自重` / `4 × 5 · 85 kg` / `3 × 5 · 自重 · 高度 312 cm`。
+- 同一条线的都用它：`components/training.tsx` 的 `SessionItems`（训练页当天卡片）、`app/workout/[date].tsx` 的项目卡、
+  「选今天的训练项」和自排课的列表（`app/workout/items.tsx`、`app/session/edit.tsx`）、模版预览（`app/session/templates.tsx`）。
+- 数据没动：`Prescription.rpe` 还在（每组 RPE 输入框的占位、空着记一组时的默认值、减量时「RPE 7.5 → 6.5」这条建议都读它），
+  只是不再写进项目的说明行。
+- 测试：`domain/__tests__/plan.test.ts`（`formatPrescription` 不再带 RPE）、`app/__tests__/training.test.tsx`
+  （`4 × 5 · 自重`，并断言整屏没有 `· RPE`）、`app/__tests__/itemLoad.test.tsx`（项目行的期望去掉 RPE）。
+
 ## 2027-01-02 · feat(dates): 记录日期都能手填年、月、日；自排课的环节字母点开后展开选
 
 日期的填写以前只能一天一天点「前一天 / 后一天」，补一个月前的测试要点三十下；自排课里每个动作的环节字母（A / B / C）
