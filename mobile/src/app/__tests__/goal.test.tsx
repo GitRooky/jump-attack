@@ -93,14 +93,14 @@ it('takes the goal date in 我的 and refuses one that is not a date', async () 
 
 it('counts down on the home screen and forecasts the day the touch reaches the line', async () => {
   let r = await render(<Home />);
-  expect(texts(r.root)).toContain('目标日 12/1 周二 · 还有 34 天');
+  expect(texts(r.root)).toContain('目标日 2026-12-01 周二 · 还有 34 天');
   expect(texts(r.root)).toContain('近 6 周测满 4 次摸高、跨 2 周以上才能预测哪天过线（现在 0 次）');
 
   // +1 cm a week from 314 on 10/7: 320 three weeks after the 317 on 10/28.
   for (const [i, day] of [7, 14, 21, 28].entries()) await touch(`touch-${i}`, 314 + i, day);
   r = await render(<Home />);
-  expect(texts(r.root)).toContain('预计 11/18 周三 过线（最早 11/18 周三，最晚 11/18 周三）');
-  await act(async () => pressable(r.root, '目标日 12/1 周二 · 还有 34 天').props.onPress());
+  expect(texts(r.root)).toContain('预计 2026-11-18 周三 过线（最早 2026-11-18 周三，最晚 2026-11-18 周三）');
+  await act(async () => pressable(r.root, '目标日 2026-12-01 周二 · 还有 34 天').props.onPress());
   expect(mockRouter.push).toHaveBeenCalledWith('/me');
 });
 

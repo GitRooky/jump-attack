@@ -81,9 +81,10 @@ function Member({ row, onPress }: { row: TeamRow; onPress: () => void }) {
   );
 }
 
+/** `2027-01-02`: a date always carries its year. */
 function shortDate(iso: string): string {
   const d = new Date(iso);
-  return `${d.getMonth() + 1}/${d.getDate()}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 const styles = StyleSheet.create({

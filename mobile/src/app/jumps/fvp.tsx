@@ -29,9 +29,10 @@ const SIDE_TEXT = localized({
 });
 const EMPTY_JUMPS: LoadedJump[] = [];
 
+/** `2027-01-02`: a date always carries its year. */
 function shortDate(iso: string) {
   const d = new Date(iso);
-  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Loaded squat jumps at several loads → force-velocity profile, how far it is from optimal, and what to train. */

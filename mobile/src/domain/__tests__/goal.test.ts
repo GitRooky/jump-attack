@@ -127,14 +127,14 @@ describe('goalSummary', () => {
   const base = { goalDate: '2026-12-01', today, forecast: { kind: 'few', tests: 2 } as const, strengthLimited: false };
 
   it('counts down to the goal and says why there is no forecast yet', () => {
-    expect(goalSummary(base)).toEqual({ title: '目标日 12/1 周二 · 还有 34 天', lines: ['近 6 周测满 4 次摸高、跨 2 周以上才能预测哪天过线（现在 2 次）'] });
+    expect(goalSummary(base)).toEqual({ title: '目标日 2026-12-01 周二 · 还有 34 天', lines: ['近 6 周测满 4 次摸高、跨 2 周以上才能预测哪天过线（现在 2 次）'] });
   });
 
   it('gives the forecast day with its range, and how it sits against the goal', () => {
     const f = { kind: 'date', date: '2026-12-08', earliest: '2026-11-20', latest: null, cmPerWeek: 0.8 } as const;
-    expect(goalSummary({ ...base, forecast: f }).lines).toEqual(['预计 12/8 周二 过线，比目标日晚 7 天（最早 11/20 周五，最晚说不准）']);
+    expect(goalSummary({ ...base, forecast: f }).lines).toEqual(['预计 2026-12-08 周二 过线，比目标日晚 7 天（最早 2026-11-20 周五，最晚说不准）']);
     const early = { kind: 'date', date: '2026-11-25', earliest: '2026-11-20', latest: '2026-11-30', cmPerWeek: 1 } as const;
-    expect(goalSummary({ ...base, forecast: early }).lines).toEqual(['预计 11/25 周三 过线（最早 11/20 周五，最晚 11/30 周一）']);
+    expect(goalSummary({ ...base, forecast: early }).lines).toEqual(['预计 2026-11-25 周三 过线（最早 2026-11-20 周五，最晚 2026-11-30 周一）']);
     expect(goalSummary({ ...base, forecast: { kind: 'reached' } }).lines).toEqual(['按近 6 周的趋势，已经摸到扣篮线']);
     // A target the athlete set takes the dunk line's place in the words too.
     expect(goalSummary({ ...base, forecast: { kind: 'reached' }, lineSource: 'target' }).lines).toEqual(['按近 6 周的趋势，已经摸到目标线']);
@@ -146,7 +146,7 @@ describe('goalSummary', () => {
     expect(goalSummary({ ...base, today: '2026-10-01', strengthLimited: true }).lines).not.toContain('力量还是短板，目标日后再练');
     expect(goalSummary({ ...base, today: '2026-11-25' }).lines).toContain('赛前减量：训练量减半，强度不变');
     expect(goalSummary({ ...base, today: '2026-12-01' }).title).toBe('今天是扣篮测试日');
-    expect(goalSummary({ ...base, today: '2026-12-05' }).title).toBe('目标日 12/1 周二 已过 4 天');
+    expect(goalSummary({ ...base, today: '2026-12-05' }).title).toBe('目标日 2026-12-01 周二 已过 4 天');
   });
 
   it('asks for a goal date when there is none', () => {

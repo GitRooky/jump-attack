@@ -25,15 +25,14 @@ import { loadPoorDaysOf } from '@/state/training';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, fonts } from '@/theme';
 
-function shortDate(iso: string) {
-  const d = new Date(iso);
-  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
+/** `2027-01-02`: a date always carries its year — the chart's ticks and the table's rows alike. */
 function fullDate(iso: string) {
   const d = new Date(iso);
-  return `${d.getFullYear()}-${shortDate(iso)}`;
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** The chart's tick labels are the same date: `2027-01-02`. */
+const shortDate = fullDate;
 
 type LoadedMetric = {
   results: SessionResult[];

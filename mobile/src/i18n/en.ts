@@ -1314,7 +1314,7 @@ export const en: Record<string, string> = {
   '偏低，建议补有氧基础': 'Low: build your aerobic base',
 
   // domain/dates.ts
-  '{m}/{d} 周{day}': '{day} {m}/{d}',
+  '{y}-{m}-{d} 周{day}': '{day} {y}-{m}-{d}',
   '开始时间按 18:30 这样填': 'Type the start time like 18:30',
 
   // domain/demos.ts
@@ -2502,8 +2502,8 @@ export const en: Record<string, string> = {
   '还没有记过任何一组': 'No sets logged yet',
   '在训练页把每组的重量和次数记下来，这里就会列出练过的动作和它们的变化。': 'Log each set’s weight and reps on the training tab and every exercise you have trained shows up here, with how it moved.',
   '选一个动作，看它在区间里的负重、次数和组数怎么变；跳高、跳远的动作还会画出高度和距离（cm）。': 'Pick an exercise to see its weight, reps and sets across the chosen stretch of days; a jump for height or distance is drawn in cm too.',
-  '练过的动作（{n} 个）': 'Exercises trained ({n})',
-  '按最近一次练排；数字是记过的全部日子、组数和最重的一组。': 'Most recently trained first; the numbers are all the days logged, the sets, and the heaviest set.',
+  '练过的动作（{n} 个）· 按最近一次练排；数字是记过的全部日子、组数和最重的一组。': 'Exercises trained ({n}) · most recently trained first; the numbers are all the days logged, the sets, and the heaviest set.',
+  '选一个动作（现在 {name}）': 'Pick an exercise (now {name})',
   '{days} 天 · {sets} 组 · 最近 {date}': '{days} days · {sets} sets · last {date}',
   '最重 {v} kg': 'heaviest {v} kg',
   '自重': 'Bodyweight',

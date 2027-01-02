@@ -64,7 +64,7 @@ export function TrendChart({
     }
     const targetY = targetValue != null ? top + (1 - (targetValue - min) / span) * innerH : 0;
     // Too many labels collide; show at most ~8 evenly spaced.
-    const every = Math.max(1, Math.ceil(n / 8));
+    const every = Math.max(1, Math.ceil(n / 5));
     return { top, innerH, coords, polylinePoints: polyParts.join(' '), targetY, every };
   }, [points, targetValue, width, height, showLabels]);
 
@@ -116,7 +116,8 @@ export function TrendChart({
               i % chart.every === 0 || i === chart.coords.length - 1 ? (
                 <View key={i} pointerEvents="none">
                   <Text style={[styles.value, { left: c.x - 24, top: c.y - 24 }]}>{points[i].display}</Text>
-                  <Text style={[styles.date, { left: c.x - 24, top: height - 26 }]}>{points[i].label}</Text>
+                  {/* The tick is a date with its year (2027-01-02): 60 wide, nudged in at either edge so it is not cut. */}
+                  <Text style={[styles.date, { left: Math.max(0, Math.min(width - 60, c.x - 30)), top: height - 26 }]}>{points[i].label}</Text>
                 </View>
               ) : null,
             )}
@@ -161,7 +162,7 @@ const styles = StyleSheet.create({
   value: { position: 'absolute', width: 48, textAlign: 'center', fontFamily: fonts.numeric, fontSize: 13, color: colors.textSoft, fontVariant: ['tabular-nums'] },
   // Its own paper under the text, so a dot or the curve that happens to run past it is not drawn on.
   target: { position: 'absolute', right: 8, fontFamily: fonts.numeric, fontSize: 12, color: colors.textSoft, fontVariant: ['tabular-nums'], backgroundColor: colors.surface, paddingHorizontal: 3, borderRadius: 4 },
-  date: { position: 'absolute', width: 48, textAlign: 'center', fontFamily: fonts.numeric, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
+  date: { position: 'absolute', width: 60, textAlign: 'center', fontFamily: fonts.numeric, fontSize: 12, color: colors.textMuted, fontVariant: ['tabular-nums'] },
   hit: { position: 'absolute', width: 32, height: 32, borderRadius: 16 },
   readout: { position: 'absolute', left: 10, top: 6, backgroundColor: colors.bg, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 2 },
   readoutText: { fontFamily: fonts.numeric, fontSize: 13, fontVariant: ['tabular-nums'] },

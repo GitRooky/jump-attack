@@ -41,6 +41,14 @@ async function press(root: ReactTestInstance, label: string) {
   );
 }
 
+/** Opens the picker and takes an exercise from the list it drops down. */
+async function pick(root: ReactTestInstance, name: string) {
+  await act(async () =>
+    root.find((n) => typeof n.props.onPress === 'function' && String(n.props.accessibilityLabel ?? '').startsWith('选一个动作（现在 ')).props.onPress(),
+  );
+  await press(root, name);
+}
+
 async function render(): Promise<ReactTestRenderer> {
   let r!: ReactTestRenderer;
   await act(async () => {
@@ -109,10 +117,10 @@ it('draws the height and the distance in cm beside the weight, reps and sets', a
 
 it('leaves a lift on its three lines, and gives a distance-only exercise no height one', async () => {
   const r = await render();
-  await press(r.root, '杠铃后蹲');
+  await pick(r.root, '杠铃后蹲');
   expect(texts(r.root)).toContain('杠铃后蹲 · 三个维度');
   expect(r.root.findAllByType(TrendChart)).toHaveLength(3);
-  await press(r.root, '跨步跳');
+  await pick(r.root, '跨步跳');
   const t = texts(r.root);
   expect(t).toContain('距离（当天最远，cm）');
   expect(t).not.toContain('高度（当天最高，cm）');

@@ -3,11 +3,20 @@ import { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Icon } from '@/components/Icon';
 import { PressScale } from '@/components/motion';
 import { TrendChart } from '@/components/TrendChart';
 import { Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
-import { exerciseSeries, exerciseTotals, exerciseUses, firstExerciseDate, type ExerciseDay, type ExerciseSetRow } from '@/domain/exerciseLoad';
+import {
+  exerciseSeries,
+  exerciseTotals,
+  exerciseUses,
+  firstExerciseDate,
+  type ExerciseDay,
+  type ExerciseSetRow,
+  type ExerciseUse,
+} from '@/domain/exerciseLoad';
 import { measureText } from '@/domain/measures';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -35,6 +44,15 @@ function points(days: ExerciseDay[], kind: Dimension) {
   });
 }
 
+/** What a picker row reads on its right: the heaviest set ever, plus a height or a distance when one was measured. */
+function rowText(u: ExerciseUse): string {
+  return (
+    (u.loadKg != null ? tr('最重 {v} kg', { v: decimal(u.loadKg, 1) }) : tr('自重')) +
+    (u.heightCm != null ? ` · ${measureText('height', u.heightCm)}` : '') +
+    (u.distanceCm != null ? ` · ${measureText('distance', u.distanceCm)}` : '')
+  );
+}
+
 /**
  * 动作负荷: every exercise the athlete has ever logged, most recently used first, and the one picked read across a
  * stretch of days on three lines — the heaviest set (kg), the day's reps and the day's sets — plus the height and
@@ -48,6 +66,8 @@ export default function ExerciseLoadScreen() {
   const today = todayISO();
   const [days, setDays] = useState<number | 'all'>(90);
   const [picked, setPicked] = useState<string | null>(null);
+  /** Whether the exercise picker's list is open: the rest of the exercises stay behind a tap. */
+  const [open, setOpen] = useState(false);
 
   const load = useCallback(() => cachedExerciseSets(db, current!.id, syncEpoch), [db, current, syncEpoch]);
   const { data, error, reload } = useAsyncLoad<ExerciseSetRow[]>({
@@ -89,15 +109,75 @@ export default function ExerciseLoadScreen() {
   }
 
   const name = uses.find((u) => u.code === selected)?.name ?? selected;
+  /** The exercise picked, with its own numbers: the picker's row reads them out. */
+  const chosen = uses.find((u) => u.code === selected) ?? uses[0];
   // 负重 / 次数 / 组数, plus the height and the distance when the exercise is measured over one (a jump, a bound).
   const measuredHeight = points(series, 'height').length > 0;
   const measuredDistance = points(series, 'distance').length > 0;
   const lineCount = 3 + (measuredHeight ? 1 : 0) + (measuredDistance ? 1 : 0);
 
+  // 选动作: one row for the exercise picked — its icon, its name, its own numbers — that opens the whole list on a tap,
+  // so a long history of exercises stays out of the way.
+  const picker = (
+    <Card style={{ gap: 0 }}>
+      <PressScale
+        scale={0.99}
+        accessibilityLabel={tr('选一个动作（现在 {name}）', { name })}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((v) => !v)}
+        style={styles.picker}
+      >
+        <View style={styles.tile}>
+          <Icon name="vbt" size={20} color={colors.rim} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={styles.useName}>{name}</Text>
+          {chosen && (
+            <Text style={text.caption}>
+              {tr('{days} 天 · {sets} 组 · 最近 {date}', { days: chosen.days, sets: chosen.sets, date: shortDate(chosen.lastDate) })}
+            </Text>
+          )}
+        </View>
+        {chosen && <Text style={styles.useLoad}>{rowText(chosen)}</Text>}
+        <Icon name={open ? 'chevronDown' : 'chevronRight'} size={18} color={colors.textMuted} />
+      </PressScale>
+
+      {open && (
+        <ScrollView style={styles.pickerList} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+          <Text style={text.caption}>
+            {tr('练过的动作（{n} 个）· 按最近一次练排；数字是记过的全部日子、组数和最重的一组。', { n: uses.length })}
+          </Text>
+          {uses.map((u) => (
+            <PressScale
+              key={u.code}
+              accessibilityLabel={u.name}
+              accessibilityState={{ selected: u.code === selected }}
+              onPress={() => {
+                setPicked(u.code);
+                setOpen(false);
+              }}
+              style={[styles.useRow, u.code === selected && styles.useRowSelected]}
+            >
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.useName}>{u.name}</Text>
+                <Text style={text.caption}>
+                  {tr('{days} 天 · {sets} 组 · 最近 {date}', { days: u.days, sets: u.sets, date: shortDate(u.lastDate) })}
+                </Text>
+              </View>
+              <Text style={styles.useLoad}>{rowText(u)}</Text>
+            </PressScale>
+          ))}
+        </ScrollView>
+      )}
+    </Card>
+  );
+
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text style={text.muted}>{tr('选一个动作，看它在区间里的负重、次数和组数怎么变；跳高、跳远的动作还会画出高度和距离（cm）。')}</Text>
+
+        {picker}
 
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('区间')}</Text>
@@ -107,32 +187,6 @@ export default function ExerciseLoadScreen() {
             ))}
           </View>
           <Text style={text.caption}>{tr('{from} – {to}', { from: shortDate(from), to: shortDate(today) })}</Text>
-        </Card>
-
-        <Card style={{ gap: 6 }}>
-          <Text style={text.section}>{tr('练过的动作（{n} 个）', { n: uses.length })}</Text>
-          <Text style={text.caption}>{tr('按最近一次练排；数字是记过的全部日子、组数和最重的一组。')}</Text>
-          {uses.map((u) => (
-            <PressScale
-              key={u.code}
-              accessibilityLabel={u.name}
-              accessibilityState={{ selected: u.code === selected }}
-              onPress={() => setPicked(u.code)}
-              style={[styles.useRow, u.code === selected && styles.useRowSelected]}
-            >
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.useName}>{u.name}</Text>
-                <Text style={text.caption}>
-                  {tr('{days} 天 · {sets} 组 · 最近 {date}', { days: u.days, sets: u.sets, date: shortDate(u.lastDate) })}
-                </Text>
-              </View>
-              <Text style={styles.useLoad}>
-                {u.loadKg != null ? tr('最重 {v} kg', { v: decimal(u.loadKg, 1) }) : tr('自重')}
-                {u.heightCm != null ? ` · ${measureText('height', u.heightCm)}` : ''}
-                {u.distanceCm != null ? ` · ${measureText('distance', u.distanceCm)}` : ''}
-              </Text>
-            </PressScale>
-          ))}
         </Card>
 
         <Card style={{ gap: 10 }}>
@@ -197,6 +251,9 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
   content: { padding: 16, gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  picker: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
+  tile: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F8E3D8' },
+  pickerList: { maxHeight: 340, marginTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider },
   useRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, paddingHorizontal: 10, borderRadius: 14, borderWidth: 1, borderColor: 'transparent' },
   useRowSelected: { borderColor: colors.accent, backgroundColor: colors.accentTile },
   useName: { color: colors.text, fontSize: 15, fontWeight: '600' },
