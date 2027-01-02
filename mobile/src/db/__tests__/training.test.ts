@@ -1,7 +1,7 @@
 import { migrate } from '../migrations';
 import { createAthlete } from '../repo';
 import { openMemoryDb } from '../testing/memoryDb';
-import { applyExerciseSwap, endPlan, finishWorkout, getActivePlan, getWorkout, lastLoads, lastPerformed, listReachDays, listSets, listWorkouts, logSet, setBlocks, setWorkoutReach, setWorkoutStartTime, startPlan, startWorkout, unlogSet } from '../training';
+import { applyExerciseSwap, endPlan, finishWorkout, getActivePlan, getWorkout, lastLoads, lastPerformed, listDaySets, listReachDays, listSets, listWorkouts, logSet, setBlocks, setWorkoutReach, setWorkoutStartTime, startPlan, startWorkout, unlogSet } from '../training';
 import { addVbtSet, getVbtTrial } from '../vbt';
 
 async function setup() {
@@ -58,14 +58,37 @@ describe('workouts and sets', () => {
     await logSet(db, w.id, { exercise_code: 'squat_jump', set_no: 1, reps: 5, load_kg: null, rpe: null });
     await unlogSet(db, w.id, 'squat_jump', 1);
     expect(await listSets(db, w.id)).toEqual([
-      { exercise_code: 'back_squat', set_no: 1, reps: 4, load_kg: 102.5, rpe: 8, mean_velocity: null },
-      { exercise_code: 'back_squat', set_no: 2, reps: 5, load_kg: 105, rpe: 8, mean_velocity: null },
+      { exercise_code: 'back_squat', set_no: 1, reps: 4, load_kg: 102.5, rpe: 8, mean_velocity: null, height_cm: null, distance_cm: null },
+      { exercise_code: 'back_squat', set_no: 2, reps: 5, load_kg: 105, rpe: 8, mean_velocity: null, height_cm: null, distance_cm: null },
     ]);
     expect(await lastLoads(db, 1)).toEqual({ back_squat: 105 });
 
     await finishWorkout(db, w.id);
     const [done] = await listWorkouts(db, planId);
     expect(done.finishedAt).not.toBeNull();
+  });
+
+  it('keeps the height or the distance a set was done over, in cm', async () => {
+    const db = await setup();
+    const planId = await startPlan(db, 1, settings);
+    const w = await startWorkout(db, { planId, date: '2026-12-24', sessionCode: 'B', readiness: 'ready', cmjDrop: null, adjustments: [] });
+    // A box jump over 30 inches, a bound for 2.5 m, and a lift with neither.
+    await logSet(db, w.id, { exercise_code: 'box_jump', set_no: 1, reps: 5, load_kg: null, rpe: null, height_cm: 76.2 });
+    await logSet(db, w.id, { exercise_code: 'box_jump', set_no: 2, reps: 5, load_kg: null, rpe: null, height_cm: 91.4 });
+    await logSet(db, w.id, { exercise_code: 'bound', set_no: 1, reps: 6, load_kg: null, rpe: null, distance_cm: 250 });
+    await logSet(db, w.id, { exercise_code: 'back_squat', set_no: 1, reps: 5, load_kg: 100, rpe: 8 });
+    const sets = await listSets(db, w.id);
+    expect(sets.map((s) => [s.exercise_code, s.set_no, s.height_cm, s.distance_cm])).toEqual([
+      ['back_squat', 1, null, null],
+      ['bound', 1, null, 250],
+      ['box_jump', 1, 76.2, null],
+      ['box_jump', 2, 91.4, null],
+    ]);
+    // The day's sets come back the same way.
+    expect((await listDaySets(db, 1, '2026-12-24')).map((s) => s.height_cm ?? s.distance_cm)).toEqual([null, 250, 76.2, 91.4]);
+    // Re-logging a set without a height puts it back to none.
+    await logSet(db, w.id, { exercise_code: 'box_jump', set_no: 1, reps: 5, load_kg: null, rpe: null });
+    expect((await listSets(db, w.id)).find((s) => s.exercise_code === 'box_jump' && s.set_no === 1)?.height_cm).toBeNull();
   });
 
   it('links a workout set to a tracked VBT trial with its trajectory', async () => {
@@ -173,8 +196,8 @@ describe('workouts and sets', () => {
     expect(await applyExerciseSwap(db, w.id, 'back_squat', 'back_squat', 'smith_squat')).toEqual({ ok: true });
     expect((await getWorkout(db, planId, '2026-10-26'))?.swaps).toEqual({ back_squat: 'smith_squat' });
     expect(await listSets(db, w.id)).toEqual([
-      { exercise_code: 'smith_squat', set_no: 1, reps: 3, load_kg: 100, rpe: 8, mean_velocity: 0.55 },
-      { exercise_code: 'squat_jump', set_no: 1, reps: 5, load_kg: null, rpe: null, mean_velocity: null },
+      { exercise_code: 'smith_squat', set_no: 1, reps: 3, load_kg: 100, rpe: 8, mean_velocity: 0.55, height_cm: null, distance_cm: null },
+      { exercise_code: 'squat_jump', set_no: 1, reps: 5, load_kg: null, rpe: null, mean_velocity: null, height_cm: null, distance_cm: null },
     ]);
 
     // The alternate already has a set: leave both logs where they are.

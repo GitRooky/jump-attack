@@ -22,10 +22,18 @@ export async function loadTrainingLoads(db: SQLiteDatabase, athleteId: number): 
   ];
 }
 
-/** Every logged set, for the 动作负荷 screen: one exercise's weight, reps and sets across days. */
+/** Every logged set, for the 动作负荷 screen: one exercise's weight, reps, sets and height / distance across days. */
 export async function loadExerciseSets(db: SQLiteDatabase, athleteId: number): Promise<ExerciseSetRow[]> {
   const rows = await listExerciseSets(db, athleteId);
-  return rows.map((r) => ({ date: r.date, templateCode: r.template_code, code: r.exercise_code, reps: r.reps, loadKg: r.load_kg }));
+  return rows.map((r) => ({
+    date: r.date,
+    templateCode: r.template_code,
+    code: r.exercise_code,
+    reps: r.reps,
+    loadKg: r.load_kg,
+    heightCm: r.height_cm,
+    distanceCm: r.distance_cm,
+  }));
 }
 
 export type LoadCurves = {

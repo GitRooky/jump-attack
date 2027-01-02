@@ -268,7 +268,7 @@ export async function listReachDays(db: SQLiteDatabase, athleteId: number): Prom
 
 export async function listSets(db: SQLiteDatabase, workoutId: number): Promise<LoggedSet[]> {
   const rows = await db.getAllAsync<LoggedSet & { trial_id: number | null }>(
-    'SELECT exercise_code, set_no, reps, load_kg, rpe, mean_velocity, trial_id FROM set_log WHERE workout_id = ? ORDER BY exercise_code, set_no',
+    'SELECT exercise_code, set_no, reps, load_kg, rpe, mean_velocity, trial_id, height_cm, distance_cm FROM set_log WHERE workout_id = ? ORDER BY exercise_code, set_no',
     workoutId,
   );
   return rows.map(({ trial_id, ...rest }) => (trial_id != null ? { ...rest, trial_id } : rest));
@@ -277,7 +277,7 @@ export async function listSets(db: SQLiteDatabase, workoutId: number): Promise<L
 /** The sets logged on a day (on its workout), by exercise; empty when the day has no workout or no sets. */
 export async function listDaySets(db: SQLiteDatabase, athleteId: number, date: ISODate): Promise<LoggedSet[]> {
   const rows = await db.getAllAsync<LoggedSet & { trial_id: number | null }>(
-    `SELECT s.exercise_code, s.set_no, s.reps, s.load_kg, s.rpe, s.mean_velocity, s.trial_id
+    `SELECT s.exercise_code, s.set_no, s.reps, s.load_kg, s.rpe, s.mean_velocity, s.trial_id, s.height_cm, s.distance_cm
      FROM set_log s JOIN workout w ON w.id = s.workout_id JOIN plan p ON p.id = w.plan_id
      WHERE p.athlete_id = ? AND w.date = ?
      ORDER BY s.exercise_code, s.set_no`,
@@ -291,9 +291,12 @@ export async function listDaySets(db: SQLiteDatabase, athleteId: number, date: I
 export async function logSet(db: SQLiteDatabase, workoutId: number, s: LoggedSet): Promise<void> {
   await withWriteTx(db, async () => {
     await db.runAsync(
-      `INSERT INTO set_log (workout_id, exercise_code, set_no, reps, load_kg, rpe, mean_velocity, trial_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO set_log (workout_id, exercise_code, set_no, reps, load_kg, rpe, mean_velocity, trial_id, height_cm, distance_cm)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (workout_id, exercise_code, set_no) DO UPDATE SET
-         reps = excluded.reps, load_kg = excluded.load_kg, rpe = excluded.rpe, mean_velocity = excluded.mean_velocity, trial_id = COALESCE(excluded.trial_id, set_log.trial_id)`,
+         reps = excluded.reps, load_kg = excluded.load_kg, rpe = excluded.rpe, mean_velocity = excluded.mean_velocity,
+         trial_id = COALESCE(excluded.trial_id, set_log.trial_id),
+         height_cm = excluded.height_cm, distance_cm = excluded.distance_cm`,
       workoutId,
       s.exercise_code,
       s.set_no,
@@ -302,6 +305,8 @@ export async function logSet(db: SQLiteDatabase, workoutId: number, s: LoggedSet
       s.rpe,
       s.mean_velocity ?? null,
       s.trial_id ?? null,
+      s.height_cm ?? null,
+      s.distance_cm ?? null,
     );
   });
 }

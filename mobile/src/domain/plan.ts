@@ -423,9 +423,13 @@ export function loadText(kg: number | null): string {
   return kg != null ? `${kg} kg` : tr('自重');
 }
 
-/** A prescription with its load: "4 × 5 · 60 kg" or "3 × 30 秒 · 自重". Read off the logged sets, like 动作负荷. */
-export function formatItem(p: Prescription, loadKg: number | null): string {
-  return `${formatPrescription(p)} · ${loadText(loadKg)}`;
+/**
+ * A prescription with its load: "4 × 5 · 60 kg" or "3 × 30 秒 · 自重". Read off the logged sets, like 动作负荷. An
+ * item measured over a height or a distance (a jump for height, a bound) says that too: "3 × 5 · 自重 · 高度 312 cm".
+ */
+export function formatItem(p: Prescription, loadKg: number | null, measure?: string | null): string {
+  const base = `${formatPrescription(p)} · ${loadText(loadKg)}`;
+  return measure ? `${base} · ${measure}` : base;
 }
 
 export type LoggedSet = {
@@ -438,6 +442,10 @@ export type LoggedSet = {
   mean_velocity?: number | null;
   /** Linked VBT trial id when the set was filmed and tracked from video. */
   trial_id?: number | null;
+  /** Height the set was done over, cm (a touch target, a box); null when the item involves none. */
+  height_cm?: number | null;
+  /** Distance the set was done over, cm; null when the item involves none. */
+  distance_cm?: number | null;
 };
 
 export type WorkoutSummary = { setsDone: number; setsPlanned: number; jumps: number; volumeKg: number };

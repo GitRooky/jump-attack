@@ -281,6 +281,12 @@ const MIGRATIONS: string[] = [
   ALTER TABLE day_session ADD COLUMN rpe REAL;
   ALTER TABLE day_session ADD COLUMN minutes REAL;
   `,
+  `
+  -- 高度 / 距离 a set was done over, in cm (domain/measures.ts): a jump for height or for distance, typed in cm or
+  -- inches and stored in cm. Null on both is the default — the item involves neither, like a squat.
+  ALTER TABLE set_log ADD COLUMN height_cm REAL;
+  ALTER TABLE set_log ADD COLUMN distance_cm REAL;
+  `,
 ];
 
 /**

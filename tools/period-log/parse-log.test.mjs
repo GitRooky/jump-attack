@@ -5,7 +5,7 @@ import test from 'node:test';
 import { buildTables, lettersFor, mergeOcr, prescriptionFor, reachFor } from './build-backup.mjs';
 import { codeFor } from './exercise-codes.mjs';
 import { parseLoadCell, parseOcrFile, parseSetsCell } from './parse-ocr.mjs';
-import { cleanNote, parseExercise, parseInjury, parseLog, parseTests, sleepHours, toMinutes } from './parse-log.mjs';
+import { cleanNote, parseDistanceCm, parseExercise, parseHeights, parseInjury, parseLog, parseTests, sleepHours, toMinutes } from './parse-log.mjs';
 
 test('an exercise line reads sets, reps, per side and the load', () => {
   assert.deepEqual(parseExercise('高拉 4x5 60kg'), { name: '高拉', sets: 4, reps: 5, seconds: undefined, perSide: false, loadKg: 60, note: undefined });
@@ -336,4 +336,78 @@ test('the jumps a sheet measures go to the app metrics, not to the body-test she
   ]);
   // EUR is worked out by the diagnosis off cmj and sj, so nothing named bt_eur is stored.
   assert.equal(tables.body_test.some((r) => r.metric === 'bt_eur'), false);
+});
+
+test('a height typed on a jump line is read off it, in cm or inches', () => {
+  // "A 两步跳 3x5 312cm": the height the jump was done over, no longer part of the cue.
+  assert.deepEqual(parseHeights('312cm'), { heightCm: 312, setHeights: null });
+  assert.equal(parseExercise('A 两步跳 3x5 312cm').heightCm, 312);
+  assert.equal(parseExercise('A 两步跳 3x5 312cm').note, undefined);
+  // Inches are converted: 30 in = 76.2 cm.
+  assert.equal(parseHeights('30inch').heightCm, 76.2);
+  const inches = parseExercise('B2 两步跳 3x3 30inch 注意右腿蹬出去 距离2.5m左右');
+  assert.deepEqual([inches.heightCm, inches.distanceCm, inches.note], [76.2, 250, '注意右腿蹬出去']);
+  // A height per set: "3步跳 4x6 30inches 1set/ 36inches 3sets".
+  const perSet = parseExercise('3步跳 4x6 30inches 1set/ 36inches 3sets');
+  assert.deepEqual(perSet.setHeights, [76.2, 91.4, 91.4, 91.4]);
+  // Nothing that is not a plausible height becomes one, and a lift has neither height nor distance.
+  assert.deepEqual(parseHeights('箱高 8cm'), { heightCm: null, setHeights: null });
+  const lift = parseExercise('深蹲 3x5 100kg');
+  assert.deepEqual([lift.heightCm, lift.distanceCm, lift.setHeights], [undefined, undefined, undefined]);
+  assert.equal(parseDistanceCm('距离2.5m左右'), 250);
+  assert.equal(parseDistanceCm('距离 300'), null); // 300 m is no jump
+  assert.equal(parseDistanceCm('240cm'), null); // no 距离 / 远度 in front of it: not a distance
+  // What is read out does not stay in the cue.
+  assert.equal(perSet.note, undefined);
+});
+
+test('the sets carry the height and the distance into set_log, in cm', () => {
+  const day = {
+    date: '2026-12-15',
+    dayNo: 50,
+    rest: false,
+    deload: false,
+    sessions: [
+      {
+        part: null,
+        items: [
+          { name: '两步跳', sets: 2, reps: 5, loadKg: null, heightCm: 312, note: undefined },
+          { name: '3步跳', sets: 4, reps: 6, loadKg: null, heightCm: 76.2, setHeights: [76.2, 91.4, 91.4, 91.4], note: undefined },
+          { name: '跨步跳', sets: 2, reps: 5, loadKg: null, distanceCm: 250, note: undefined },
+          { name: '深蹲', sets: 2, reps: 5, loadKg: 100, note: undefined },
+        ],
+        notes: [],
+        rpe: 4,
+        minutes: 60,
+      },
+    ],
+    injuries: [],
+    sleepH: null,
+    sleepQuality: null,
+    bodyKg: null,
+    notes: [],
+    tests: [],
+    block: null,
+  };
+  const rows = buildTables([day]).set_log;
+  const of = (code) => rows.filter((r) => r.exercise_code === code).map((r) => [r.set_no, r.height_cm, r.distance_cm]);
+  assert.deepEqual(of('两步跳'), [
+    [1, 312, null],
+    [2, 312, null],
+  ]);
+  // One height per set where the line gave them; a distance, and a lift with neither.
+  assert.deepEqual(of('3步跳'), [
+    [1, 76.2, null],
+    [2, 91.4, null],
+    [3, 91.4, null],
+    [4, 91.4, null],
+  ]);
+  assert.deepEqual(of('bound'), [
+    [1, null, 250],
+    [2, null, 250],
+  ]);
+  assert.deepEqual(of('back_squat'), [
+    [1, null, null],
+    [2, null, null],
+  ]);
 });

@@ -182,9 +182,19 @@ export async function listLoggedSets(db: SQLiteDatabase, athleteId: number): Pro
 export async function listExerciseSets(
   db: SQLiteDatabase,
   athleteId: number,
-): Promise<{ date: ISODate; template_code: string; exercise_code: string; reps: number; load_kg: number | null }[]> {
+): Promise<
+  {
+    date: ISODate;
+    template_code: string;
+    exercise_code: string;
+    reps: number;
+    load_kg: number | null;
+    height_cm: number | null;
+    distance_cm: number | null;
+  }[]
+> {
   return db.getAllAsync(
-    `SELECT w.date, p.template_code, l.exercise_code, l.reps, l.load_kg
+    `SELECT w.date, p.template_code, l.exercise_code, l.reps, l.load_kg, l.height_cm, l.distance_cm
      FROM set_log l JOIN workout w ON w.id = l.workout_id JOIN plan p ON p.id = w.plan_id
      WHERE p.athlete_id = ?
      ORDER BY w.date, l.set_no, l.id`,
