@@ -1,4 +1,5 @@
-import { EXERCISES, exerciseDef, fromLibrary, groupLetter } from '../exercises';
+import { EXERCISES, CUSTOM_NAME_MAX, canToggleLoad, customItem, exerciseByName, exerciseDef, fromLibrary, groupLetter } from '../exercises';
+import { isLoaded } from '../plan';
 import { BLOCK_PLAN_CODE, exerciseIn } from '../templates';
 
 describe('the exercise library', () => {
@@ -27,6 +28,30 @@ describe('the exercise library', () => {
 
   it('numbers a hand-picked session A, B, C …', () => {
     expect([0, 1, 25, 26].map(groupLetter)).toEqual(['A', 'B', 'Z', 'A']);
+  });
+
+  it('turns a name of the athlete’s own into an item of its own, bodyweight unless it takes a weight', () => {
+    // The name is the code, so the set log, 动作负荷 and the history all read it by that name.
+    expect(customItem('  地雷杆侧向弓步  ')).toEqual({ code: '地雷杆侧向弓步', name: '地雷杆侧向弓步', kind: 'accessory', sets: 3, reps: 8 });
+    expect(customItem('Keiser 小腿推', { loaded: true })).toMatchObject({ code: 'Keiser 小腿推', kind: 'accessory', loaded: true });
+    expect(customItem('Keiser 小腿推', { loaded: true, sets: 4, reps: 10 })).toMatchObject({ sets: 4, reps: 10 });
+    expect(isLoaded(customItem('地雷杆侧向弓步')!)).toBe(false);
+    expect(isLoaded(customItem('Keiser 小腿推', { loaded: true })!)).toBe(true);
+    expect(customItem('   ')).toBeNull();
+    // A name that is far too long is cut to what a row can hold.
+    expect(customItem('x'.repeat(80))!.code).toHaveLength(CUSTOM_NAME_MAX);
+
+    // A name the library already has is that exercise, so one log and one demo serve both.
+    expect(customItem('杠铃后蹲')).toMatchObject({ code: 'back_squat', kind: 'strength', loaded: true });
+    expect(customItem('back_squat')).toMatchObject({ code: 'back_squat' });
+    expect(customItem('POGO 跳')).toMatchObject({ code: 'pogo' });
+    expect(exerciseByName('no such exercise')).toBeUndefined();
+  });
+
+  it('lets anything but a strength lift be switched between bodyweight and loaded', () => {
+    expect(canToggleLoad(exerciseDef('back_squat')!)).toBe(false);
+    expect(canToggleLoad(exerciseDef('squat_jump')!)).toBe(true);
+    expect(canToggleLoad(customItem('地雷杆侧向弓步')!)).toBe(true);
   });
 
   it('answers for an exercise no template has, so its jumps still count', () => {

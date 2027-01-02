@@ -35,9 +35,27 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   return <View style={[styles.card, style]}>{children}</View>;
 }
 
-export function Chip({ label, selected, onPress, color = colors.accent }: { label: string; selected: boolean; onPress: () => void; color?: string }) {
+export function Chip({
+  label,
+  selected,
+  onPress,
+  color = colors.accent,
+  accessibilityLabel,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  color?: string;
+  /** What VoiceOver reads when the label alone does not say which row the chip belongs to. */
+  accessibilityLabel?: string;
+}) {
   return (
-    <PressScale accessibilityState={{ selected }} onPress={onPress} style={[styles.chip, selected && { backgroundColor: color, borderColor: color }]}>
+    <PressScale
+      accessibilityState={{ selected }}
+      accessibilityLabel={accessibilityLabel ?? label}
+      onPress={onPress}
+      style={[styles.chip, selected && { backgroundColor: color, borderColor: color }]}
+    >
       <Text style={[styles.chipLabel, { color: selected ? colors.onAccent : colors.textMuted }]}>{label}</Text>
     </PressScale>
   );

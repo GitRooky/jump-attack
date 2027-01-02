@@ -7,8 +7,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
 import { deleteDaySession, listDaySessions, saveDaySession, saveSessionTemplate } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
-import { EXERCISES, fromLibrary, type ExerciseDef } from '@/domain/exercises';
-import { formatPrescription, planDay, type Prescription } from '@/domain/plan';
+import { EXERCISES, canToggleLoad, customItem, fromLibrary, type ExerciseDef } from '@/domain/exercises';
+import { formatPrescription, isLoaded, planDay, type Prescription } from '@/domain/plan';
 import { SESSION_LETTERS, asDaySession, groupLabels, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
@@ -30,6 +30,9 @@ export default function SessionEdit() {
   const { current } = useAthlete();
   const [saving, setSaving] = useState(false);
   const [query, setQuery] = useState('');
+  // 自己加一个动作: the library is a fixed list; a name of one's own becomes an item of its own (domain/exercises.ts).
+  const [custom, setCustom] = useState('');
+  const [customLoaded, setCustomLoaded] = useState(false);
   const [picking, setPicking] = useState(false);
   const [edited, setEdited] = useState<Draft | null>(null);
 
@@ -123,6 +126,35 @@ export default function SessionEdit() {
 
   function removeItem(index: number) {
     setDraft((cur) => ({ ...cur, items: cur.items.filter((_, i) => i !== index) }));
+  }
+
+  /** 自己加一个动作: whatever the library does not have, by the name the athlete writes. */
+  function addCustomItem() {
+    if (custom.trim() === '') {
+      Alert.alert(tr('给这个动作起个名字'), tr('写一个动作库里没有的名字，比如「地雷杆侧向弓步」。'));
+      return;
+    }
+    const preset = customItem(custom, { loaded: customLoaded });
+    if (!preset) return;
+    if (draft.items.some((p) => p.code === preset.code)) {
+      Alert.alert(tr('这个动作已经在这节课里'), tr('同一个动作一天只排一次，组数改一下就行。'));
+      return;
+    }
+    if (taken.includes(preset.code)) {
+      Alert.alert(tr('今天另一节课已经有这个动作'), tr('同一个动作一天只排一次：把它加到那节课里，或者从那边删掉再来。'));
+      return;
+    }
+    setDraft((cur) => ({ ...cur, items: [...cur.items, { ...preset, group: nextGroupLetter(cur.items) }] }));
+    setCustom('');
+    setCustomLoaded(false);
+  }
+
+  /** 负重 / 自重: a lift always takes a bar, everything else can go either way. */
+  function toggleLoad(index: number) {
+    setDraft((cur) => ({
+      ...cur,
+      items: cur.items.map((p, i) => (i === index && canToggleLoad(p) ? { ...p, loaded: isLoaded(p) ? undefined : true } : p)),
+    }));
   }
 
   /** Writes the day's session; null when the session can't be saved yet. */
@@ -222,7 +254,17 @@ export default function SessionEdit() {
                 <Text style={text.body}>
                   {labels.get(p.code) ?? p.group ?? ''} · {p.name}
                 </Text>
-                <Text style={text.caption}>{formatPrescription(p)}</Text>
+                <View style={styles.captionRow}>
+                  <Text style={text.caption}>{formatPrescription(p)}</Text>
+                  {canToggleLoad(p) && (
+                    <Chip
+                      label={isLoaded(p) ? tr('负重') : tr('自重 bw')}
+                      selected={isLoaded(p)}
+                      accessibilityLabel={tr('{name} 负重', { name: p.name })}
+                      onPress={() => toggleLoad(i)}
+                    />
+                  )}
+                </View>
               </View>
               <TextInput
                 value={String(p.sets)}
@@ -263,6 +305,25 @@ export default function SessionEdit() {
               accessibilityLabel={tr('搜动作')}
               style={styles.search}
             />
+            <Text style={text.section}>{tr('自己加一个动作')}</Text>
+            <TextInput
+              value={custom}
+              onChangeText={setCustom}
+              placeholder={tr('动作名，比如「地雷杆侧向弓步」')}
+              placeholderTextColor={colors.textFaint}
+              accessibilityLabel={tr('自定义动作名')}
+              style={styles.search}
+            />
+            <View style={styles.customRow}>
+              <Chip label={tr('自重 bw')} selected={!customLoaded} accessibilityLabel={tr('新动作自重')} onPress={() => setCustomLoaded(false)} />
+              <Chip label={tr('负重')} selected={customLoaded} accessibilityLabel={tr('新动作负重')} onPress={() => setCustomLoaded(true)} />
+              <Pressable accessibilityRole="button" accessibilityLabel={tr('加入自定义动作')} onPress={addCustomItem} hitSlop={8} style={styles.customAdd}>
+                <Text style={styles.plus}>{tr('加入')}</Text>
+              </Pressable>
+            </View>
+            <Text style={text.caption}>
+              {tr('动作库里没有的就自己起个名字加进来；选「负重」的，记到组里时填 kg，重量会画进「动作负荷」里。')}
+            </Text>
             {matches.map((def) => {
               const inThis = draft.items.some((p) => p.code === def.code);
               const elsewhere = taken.includes(def.code);
@@ -300,6 +361,9 @@ const styles = StyleSheet.create({
   focus: { color: colors.text, fontSize: 15, paddingVertical: 6 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
   num: { color: colors.text, fontSize: 16, width: 40, textAlign: 'center', paddingVertical: 4 },
+  captionRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  customAdd: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 4 },
   remove: { color: colors.warn, fontSize: 13 },
   actions: { flexDirection: 'row', gap: 10 },
   search: { color: colors.text, fontSize: 15, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },

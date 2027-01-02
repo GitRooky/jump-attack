@@ -3,6 +3,7 @@
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
 
+import { Chip } from '@/components/ui';
 import { migrate } from '@/db/migrations';
 import { getWorkout, startPlan, startWorkout } from '@/db/training';
 import { openMemoryDb } from '@/db/testing/memoryDb';
@@ -42,6 +43,9 @@ function texts(root: ReactTestInstance): string {
 }
 
 const byLabel = (root: ReactTestInstance, label: string) => root.find((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === label);
+
+/** The chip that says whether an item takes a weight, and a tap on it. */
+const loadChip = (root: ReactTestInstance, label: string) => root.findAllByType(Chip).find((c) => c.props.accessibilityLabel === label)!;
 
 const mounted: ReactTestRenderer[] = [];
 
@@ -98,3 +102,38 @@ it('lists the library alphabetically and saves the exercises the athlete picks',
   expect(picked.map((p) => p.group)).toEqual(picked.map((_, i) => String.fromCharCode(65 + i)));
   expect(mockRouter.back).toHaveBeenCalled();
 });
+
+it('adds an exercise of the athlete’s own, and switches any item between bodyweight and loaded', async () => {
+  // Its own day, so what the test above saved is not in it: Wednesday is session B of the plan.
+  const plan = await mockDb.getFirstAsync<{ id: number }>('SELECT id FROM plan');
+  const day = '2026-10-21';
+  await startWorkout(mockDb, { planId: plan!.id, date: day, sessionCode: 'B', readiness: 'ready', cmjDrop: null, adjustments: [] });
+  mockParams = { date: day };
+  const r = await render(<WorkoutItems />);
+
+  // 自己加一个动作: a name the library does not have, taking a weight, typed in one go.
+  const name = r.root.find((n) => n.props.accessibilityLabel === '自定义动作名' && typeof n.props.onChangeText === 'function');
+  await act(async () => name.props.onChangeText('地雷杆侧向弓步'));
+  await act(async () => byLabel(r.root, '新动作负重').props.onPress());
+  await act(async () => byLabel(r.root, '加入自定义动作').props.onPress());
+  expect(texts(r.root)).toContain('地雷杆侧向弓步');
+  // It lands in the session with the load on, and its own switch says so.
+  expect(loadChip(r.root, '地雷杆侧向弓步 负重').props.selected).toBe(true);
+
+  // Pogo 跳 is bodyweight in the library; switched on, it takes a weight.
+  expect(loadChip(r.root, 'Pogo 跳 负重').props.selected).toBe(false);
+  await act(async () => loadChip(r.root, 'Pogo 跳 负重').props.onPress());
+  expect(loadChip(r.root, 'Pogo 跳 负重').props.selected).toBe(true);
+
+  await act(async () =>
+    r.root.find((n) => typeof n.props.onPress === 'function' && n.findAllByType(Text).some((t) => t.props.children === '保存训练项')).props.onPress(),
+  );
+  await act(async () => {});
+
+  const picked = (await getWorkout(mockDb, plan!.id, day))!.items!;
+  expect(picked.find((p) => p.code === '地雷杆侧向弓步')).toMatchObject({ name: '地雷杆侧向弓步', kind: 'accessory', sets: 3, reps: 8, loaded: true });
+  expect(picked.find((p) => p.code === 'pogo')).toMatchObject({ loaded: true });
+  expect(picked.map((p) => p.group)).toEqual(picked.map((_, i) => String.fromCharCode(65 + i)));
+  mockParams = { date: today };
+});
+

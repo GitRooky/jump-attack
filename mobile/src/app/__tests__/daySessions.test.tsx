@@ -4,6 +4,7 @@ import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'rea
 import { Alert, Text, TextInput } from 'react-native';
 
 import { migrate } from '@/db/migrations';
+import { Chip } from '@/components/ui';
 import { listDaySessions, listSessionTemplates, saveDaySession, saveSessionTemplate } from '@/db/sessions';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { startPlan } from '@/db/training';
@@ -203,3 +204,27 @@ it('edits one session’s content: sets, a block letter and a new exercise from 
   expect(mockRouter.back).toHaveBeenCalled();
   await act(async () => r.unmount());
 });
+
+it('adds an exercise of the athlete’s own to a session, taking a weight', async () => {
+  // Sunday: a rest day of the plan, so the day holds only the session written here.
+  const sunday = addDays(today, 5);
+  mockParams = { date: sunday, fresh: '1' };
+  const r = await render(<SessionEdit />);
+  await act(async () => pressableWithText(r.root, '＋ 加动作').props.onPress());
+  const name = r.root.find((n) => n.props.accessibilityLabel === '自定义动作名' && typeof n.props.onChangeText === 'function');
+  await act(async () => name.props.onChangeText('Keiser 小腿推'));
+  await act(async () => byLabel(r.root, '新动作负重').props.onPress());
+  await act(async () => byLabel(r.root, '加入自定义动作').props.onPress());
+  // The row carries the load switch, so the weight is typed in when the sets are logged.
+  expect(r.root.findAllByType(Chip).find((c) => c.props.accessibilityLabel === 'Keiser 小腿推 负重')!.props.selected).toBe(true);
+
+  await act(async () => pressableWithText(r.root, '保存').props.onPress());
+  await act(async () => {});
+  const day = await listDaySessions(mockDb, 1, sunday);
+  expect(day).toHaveLength(1);
+  expect(day[0].items).toEqual([
+    expect.objectContaining({ code: 'Keiser 小腿推', name: 'Keiser 小腿推', kind: 'accessory', sets: 3, reps: 8, loaded: true, group: 'A' }),
+  ]);
+  await act(async () => r.unmount());
+});
+
