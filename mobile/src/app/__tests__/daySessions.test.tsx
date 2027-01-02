@@ -5,6 +5,7 @@ import { Alert, Text, TextInput } from 'react-native';
 
 import { migrate } from '@/db/migrations';
 import { Chip } from '@/components/ui';
+import { listSessionLoads } from '@/db/load';
 import { listDaySessions, listSessionTemplates, saveDaySession, saveSessionTemplate } from '@/db/sessions';
 import { openMemoryDb } from '@/db/testing/memoryDb';
 import { startPlan } from '@/db/training';
@@ -225,6 +226,29 @@ it('adds an exercise of the athlete’s own to a session, taking a weight', asyn
   expect(day[0].items).toEqual([
     expect.objectContaining({ code: 'Keiser 小腿推', name: 'Keiser 小腿推', kind: 'accessory', sets: 3, reps: 8, loaded: true, group: 'A' }),
   ]);
+  await act(async () => r.unmount());
+});
+
+
+it('changes a session’s RPE and minutes from the editor, and the day’s load follows', async () => {
+  const rows = await listDaySessions(mockDb, 1, today);
+  const target = rows[0];
+  mockParams = { date: today, id: String(target.id) };
+  const r = await render(<SessionEdit />);
+
+  // The session's own load: the same 0–10 scale and minutes box the workout screen asks with, here any time.
+  await act(async () =>
+    r.root.find((n) => typeof n.props.onPress === 'function' && n.props.accessibilityLabel === '整节课多累（RPE） 8 分').props.onPress(),
+  );
+  const minutes = r.root.findAll((n) => n.type === TextInput && n.props.accessibilityLabel === '这节课的训练时长（分钟）')[0];
+  await act(async () => minutes.props.onChangeText('55'));
+  expect(texts(r.root)).toContain('这节负荷 440（RPE × 分钟）');
+
+  await act(async () => pressableWithText(r.root, '保存').props.onPress());
+  await act(async () => {});
+  expect((await listDaySessions(mockDb, 1, today)).find((s) => s.id === target.id)).toMatchObject({ rpe: 8, minutes: 55 });
+  // 登记每日负荷 and the load curves read the same row.
+  expect((await listSessionLoads(mockDb, 1)).find((l) => l.date === today)).toMatchObject({ rpe: 8, minutes: 55 });
   await act(async () => r.unmount());
 });
 

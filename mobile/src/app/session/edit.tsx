@@ -5,9 +5,11 @@ import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Button, Card, Chip, LoadFailed, Loading } from '@/components/ui';
+import { ScoreScale } from '@/components/ScoreScale';
 import { deleteDaySession, listDaySessions, saveDaySession, saveSessionTemplate } from '@/db/sessions';
 import { parseNumber } from '@/domain/entry';
 import { EXERCISES, canToggleLoad, customItem, fromLibrary, type ExerciseDef } from '@/domain/exercises';
+import { sessionLoad } from '@/domain/load';
 import { formatPrescription, isLoaded, planDay, type Prescription } from '@/domain/plan';
 import { SESSION_LETTERS, asDaySession, groupLabels, nextGroupLetter, sessionProblem, type SessionDef } from '@/domain/sessionPlan';
 import { tr } from '@/i18n';
@@ -17,7 +19,7 @@ import { loadTraining } from '@/state/training';
 import { useAsyncLoad } from '@/state/useAsyncLoad';
 import { colors, text } from '@/theme';
 
-type Draft = { name: string; focus: string; items: Prescription[] };
+type Draft = { name: string; focus: string; items: Prescription[]; rpe: number | null; minutes: number | null };
 
 /**
  * 一节课的内容: its name, what it trains, and its exercises — each in a 环节 block (A, B, C …), so an exercise reads
@@ -51,7 +53,13 @@ export default function SessionEdit() {
       seed = planned && planned.goal !== 'test' ? asDaySession(planned.session) : null;
     }
     return {
-      draft: { name: row?.name ?? tr('第 {n} 节课', { n: rows.length + 1 }), focus: row?.focus ?? '', items: row?.items ?? [] },
+      draft: {
+        name: row?.name ?? tr('第 {n} 节课', { n: rows.length + 1 }),
+        focus: row?.focus ?? '',
+        items: row?.items ?? [],
+        rpe: row?.rpe ?? null,
+        minutes: row?.minutes ?? null,
+      },
       taken,
       seed,
     };
@@ -171,6 +179,8 @@ export default function SessionEdit() {
       name: draft.name.trim(),
       focus: draft.focus.trim(),
       items: draft.items,
+      rpe: draft.rpe,
+      minutes: draft.minutes,
     });
   }
 
@@ -242,6 +252,33 @@ export default function SessionEdit() {
           <Text style={text.caption}>
             {tr('点字母换环节：同一个环节里的动作编号 A1、A2，下一个环节 B1、B2。一天可以排好几节课。')}
           </Text>
+        </Card>
+
+        <Card style={{ gap: 10 }}>
+          <Text style={text.section}>{tr('这节课的负荷')}</Text>
+          <Text style={text.caption}>{tr('RPE × 时长就是这节课的负荷；练完在训练页也会问一次，这里随时能改。')}</Text>
+          <ScoreScale
+            label={tr('整节课多累（RPE）')}
+            value={draft.rpe}
+            onPick={(n) => setDraft((cur) => ({ ...cur, rpe: cur.rpe === n ? null : n }))}
+            hint={tr('0 很轻松 · 10 用尽全力')}
+          />
+          <View style={styles.minutesRow}>
+            <Text style={text.body}>{tr('训练时长')}</Text>
+            <TextInput
+              value={draft.minutes != null ? String(draft.minutes) : ''}
+              onChangeText={(v) => setDraft((cur) => ({ ...cur, minutes: parseNumber(v) }))}
+              keyboardType="number-pad"
+              placeholder="—"
+              placeholderTextColor={colors.textFaint}
+              accessibilityLabel={tr('这节课的训练时长（分钟）')}
+              style={styles.minutesInput}
+            />
+            <Text style={text.muted}>{tr('分钟')}</Text>
+          </View>
+          {sessionLoad(draft.minutes, draft.rpe) != null && (
+            <Text style={text.caption}>{tr('这节负荷 {load}（RPE × 分钟）', { load: Math.round(sessionLoad(draft.minutes, draft.rpe)!) })}</Text>
+          )}
         </Card>
 
         <Card style={{ gap: 10 }}>
@@ -362,6 +399,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.divider },
   num: { color: colors.text, fontSize: 16, width: 40, textAlign: 'center', paddingVertical: 4 },
   captionRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  minutesRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  minutesInput: { width: 72, color: colors.text, fontSize: 16, textAlign: 'center', paddingVertical: 4, borderRadius: 12, backgroundColor: colors.surfaceRaised },
   customRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   customAdd: { marginLeft: 'auto', paddingHorizontal: 6, paddingVertical: 4 },
   remove: { color: colors.warn, fontSize: 13 },
