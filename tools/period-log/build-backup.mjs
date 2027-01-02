@@ -152,7 +152,8 @@ export function reachFor(day, sessions) {
   for (const s of sessions) {
     for (const item of s.items) {
       const key = reachKeyOf(item.name);
-      const cm = heightCm(item.note);
+      // The height read off the item line itself (its own field) or, on an older parse, out of the cue.
+      const cm = item.heightCm ?? heightCm(item.note);
       if (key && cm != null) reach[key] = cm;
     }
   }
@@ -302,6 +303,11 @@ export function buildTables(days) {
           nextSetNo.set(code, from + Math.min(item.sets, 12));
           for (let n = from; n < from + Math.min(item.sets, 12); n++) {
             setLogId += 1;
+            // 高度 / 距离 as the log wrote them (cm, inches converted): a height per set when the line gave one each
+            // ("30inches 1set/ 36inches 3sets"), else the item's own height on every set; null is the default.
+            const heightCm = item.setHeights
+              ? (item.setHeights[Math.min(n - from, item.setHeights.length - 1)] ?? null)
+              : (item.heightCm ?? null);
             tables.set_log.push({
               id: setLogId,
               workout_id: workoutId,
@@ -313,6 +319,8 @@ export function buildTables(days) {
               created_at: startedAt,
               mean_velocity: null,
               trial_id: null,
+              height_cm: heightCm,
+              distance_cm: item.distanceCm ?? null,
             });
           }
         }
@@ -432,7 +440,14 @@ export function summaryMarkdown(days, tables) {
       if (title) out.push(`**${title}**`);
       for (const item of s.items) {
         const dose = `${item.sets}×${item.reps}${item.seconds ? '秒' : ''}${item.perSide ? '/侧' : ''}`;
-        out.push(`- ${item.block ? item.block + ' ' : ''}${item.name} — ${dose}${item.loadKg != null ? ` @ ${item.loadKg} kg` : ''}${item.note ? `（${item.note}）` : ''}`);
+        // 高度 / 距离 as they went into set_log, in cm whatever the log wrote (inches converted).
+        const measured = [];
+        if (item.setHeights) measured.push(`高度 ${item.setHeights.join(' / ')} cm`);
+        else if (item.heightCm != null) measured.push(`高度 ${item.heightCm} cm`);
+        if (item.distanceCm != null) measured.push(`距离 ${item.distanceCm} cm`);
+        out.push(
+          `- ${item.block ? item.block + ' ' : ''}${item.name} — ${dose}${item.loadKg != null ? ` @ ${item.loadKg} kg` : ''}${measured.length ? ` · ${measured.join(' · ')}` : ''}${item.note ? `（${item.note}）` : ''}`,
+        );
       }
     }
     // The same value the backup stores (a Keiser test keeps its watts, not the load it was done with).

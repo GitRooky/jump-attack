@@ -4,6 +4,7 @@ import { Icon } from '@/components/Icon';
 import { PressScale } from '@/components/motion';
 import { weekdayNames, type ISODate } from '@/domain/dates';
 import { FATIGUE_DROP } from '@/domain/assess';
+import { measureLine } from '@/domain/measures';
 import { formatItem, KIND_NAMES, loggedLoad, type Adjustment, type LoggedSet, type SessionTemplate } from '@/domain/plan';
 import { groupLabels } from '@/domain/sessionPlan';
 import { decimal, tr } from '@/i18n';
@@ -84,7 +85,7 @@ export function SessionItems({ session, sets }: { session: SessionTemplate; sets
                   {p.name}
                 </Text>
               </View>
-              <Text style={styles.itemDose}>{formatItem(p, loggedLoad(logged, p.code))}</Text>
+              <Text style={styles.itemDose}>{formatItem(p, loggedLoad(logged, p.code), measureLine(logged, p.code))}</Text>
             </View>
           </View>
         );

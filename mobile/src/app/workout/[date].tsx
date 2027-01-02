@@ -21,6 +21,7 @@ import { parseNumber } from '@/domain/entry';
 import { adjustmentBadge, BACKUPS, canSwap, formatClock, lastPrefill, loadFamily, originCode, restRemaining, restSeconds, UNDO_MS, withSwaps } from '@/domain/floor';
 import { roundTo } from '@/domain/interval';
 import { clockMinutes, sessionLoad, workoutMinutes } from '@/domain/load';
+import { fromCm, itemMeasure, loggedMeasure, measureName, measureText, MEASURE_KINDS, MEASURE_UNITS, parseMeasure, toCm, unitName, type MeasureKind, type MeasureUnit } from '@/domain/measures';
 import { REACH_TESTS, reachNote, reachProblem, type Reach, type ReachKey } from '@/domain/reach';
 import { IMPACT_NAMES, injuryStatus, jumpVolumeNote, PAIN_HINT, PAIN_LIMIT, siteName, type InjuryEntry } from '@/domain/injury';
 import { formatItem, formatRpe, isLoaded, loggedLoad, personalNote, planDay, planWeekOf, setProblem, summarizeWorkout, type LoggedSet, type PersonalNumbers, type Prescription } from '@/domain/plan';
@@ -58,6 +59,17 @@ type Loaded = LoadedData | 'none';
 
 const setKey = (code: string, setNo: number) => `${code}:${setNo}`;
 
+/** The height or distance a logged set carries, cm; null when it has neither. */
+function entryMeasure(entry: LoggedSet | undefined, kind: MeasureKind | null): number | null {
+  if (!entry || !kind) return null;
+  return (kind === 'height' ? entry.height_cm : entry.distance_cm) ?? null;
+}
+
+/** A stored cm the way its input box shows it in the chosen unit, or '' when there is nothing stored. */
+function measureInput(cm: number | null, unit: MeasureUnit): string {
+  return cm != null ? String(fromCm(cm, unit)) : '';
+}
+
 function sameLoggedSet(a: LoggedSet | undefined, b: LoggedSet | undefined): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
@@ -68,7 +80,9 @@ function sameLoggedSet(a: LoggedSet | undefined, b: LoggedSet | undefined): bool
     a.load_kg === b.load_kg &&
     a.rpe === b.rpe &&
     (a.mean_velocity ?? null) === (b.mean_velocity ?? null) &&
-    (a.trial_id ?? null) === (b.trial_id ?? null)
+    (a.trial_id ?? null) === (b.trial_id ?? null) &&
+    (a.height_cm ?? null) === (b.height_cm ?? null) &&
+    (a.distance_cm ?? null) === (b.distance_cm ?? null)
   );
 }
 
@@ -112,6 +126,12 @@ export default function WorkoutScreen() {
   const reduce = useReduceMotion();
   const [undo, setUndo] = useState<LoggedSet | null>(null);
   const [rest, setRest] = useState<{ id: number; seconds: number } | null>(null);
+  // 高度 / 距离: an item involves neither until one is picked, and the pick is remembered per exercise for as long as
+  // the screen is open. Once a set is logged the value itself is read back off the sets (domain/measures.ts).
+  const [measures, setMeasures] = useState<Record<string, { kind: MeasureKind | null; unit: MeasureUnit }>>({});
+  const pickMeasure = useCallback((code: string, kind: MeasureKind | null, unit: MeasureUnit) => {
+    setMeasures((prev) => ({ ...prev, [code]: { kind, unit } }));
+  }, []);
   const restSeq = useRef(0);
   const reloadSeq = useRef(0);
   const loadedRef = useRef<Loaded | null>(loaded);
@@ -280,6 +300,8 @@ export default function WorkoutScreen() {
           load_kg: entry.load_kg,
           rpe: entry.rpe,
           mean_velocity: entry.mean_velocity ?? null,
+          height_cm: entry.height_cm ?? null,
+          distance_cm: entry.distance_cm ?? null,
         };
         await logSet(db, cur.workout.id, copy);
         Haptics.selectionAsync();
@@ -693,6 +715,12 @@ export default function WorkoutScreen() {
           const extraNos = loggedNos.filter((n) => n > p.sets).sort((a, b) => a - b);
           const nos = [...Array.from({ length: p.sets }, (_, i) => i + 1), ...extraNos];
           const why = !done ? stopWhy(p) : null;
+          // 高度 / 距离: the pick on screen, else what the logged sets say, else neither (the default for a lift).
+          const pick = measures[p.code];
+          const measureKind = pick ? pick.kind : itemMeasure(sets, p.code);
+          const measureUnit: MeasureUnit = pick?.unit ?? 'cm';
+          const measured = measureKind ? loggedMeasure(sets, p.code, measureKind) : null;
+          const measureText0 = measureKind && measured != null ? measureText(measureKind, measured) : null;
           return (
           <Fragment key={p.code}>
           {sessionHead && <Text style={styles.sessionHead}>{sessionHead}</Text>}
@@ -702,7 +730,7 @@ export default function WorkoutScreen() {
                 {labels.has(p.code) ? `${labels.get(p.code)} · ` : ''}
                 {p.name}
               </Text>
-              <Text style={styles.dose}>{formatItem(p, loggedLoad(sets, p.code))}</Text>
+              <Text style={styles.dose}>{formatItem(p, loggedLoad(sets, p.code), measureText0)}</Text>
               {badge ? (
                 <Text style={styles.badge} numberOfLines={1} accessibilityLabel={badge}>
                   {badge}
@@ -735,6 +763,22 @@ export default function WorkoutScreen() {
                     textStyle={styles.textBtnLabel}
                     text={tr('休息')}
                   />
+                )}
+              </View>
+            )}
+            {!done && (
+              <View style={styles.measures}>
+                <Text style={styles.measureLabel}>{tr('高度 / 距离')}</Text>
+                <Chip label={tr('不涉及')} selected={measureKind == null} onPress={() => pickMeasure(p.code, null, measureUnit)} />
+                {MEASURE_KINDS.map((k) => (
+                  <Chip key={k} label={measureName(k)} selected={measureKind === k} onPress={() => pickMeasure(p.code, k, measureUnit)} />
+                ))}
+                {measureKind && (
+                  <>
+                    {MEASURE_UNITS.map((u) => (
+                      <Chip key={u} label={unitName(u)} selected={measureUnit === u} onPress={() => pickMeasure(p.code, measureKind, u)} color={colors.rim} />
+                    ))}
+                  </>
                 )}
               </View>
             )}
@@ -778,6 +822,8 @@ export default function WorkoutScreen() {
                   suggestedReps={suggestedReps}
                   minV={suggestion?.minV ?? null}
                   lift={lift}
+                  measureKind={measureKind}
+                  measureUnit={measureUnit}
                   locked={done}
                   onToggle={toggle}
                   onDuplicate={duplicate}
@@ -917,6 +963,10 @@ type SetRowProps = {
   /** Today's pass line for the set's bar speed. */
   minV: number | null;
   lift?: string;
+  /** The height or distance this item is measured over; null when it involves neither (the default). */
+  measureKind: MeasureKind | null;
+  /** How the value is typed in: cm, or inches (converted to cm when stored). */
+  measureUnit: MeasureUnit;
   locked: boolean;
   onToggle: (p: Prescription, setNo: number, e: LoggedSet | null) => void;
   onDuplicate: (p: Prescription, entry: LoggedSet) => void;
@@ -934,6 +984,8 @@ function sameSetRowProps(prev: SetRowProps, next: SetRowProps): boolean {
     prev.suggestedReps === next.suggestedReps &&
     prev.minV === next.minV &&
     prev.lift === next.lift &&
+    prev.measureKind === next.measureKind &&
+    prev.measureUnit === next.measureUnit &&
     prev.locked === next.locked &&
     prev.onToggle === next.onToggle &&
     prev.onDuplicate === next.onDuplicate &&
@@ -951,6 +1003,8 @@ const SetRow = memo(function SetRow({
   suggestedReps,
   minV,
   lift,
+  measureKind,
+  measureUnit,
   locked,
   onToggle,
   onDuplicate,
@@ -965,6 +1019,7 @@ const SetRow = memo(function SetRow({
   const [kg, setKg] = useState(entry?.load_kg != null ? String(entry.load_kg) : '');
   const [rpe, setRpe] = useState(entry?.rpe != null ? formatRpe(entry.rpe) : '');
   const [v, setV] = useState(entry?.mean_velocity != null ? decimal(entry.mean_velocity, 2) : '');
+  const [meas, setMeas] = useState(() => measureInput(entryMeasure(entry, measureKind), measureUnit));
   // A ticked set shows what was logged; taking the tick back leaves those numbers in place to fix, not blank boxes.
   // Value-equality comparison avoids cascading resets when a reload returns equivalent objects.
   const [shown, setShown] = useState(entry);
@@ -975,7 +1030,20 @@ const SetRow = memo(function SetRow({
       setKg(entry.load_kg != null ? String(entry.load_kg) : '');
       setRpe(entry.rpe != null ? formatRpe(entry.rpe) : '');
       setV(entry.mean_velocity != null ? decimal(entry.mean_velocity, 2) : '');
+      setMeas(measureInput(entryMeasure(entry, measureKind), measureUnit));
     }
+  }
+  // Switching height ↔ distance or cm ↔ inch keeps the number that was typed: it is converted, not dropped.
+  const [kindShown, setKindShown] = useState(measureKind);
+  if (kindShown !== measureKind) {
+    setKindShown(measureKind);
+    setMeas(measureInput(entryMeasure(entry, measureKind), measureUnit));
+  }
+  const [unitShown, setUnitShown] = useState(measureUnit);
+  if (unitShown !== measureUnit) {
+    setUnitShown(measureUnit);
+    const typed = meas.trim() === '' ? null : Number(meas.replace(',', '.'));
+    if (typed != null && Number.isFinite(typed)) setMeas(String(fromCm(toCm(typed, unitShown), measureUnit)));
   }
   const checked = entry != null;
   const num = (s: string) => (s.trim() === '' ? null : Number(s.replace(',', '.')));
@@ -987,12 +1055,27 @@ const SetRow = memo(function SetRow({
     const load = loaded ? (num(kg) ?? suggestedKg) : null;
     const velocity = tracksVelocity ? num(v) : null;
     const rpeLogged = num(rpe) ?? p.rpe ?? null;
+    // The height / distance typed in, cm whatever unit it was typed in; blank leaves the set without one.
+    const parsed = measureKind ? parseMeasure(meas, measureUnit, measureKind) : ({ ok: true, cm: null } as const);
+    if (!parsed.ok) {
+      Alert.alert(tr('请检查数字'), parsed.problem);
+      return;
+    }
     const problem = setProblem({ reps: r, loadKg: load, rpe: rpeLogged, velocity });
     if (problem) {
       Alert.alert(tr('请检查数字'), problem);
       return;
     }
-    onToggle(p, setNo, { exercise_code: p.code, set_no: setNo, reps: Math.round(r), load_kg: load, rpe: rpeLogged, mean_velocity: velocity });
+    onToggle(p, setNo, {
+      exercise_code: p.code,
+      set_no: setNo,
+      reps: Math.round(r),
+      load_kg: load,
+      rpe: rpeLogged,
+      mean_velocity: velocity,
+      ...(measureKind === 'height' ? { height_cm: parsed.cm } : {}),
+      ...(measureKind === 'distance' ? { distance_cm: parsed.cm } : {}),
+    });
   }
 
   function film() {
@@ -1011,6 +1094,9 @@ const SetRow = memo(function SetRow({
         {loaded && <Field value={kg} onChange={setKg} placeholder={suggestedKg != null ? String(suggestedKg) : '—'} unit="kg" editable={!checked && !locked} decimal />}
         {p.rpe != null && <Field value={rpe} onChange={setRpe} placeholder={formatRpe(p.rpe)} unit="RPE" editable={!checked && !locked} decimal />}
         {tracksVelocity && <Field value={v} onChange={setV} placeholder={minV != null ? decimal(minV, 2) : '—'} unit="m/s" editable={!checked && !locked} decimal />}
+        {measureKind && (
+          <Field value={meas} onChange={setMeas} placeholder="—" unit={unitName(measureUnit)} label={measureName(measureKind)} editable={!checked && !locked} decimal />
+        )}
       </View>
       {tracksVelocity && !checked && !locked && (
         <PressScale scale={0.94} hitSlop={6} accessibilityLabel={tr('录像测 {name} 第 {setNo} 组速度', { name: p.name, setNo })} onPress={film} style={styles.iconBtn}>
@@ -1416,6 +1502,8 @@ const styles = StyleSheet.create({
   exHead: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 },
   sessionHead: { color: colors.textSoft, fontSize: 13, fontWeight: '700', marginTop: 8 },
   exActions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  measures: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
+  measureLabel: { color: colors.textMuted, fontSize: 12 },
   dose: { color: colors.accent, fontFamily: fonts.numeric, fontSize: 16 },
   badge: { flexGrow: 1, flexShrink: 1, color: colors.warn, fontSize: 12, fontWeight: '700' },
   demoLink: { color: colors.accent, fontSize: 13, fontWeight: '700' },

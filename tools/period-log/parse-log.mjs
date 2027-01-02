@@ -45,7 +45,56 @@ export function parseLoad(tail) {
   return { loadKg: null, bodyweight: false };
 }
 
-/** One exercise line: name, sets × reps, per side, load. Null when it is not one. */
+const CM_PER_INCH = 2.54;
+/** "312cm", "30inch" — a height typed on the item's line; the unit is cm or inches, kept as cm. */
+const HEIGHT_TOKEN = /(\d+(?:\.\d+)?)\s*(inch(?:es)?|cm)\b/i;
+/** "30inches 1set/ 36inches 3sets": the sets written out one height at a time. */
+const HEIGHT_SEGMENT = /(\d+(?:\.\d+)?)\s*(inch(?:es)?|cm)\s*[x×*]?\s*(\d+)\s*sets?\b/gi;
+/** "距离2.5m左右": how far the jump went, in metres unless it says cm. */
+const DISTANCE_TOKEN = /(?:距离|远度)\s*(\d+(?:\.\d+)?)\s*(cm|厘米|m|米)?/i;
+
+/** cm out of a height written in cm or inches, to a tenth of a cm. */
+export function heightCmOf(value, unit) {
+  const n = Number(value);
+  return Math.round((/^in/i.test(unit) ? n * CM_PER_INCH : n) * 10) / 10;
+}
+
+/**
+ * The height an item was done over, out of the words after the sets: "A 两步跳 3x5 312cm" → 312, "B2 两步跳 3x3 30inch"
+ * → 76.2. When the line gives a height per set ("3步跳 4x6 30inches 1set/ 36inches 3sets") the sets are written out
+ * in `setHeights`; anything that is not a plausible height stays where it was, as a note.
+ */
+export function parseHeights(tail) {
+  const text = String(tail ?? '');
+  const setHeights = [];
+  HEIGHT_SEGMENT.lastIndex = 0;
+  let seg;
+  while ((seg = HEIGHT_SEGMENT.exec(text)) !== null) {
+    const cm = heightCmOf(seg[1], seg[2]);
+    const n = Math.min(Number(seg[3]) || 1, 12);
+    for (let i = 0; i < n; i++) setHeights.push(cm);
+  }
+  if (setHeights.length > 0 && setHeights.every(plausibleHeight)) return { heightCm: setHeights[0], setHeights };
+  const one = HEIGHT_TOKEN.exec(text);
+  if (!one) return { heightCm: null, setHeights: null };
+  const cm = heightCmOf(one[1], one[2]);
+  return plausibleHeight(cm) ? { heightCm: cm, setHeights: null } : { heightCm: null, setHeights: null };
+}
+
+function plausibleHeight(cm) {
+  return cm >= 10 && cm <= 500;
+}
+
+/** The distance an item went, cm: "距离2.5m左右" → 250. Null when the line names none. */
+export function parseDistanceCm(tail) {
+  const m = DISTANCE_TOKEN.exec(String(tail ?? ''));
+  if (!m) return null;
+  const n = Number(m[1]);
+  const cm = /cm|厘米/i.test(m[2] ?? '') ? n : n * 100;
+  return cm >= 10 && cm <= 5000 ? Math.round(cm * 10) / 10 : null;
+}
+
+/** One exercise line: name, sets × reps, per side, load, and the height / distance it was done over. Null when it is not one. */
 export function parseExercise(line) {
   const m = SETS.exec(line);
   if (!m) return null;
@@ -76,6 +125,8 @@ export function parseExercise(line) {
   }
   const { loadKg, bodyweight } = parseLoad(rest);
   const time = Boolean(seconds) || /^\s*\d+\s*s\b/i.test(tail);
+  const { heightCm, setHeights } = parseHeights(rest);
+  const distanceCm = parseDistanceCm(rest);
   return {
     name,
     sets,
@@ -83,6 +134,9 @@ export function parseExercise(line) {
     seconds: time ? reps : undefined,
     perSide: /\b(l\s*\/\s*r|r\s*\/\s*l)\b|每侧|\/侧|单侧/i.test(`${name} ${tail}`),
     loadKg: bodyweight ? null : (loadKg ?? nameLoad),
+    ...(heightCm != null ? { heightCm } : {}),
+    ...(setHeights ? { setHeights } : {}),
+    ...(distanceCm != null ? { distanceCm } : {}),
     note: cleanNote(rest),
   };
 }
@@ -92,6 +146,9 @@ export function cleanNote(text) {
   const out = String(text ?? '')
     .replace(/\d+(?:\.\d+)?\s*(?:kg|lb|lbs|千克|公斤)/gi, ' ')
     .replace(/\d+(?:\.\d+)?\s*的片/g, ' ')
+    // The height and the distance become fields of their own (parseHeights / parseDistanceCm), not part of the cue.
+    .replace(/\d+(?:\.\d+)?\s*(?:inch(?:es)?|cm)\s*(?:[x×*]?\s*\d+\s*sets?\b)?/gi, ' ')
+    .replace(/(?:距离|远度)\s*\d+(?:\.\d+)?\s*(?:cm|厘米|m|米)?\s*(?:左右|上下)?/gi, ' ')
     .replace(/^\s*(l\/r|r\/l)\s*/i, ' ')
     .replace(/\b\d+\s*(?:s|sec|min)(?:\s*[|｜/]\s*\d+\s*(?:s|min))?/gi, ' ')
     .replace(/\b\d+\s*秒(?:\s*[|｜/]\s*\d+\s*秒)?/g, ' ')

@@ -2,6 +2,37 @@
 
 每次提交改了什么、什么时候改的，最新的在最上面。
 
+## 2027-01-02 · feat(sets): 每组可记高度 / 距离——跳高、跳远的动作在「动作负荷」里多画两条线
+
+跳高、跳远的动作（摸高、两步跳、3 步跳、跨步跳、跳箱…）以前只能记重量和次数，高度和距离都写进了提示里，画不出曲线。
+现在每组可以带一个高度或一个距离：
+
+- `domain/measures.ts`（新）：`height` / `distance` 两种量、`cm` / `in` 两种输入单位，`toCm` / `fromCm`（英寸按 2.54 折，
+  保留一位小数）、`parseMeasure`（空 = 这组不量；不是数、超过上限 500 cm / 5000 cm 都拦下来并说明）、
+  `loggedMeasure`（当天最高 / 最远）、`itemMeasure`（这个动作量的是哪一种）、`measureText` / `measureLine`（「高度 312 cm」）。
+- 数据库：迁移 v28 给 `set_log` 加 `height_cm`、`distance_cm` 两列（cm）；`db/training.ts` 的 `logSet` / `listSets` /
+  `listDaySets`、`db/load.ts` 的 `listExerciseSets`、`state/load.ts` 跟着带上这两列。
+- `app/workout/[date].tsx`：项目标题下多一行「高度 / 距离」——**不涉及**（默认）/ 高度 / 距离，选了再选单位 **cm** /
+  **英寸**；挑中的那一行每组的输入框跟着变（厘米、英寸互相换算，切的只是显示，值始终存 cm），项目行写「高度 312 cm」
+  （当天最高的一次）；换单位、改值、撤销都照常走原来的撤销条，复制一组也带上高度 / 距离；练完（`done`）那行不显示。
+- `domain/plan.ts`：`LoggedSet` 加 `height_cm` / `distance_cm`，`formatItem(p, kg, measure?)` 把「高度 312 cm」接在
+  「3 × 5 · 自重」后面；`components/training.tsx` 的 `SessionItems` 用 `measureLine` 写出来（训练页当天卡片）。
+- `domain/exerciseLoad.ts`：`uses / days / totals` 多带 `heightCm / distanceCm / maxHeightCm / maxDistanceCm`；
+  `app/exerciseLoad.tsx` 有高度就多画一条「高度（当天最高，cm）」、有距离就多画一条「距离（当天最远，cm）」，列表行
+  写「高度 316 cm」、区间合计写「最高的一次 316.0 cm。」/「最远的一次 250.0 cm。」；标题按实际维度数写（举重还是
+  「三个维度」，摸高是「5 个维度」）。
+- 手写日志（`tools/period-log/parse-log.mjs`）：`parseHeights` 认 `312cm`、`30inch`（→76.2）和逐组写的
+  `30inches 1set/ 36inches 3sets`；`parseDistanceCm` 认 `距离2.5m左右`（→250）；读出来的数字不再留在提示里
+  （`cleanNote`）。`build-backup.mjs` 把高度 / 距离写进 `set_log`（逐组的高度一个不落），`.md` 里写「高度 / 距离」。
+- 备份：`backups/period-training-log-2027-01-01.json` 和 `-en.json` 重新生成，29 组带上高度或距离（12-15 两步跳 312 /
+  助跑跳 315、12-23 坐姿起跳 61、两步跳 76.2 + 距离 250、12-24 3 步跳 76.2 / 91.4 ×3、12-27 原地 cjm 76.2 ×5、
+  12-30 同上、12-31 三步跳 320），其余表不变（`tools/period-log/README.md` 转到 schema v28）。
+- 测试：`domain/__tests__/measures.test.ts`（新）、`domain/__tests__/exerciseLoad.test.ts` 加高度 / 距离的分组、
+  `app/__tests__/exerciseLoadMeasures.test.tsx`（新：五条线、只有距离的动作、举重仍是三条）、
+  `app/__tests__/workoutMeasure.test.tsx`（新：默认不涉及、cm/英寸互转、不涉及就清掉、重载后还在）、
+  `db/__tests__/training.test.ts` 加 `height_cm / distance_cm` 的往返，`db/__tests__/{migrations,load,injury}.test.ts`、
+  `app/__tests__/training.test.tsx` 跟上新增的两列，`tools/period-log/parse-log.test.mjs` 加高度 / 距离的两条。
+
 ## 2027-01-01 · refactor(tests): 同一个项目只用一个指标——体测表去掉和跳跃测试 / VBT 重复的行
 
 首页「当前短板」那几项（跳深 RSI、跳深触地、CMJ ÷ SJ、深蹲 ÷ 体重）以前在「跳跃测试 / VBT」和「体测记录」里各存一份：

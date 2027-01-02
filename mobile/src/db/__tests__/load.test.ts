@@ -168,9 +168,9 @@ it('lists every logged set with its day, template, load and reps', async () => {
   await logSet(db, second.id, { exercise_code: 'back_squat', set_no: 1, reps: 3, load_kg: 110, rpe: 8 });
 
   expect(await listExerciseSets(db, 1)).toEqual([
-    { date: '2026-11-02', template_code: 'jump-4-1', exercise_code: 'back_squat', reps: 5, load_kg: 100 },
-    { date: '2026-11-02', template_code: 'jump-4-1', exercise_code: 'squat_jump', reps: 3, load_kg: null },
-    { date: '2026-11-04', template_code: 'jump-4-1', exercise_code: 'back_squat', reps: 3, load_kg: 110 },
+    { date: '2026-11-02', template_code: 'jump-4-1', exercise_code: 'back_squat', reps: 5, load_kg: 100, height_cm: null, distance_cm: null },
+    { date: '2026-11-02', template_code: 'jump-4-1', exercise_code: 'squat_jump', reps: 3, load_kg: null, height_cm: null, distance_cm: null },
+    { date: '2026-11-04', template_code: 'jump-4-1', exercise_code: 'back_squat', reps: 3, load_kg: 110, height_cm: null, distance_cm: null },
   ]);
 });
 

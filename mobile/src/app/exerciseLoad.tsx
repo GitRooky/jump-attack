@@ -8,6 +8,7 @@ import { TrendChart } from '@/components/TrendChart';
 import { Card, Chip, Empty, LoadFailed, Loading } from '@/components/ui';
 import { addDays, shortDate, type ISODate } from '@/domain/dates';
 import { exerciseSeries, exerciseTotals, exerciseUses, firstExerciseDate, type ExerciseDay, type ExerciseSetRow } from '@/domain/exerciseLoad';
+import { measureText } from '@/domain/measures';
 import { decimal, tr } from '@/i18n';
 import { useAthlete } from '@/state/athlete';
 import { cachedExerciseSets } from '@/state/dbCache';
@@ -19,21 +20,26 @@ import { colors, text } from '@/theme';
 const RANGES: (number | 'all')[] = [30, 90, 180, 365, 'all'];
 const dayLabel = (date: ISODate) => shortDate(date).split(' ')[0];
 
-/** The three lines one exercise is read by: its heaviest set, the day's reps and the day's sets. */
-type Dimension = 'load' | 'reps' | 'sets';
+/**
+ * The lines one exercise is read by: its heaviest set, the day's reps and the day's sets — and, for a jump measured
+ * over a height or a distance, the day's highest and farthest in cm (domain/measures.ts).
+ */
+type Dimension = 'load' | 'reps' | 'sets' | 'height' | 'distance';
 
 function points(days: ExerciseDay[], kind: Dimension) {
   return days.flatMap((d) => {
-    const value = kind === 'load' ? d.loadKg : kind === 'reps' ? d.reps : d.sets;
+    const value =
+      kind === 'load' ? d.loadKg : kind === 'reps' ? d.reps : kind === 'sets' ? d.sets : kind === 'height' ? d.heightCm : d.distanceCm;
     if (value == null) return [];
-    return [{ label: dayLabel(d.date), value, display: kind === 'load' ? decimal(value, 1) : String(value) }];
+    return [{ label: dayLabel(d.date), value, display: kind === 'load' || kind === 'height' || kind === 'distance' ? decimal(value, 1) : String(value) }];
   });
 }
 
 /**
  * 动作负荷: every exercise the athlete has ever logged, most recently used first, and the one picked read across a
- * stretch of days on three lines — the heaviest set (kg), the day's reps and the day's sets. The sets themselves come
- * from the workout log (`set_log`), so logging a set on the training tab is what feeds this screen.
+ * stretch of days on three lines — the heaviest set (kg), the day's reps and the day's sets — plus the height and
+ * distance of a jump that is measured over one, in cm whichever way it was typed in. The sets themselves come from the
+ * workout log (`set_log`), so logging a set on the training tab is what feeds this screen.
  */
 export default function ExerciseLoadScreen() {
   const db = useSQLiteContext();
@@ -83,11 +89,15 @@ export default function ExerciseLoadScreen() {
   }
 
   const name = uses.find((u) => u.code === selected)?.name ?? selected;
+  // 负重 / 次数 / 组数, plus the height and the distance when the exercise is measured over one (a jump, a bound).
+  const measuredHeight = points(series, 'height').length > 0;
+  const measuredDistance = points(series, 'distance').length > 0;
+  const lineCount = 3 + (measuredHeight ? 1 : 0) + (measuredDistance ? 1 : 0);
 
   return (
     <SafeAreaView style={styles.screen} edges={['bottom']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={text.muted}>{tr('选一个动作，看它在区间里的负重、次数和组数怎么变。')}</Text>
+        <Text style={text.muted}>{tr('选一个动作，看它在区间里的负重、次数和组数怎么变；跳高、跳远的动作还会画出高度和距离（cm）。')}</Text>
 
         <Card style={{ gap: 10 }}>
           <Text style={text.section}>{tr('区间')}</Text>
@@ -116,13 +126,17 @@ export default function ExerciseLoadScreen() {
                   {tr('{days} 天 · {sets} 组 · 最近 {date}', { days: u.days, sets: u.sets, date: shortDate(u.lastDate) })}
                 </Text>
               </View>
-              <Text style={styles.useLoad}>{u.loadKg != null ? tr('最重 {v} kg', { v: decimal(u.loadKg, 1) }) : tr('自重')}</Text>
+              <Text style={styles.useLoad}>
+                {u.loadKg != null ? tr('最重 {v} kg', { v: decimal(u.loadKg, 1) }) : tr('自重')}
+                {u.heightCm != null ? ` · ${measureText('height', u.heightCm)}` : ''}
+                {u.distanceCm != null ? ` · ${measureText('distance', u.distanceCm)}` : ''}
+              </Text>
             </PressScale>
           ))}
         </Card>
 
         <Card style={{ gap: 10 }}>
-          <Text style={text.section}>{tr('{name} · 三个维度', { name })}</Text>
+          <Text style={text.section}>{tr('{name} · {lines}', { name, lines: lineCount === 3 ? tr('三个维度') : tr('{n} 个维度', { n: lineCount }) })}</Text>
           <Text style={text.caption}>{tr('{from} – {to}，共 {n} 天练了它。', { from: shortDate(from), to: shortDate(today), n: series.length })}</Text>
 
           {series.length === 0 ? (
@@ -141,6 +155,18 @@ export default function ExerciseLoadScreen() {
               <TrendChart points={points(series, 'reps')} color={colors.rim} height={170} />
               <Text style={styles.dimension}>{tr('组数（当天）')}</Text>
               <TrendChart points={points(series, 'sets')} color={colors.good} height={170} />
+              {measuredHeight && (
+                <>
+                  <Text style={styles.dimension}>{tr('高度（当天最高，cm）')}</Text>
+                  <TrendChart points={points(series, 'height')} color={colors.accent} height={170} />
+                </>
+              )}
+              {measuredDistance && (
+                <>
+                  <Text style={styles.dimension}>{tr('距离（当天最远，cm）')}</Text>
+                  <TrendChart points={points(series, 'distance')} color={colors.accent} height={170} />
+                </>
+              )}
             </>
           )}
         </Card>
@@ -153,6 +179,12 @@ export default function ExerciseLoadScreen() {
             </Text>
             {totals.maxLoadKg != null && (
               <Text style={text.muted}>{tr('最重的一组 {v} kg，总容量 {vol} kg（次数 × 重量）。', { v: decimal(totals.maxLoadKg, 1), vol: totals.volumeKg })}</Text>
+            )}
+            {totals.maxHeightCm != null && (
+              <Text style={text.muted}>{tr('最高的一次 {v} cm。', { v: decimal(totals.maxHeightCm, 1) })}</Text>
+            )}
+            {totals.maxDistanceCm != null && (
+              <Text style={text.muted}>{tr('最远的一次 {v} cm。', { v: decimal(totals.maxDistanceCm, 1) })}</Text>
             )}
           </Card>
         )}
